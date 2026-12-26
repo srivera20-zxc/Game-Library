@@ -1,4 +1,4 @@
-import type { Players } from '../../shared/collections'
+import { isNeverPlayed, type Players } from '../../shared/collections'
 import type { Game, PlayMode, StoreId, StoreStatus } from '../../shared/types'
 
 export const NOT_AVAILABLE = 'Not available'
@@ -63,8 +63,8 @@ export function formatDay(iso: string | undefined, now: number): string {
   return new Date(time).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-export function formatLastPlayed(game: Pick<Game, 'lastPlayedAt' | 'playtimeMinutes'>, now: number): string {
-  if (!game.lastPlayedAt && game.playtimeMinutes === 0) return 'Never'
+export function formatLastPlayed(game: Pick<Game, 'lastPlayedAt' | 'playtimeMinutes' | 'neverPlayed'>, now: number): string {
+  if (isNeverPlayed(game)) return 'Never'
   return formatDay(game.lastPlayedAt, now)
 }
 

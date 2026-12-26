@@ -96,6 +96,7 @@ Syncing uses PowerShell too, apart from HDR: the app asks it for the list of ins
 
 - The app cannot tell whether you have a Game Pass subscription, and does not list Xbox games that you bought but have not installed.
 - Xbox games have no playtime, because Microsoft does not offer it.
+- "Never" as the last-played date of an installed Steam game means that Steam has no play on record on this PC. If you played it on another PC, a Steam key brings in the date.
 - Epic playtime and last-played dates appear only when the launcher has saved them.
 - Epic marks few games as indie, so many small Epic games are "not known".
 - Epic's store button opens a search for the game's title.

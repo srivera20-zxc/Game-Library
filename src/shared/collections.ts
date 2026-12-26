@@ -38,6 +38,10 @@ export const sameName = (a: string, b: string): boolean => a.toLowerCase() === b
 /** In the Game Pass catalogue, but not on this PC. */
 export const isCatalogueOnly = (game: Game): boolean => game.access === 'gamepass' && !game.installed
 
+/** A known answer, unlike a missing date. The file on this PC does not count when the store has seen play elsewhere. */
+export const isNeverPlayed = ({ lastPlayedAt, playtimeMinutes, neverPlayed }: Pick<Game, 'lastPlayedAt' | 'playtimeMinutes' | 'neverPlayed'>): boolean =>
+  !lastPlayedAt && (playtimeMinutes === 0 || (playtimeMinutes === undefined && neverPlayed === true))
+
 /** Counts whole days by the calendar, the way dates are shown, so results change only at midnight. */
 export function startOfDay(time: number, daysEarlier = 0): number {
   const day = new Date(time)
@@ -99,8 +103,7 @@ function compile(rule: CollectionRule, now: number): Test {
     case 'lastPlayed': {
       const first = startOfDay(now, rule.days)
       return (game) => {
-        // No date and a playtime of 0 is a known answer: never.
-        if (!game.lastPlayedAt && game.playtimeMinutes === 0) return rule.is === 'notWithin'
+        if (isNeverPlayed(game)) return rule.is === 'notWithin'
         return since(game.lastPlayedAt, rule.is, first)
       }
     }

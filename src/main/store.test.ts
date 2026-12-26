@@ -13,7 +13,7 @@ afterEach(() => rm(directory, { recursive: true, force: true }))
 
 const steamData: StoreData = {
   library: [{ id: 'steam:570', store: 'steam', storeGameId: '570', title: 'Dota 2', access: 'owned' }],
-  installed: [],
+  installed: [{ id: 'steam:20', store: 'steam', storeGameId: '20', title: 'Quiet Harbour', neverPlayed: true }],
   launcherInstalled: true,
   lastSyncAt: '2026-01-01T00:00:00.000Z'
 }

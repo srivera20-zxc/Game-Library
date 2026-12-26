@@ -1,5 +1,5 @@
 /** Rules in words, and ready-made ones. */
-import { createMatcher, isCatalogueOnly, LIMITS, sameName, type Automatic, type RuleField } from '../../shared/collections'
+import { createMatcher, isCatalogueOnly, isNeverPlayed, LIMITS, sameName, type Automatic, type RuleField } from '../../shared/collections'
 import type { CollectionRule, Game } from '../../shared/types'
 import { capitalise, formatPlaytime, formatSize, PLAYERS_TEXT, STORES } from './format'
 import { countGenres, type UserData } from './library'
@@ -96,7 +96,7 @@ const STARTING_POINTS: { name: string; automatic: Automatic; works?: (game: Game
   { name: 'Installed and not finished', automatic: all({ field: 'installed', is: true }, NOT_FINISHED) },
   { name: 'Not started', automatic: all({ field: 'playtime', is: 'atMost', minutes: 0 }, NOT_FINISHED), works: (game) => game.playtimeMinutes !== undefined },
   { name: 'Short on space', automatic: all({ field: 'size', is: 'atLeast', bytes: 20 * GB }, { field: 'lastPlayed', is: 'notWithin', days: 90 }), works: (game) => game.installed && game.sizeBytes !== undefined && game.lastPlayedAt !== undefined },
-  { name: 'Installed but not played recently', automatic: all({ field: 'installed', is: true }, { field: 'lastPlayed', is: 'notWithin', days: 90 }), works: (game) => game.installed && game.lastPlayedAt !== undefined },
+  { name: 'Installed but not played recently', automatic: all({ field: 'installed', is: true }, { field: 'lastPlayed', is: 'notWithin', days: 90 }), works: (game) => game.installed && (game.lastPlayedAt !== undefined || game.neverPlayed === true) },
   { name: 'Finished', automatic: all({ field: 'finished', is: true }), works: () => true },
   { name: 'Game Pass on this PC', automatic: all({ field: 'gamePass', is: true }, { field: 'installed', is: true }), works: (game) => game.access === 'gamepass' },
   { name: 'Recently added', automatic: all({ field: 'added', is: 'within', days: 30 }), works: (game) => game.addedAt !== undefined }

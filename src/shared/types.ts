@@ -33,6 +33,8 @@ export interface Game {
   playtimeMinutes?: number
   /** ISO 8601 */
   lastPlayedAt?: string
+  /** The store's files on this PC say so. A date or playtime from anywhere else is stronger: see `isNeverPlayed`. */
+  neverPlayed?: boolean
   /** Portrait cover, https only. */
   coverUrl?: string
   /** Wide art, https only. */
@@ -59,10 +61,10 @@ export interface Game {
 
 /** What a scan of this PC found. Merged over library entries by id. */
 export type InstalledGame = Pick<Game, 'id' | 'store' | 'storeGameId' | 'title'> &
-  Partial<Pick<Game, 'installPath' | 'sizeBytes' | 'playtimeMinutes' | 'lastPlayedAt' | 'coverUrl' | 'heroUrl' | 'genres' | 'modes' | 'indie' | 'companies' | 'launch'>>
+  Partial<Pick<Game, 'installPath' | 'sizeBytes' | 'playtimeMinutes' | 'lastPlayedAt' | 'neverPlayed' | 'coverUrl' | 'heroUrl' | 'genres' | 'modes' | 'indie' | 'companies' | 'launch'>>
 
 /** What a store's online library or catalogue returned. */
-export type LibraryGame = Omit<Game, 'installed' | 'installPath' | 'sizeBytes' | 'addedAt'>
+export type LibraryGame = Omit<Game, 'installed' | 'installPath' | 'sizeBytes' | 'neverPlayed' | 'addedAt'>
 
 /** User-made data. Stored apart from games so a sync can never overwrite it. */
 export interface UserGameData {

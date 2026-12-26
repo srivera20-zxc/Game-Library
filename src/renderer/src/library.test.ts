@@ -28,6 +28,9 @@ describe('views', () => {
     expect(ids(games)).toEqual(['local', 'owned', 'passInstalled'])
     expect(ids(games, { kind: 'gamepass' })).toEqual(['passInstalled', 'passOnly'])
   })
+  it('leaves a game that was never played out of Recently played', () => {
+    expect(ids([game('never', { installed: true, neverPlayed: true }), game('now', { lastPlayedAt: new Date(NOW).toISOString() })], { kind: 'recent' })).toEqual(['now'])
+  })
   it('shows hidden games only in Hidden, and counts them that way', () => {
     const data = { owned: { hidden: true, favourite: true, collections: ['Co-op'] }, local: { collections: ['Co-op'] } }
     expect(ids(games, { kind: 'favourites' }, {}, byName, data)).toEqual([])

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Game, InstalledGame, LibraryGame, LibrarySnapshot, Provider, Settings, StoreId } from '../shared/types'
 import { AppLibrary, type AppLibraryOptions } from './app-library'
 import type { SteamKeyController } from './auth-contract'
+import { isNeverPlayed } from '../shared/collections'
 import { mergeGames } from './library'
 import { NotNow } from './providers/system'
 import { openStore } from './store'
@@ -50,6 +51,13 @@ describe('merging library and installed games', () => {
   it('takes the later date when the scan has it', () => {
     const [game] = mergeGames([owned('1')], [found('1', { lastPlayedAt: '2026-01-01T00:00:00Z' })])
     expect(game?.lastPlayedAt).toBe('2026-01-01T00:00:00Z')
+  })
+
+  it('keeps the local answer that a game was never played, and lets what the store knows win', () => {
+    const never = found('1', { neverPlayed: true })
+    const answers = [[], [owned('1')], [owned('1', { playtimeMinutes: 0 })], [owned('1', { playtimeMinutes: 9 })], [owned('1', { lastPlayedAt: '2026-01-01T00:00:00Z' })]]
+    expect(answers.map((library) => isNeverPlayed(mergeGames(library, [never])[0]!))).toEqual([true, true, true, false, false])
+    expect(isNeverPlayed(mergeGames([owned('1')], [found('1')])[0]!)).toBe(false)
   })
 
   it('keeps installed games that the library does not list as local', () => {

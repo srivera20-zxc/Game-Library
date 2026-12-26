@@ -44,6 +44,7 @@ describe('starting points', () => {
     expect(names([game('a')])).toEqual(['Finished'])
     expect(names([game('a', { playtimeMinutes: 0 })])).toEqual(['Not started', 'Finished'])
     expect(names([game('a', { installed: true, sizeBytes: 1, lastPlayedAt: '2026-01-01T00:00:00Z' })])).toEqual(['Installed and not finished', 'Short on space', 'Installed but not played recently', 'Finished'])
+    expect(names([game('a', { installed: true, neverPlayed: true })])).toEqual(['Installed and not finished', 'Installed but not played recently', 'Finished'])
     expect(names([game('a', { access: 'gamepass', addedAt: '2026-01-01T00:00:00Z' })])).toEqual(['Finished', 'Game Pass on this PC', 'Recently added'])
   })
   it('help with a backlog when they hold games', () => {

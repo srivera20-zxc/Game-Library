@@ -44,6 +44,7 @@ function overlay(known: Game, found: InstalledGame, foundAt: string | undefined)
     // What the store counts online includes other PCs, so the local figure only fills a gap.
     playtimeMinutes: known.playtimeMinutes ?? found.playtimeMinutes,
     lastPlayedAt: latest(known.lastPlayedAt, found.lastPlayedAt),
+    neverPlayed: found.neverPlayed,
     coverUrl: known.coverUrl ?? found.coverUrl,
     heroUrl: known.heroUrl ?? found.heroUrl,
     genres: known.genres ?? found.genres,

@@ -37,6 +37,7 @@ export interface SteamManifest {
   installed: boolean
   sizeBytes?: number
   lastPlayedAt?: string
+  neverPlayed?: boolean
 }
 
 export interface SteamStoreItem {
@@ -56,13 +57,15 @@ export function parseSteamManifest(text: string): SteamManifest {
   const installDir = vdfText(state.installdir)
   if (!appId || !/^\d+$/.test(appId) || !installDir) throw new Error('The Steam manifest has no app id or folder.')
   const name = vdfText(state.name)?.trim()
+  const lastPlayed = vdfText(state.lastplayed)
   return {
     appId,
     name: name && name !== `appid_${appId}` ? name : undefined,
     installDir,
     installed: (Number(vdfText(state.stateflags)) & STATE_INSTALLED) !== 0,
     sizeBytes: Number(vdfText(state.sizeondisk)) || undefined,
-    lastPlayedAt: steamTime(Number(vdfText(state.lastplayed)))
+    lastPlayedAt: steamTime(Number(lastPlayed)),
+    neverPlayed: lastPlayed === '0' || undefined
   }
 }
 
@@ -305,6 +308,7 @@ export function createSteamProvider({ system = realSystem, steamPath, fetchOwned
               installPath: entry.installPath,
               sizeBytes: entry.sizeBytes,
               lastPlayedAt: entry.lastPlayedAt,
+              neverPlayed: entry.neverPlayed,
               ...detailsOf(item, tagNames),
               ...art(entry.appId, item)
             }

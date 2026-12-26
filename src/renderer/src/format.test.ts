@@ -25,8 +25,11 @@ it('names days by the calendar, not by 24 hour blocks', () => {
   expect(formatDay(at(2025, 3, 2).toISOString(), NOW)).toBe('2 Mar 2025')
   expect(formatDay('nonsense', NOW)).toBe('Not available')
 })
-it('says Never only when the store reports no playtime', () => {
+it('says Never only when the store knows that', () => {
   expect(formatLastPlayed({ playtimeMinutes: 0 }, NOW)).toBe('Never')
+  expect(formatLastPlayed({ neverPlayed: true }, NOW)).toBe('Never')
+  expect(formatLastPlayed({ neverPlayed: true, playtimeMinutes: 5 }, NOW)).toBe('Not available')
+  expect(formatLastPlayed({ neverPlayed: true, lastPlayedAt: at(2026, 6, 14).toISOString() }, NOW)).toBe('Yesterday')
   expect(formatLastPlayed({}, NOW)).toBe('Not available')
 })
 it('describes the last sync', () => {

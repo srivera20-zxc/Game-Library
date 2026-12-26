@@ -26,7 +26,9 @@ async function scan(manifests: Record<string, string>, system = fakeSystem()) {
 test('reads installed games with their size, folder and last played time', async () => {
   const { steamPath, games } = await scan({
     10: manifest(10, 'Sagafjäll™', 4, '"LastPlayed" "1700000000"\n"SizeOnDisk" "123456789012"\n'),
-    20: manifest(20, 'Never Played', 4, '"LastPlayed" "0"\n')
+    20: manifest(20, 'Never Played', 4, '"LastPlayed" "0"\n'),
+    30: manifest(30, 'No Line'),
+    40: manifest(40, 'Old Play', 4, '"LastPlayed" "86400"\n')
   })
   expect(games[0]).toEqual({
     id: 'steam:10',
@@ -40,7 +42,7 @@ test('reads installed games with their size, folder and last played time', async
     heroUrl: 'https://shared.steamstatic.com/store_item_assets/steam/apps/10/library_hero.jpg'
   })
   expect(games[1]).toMatchObject({ title: 'Never Played' })
-  expect(games[1]?.lastPlayedAt).toBeUndefined()
+  expect(games.map(({ lastPlayedAt, neverPlayed }) => [lastPlayedAt !== undefined, neverPlayed])).toEqual([[true, undefined], [false, true], [false, undefined], [false, undefined]])
 })
 
 test.each([
