@@ -5,7 +5,7 @@ import { belongsTo, type GameFiles } from './game-files'
 export interface TrackedGame {
   id: string
   files: GameFiles
-  /** Milliseconds since 1970, like every time here. */
+  /** When Play was last pressed for it. Milliseconds since 1970, like every time here. */
   launchedAt: number
   /** Programs with a matching name that ran before the launch, so they are not this game. */
   before: Process[]
@@ -41,7 +41,8 @@ export function observe(game: TrackedGame, running: Process[], now: number): Tra
 
 export function hasClosed({ running, seen, launchedAt }: TrackedGame, now: number): boolean {
   if (running.length > 0) return false
-  if (!seen) return now - launchedAt >= START_LIMIT_MS
-  const short = seen.last - seen.first < SHORT_RUN_MS
+  // Pressing Play again starts a new run, even before anyone noticed that the last one had closed.
+  if (!seen || seen.last < launchedAt) return now - launchedAt >= START_LIMIT_MS
+  const short = seen.last - Math.max(seen.first, launchedAt) < SHORT_RUN_MS
   return now - seen.last >= (short ? HANDOVER_LIMIT_MS : CLOSED_AFTER_MS)
 }

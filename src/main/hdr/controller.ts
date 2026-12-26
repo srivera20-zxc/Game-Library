@@ -74,6 +74,8 @@ export class HdrController {
   private queue: Promise<unknown> = Promise.resolve()
   private pollTimer?: NodeJS.Timeout
   private screenTimer?: NodeJS.Timeout
+  /** Apart from screenTimer, because a display change starts that one again. Windows reports one at almost every start. */
+  private resumeTimer?: NodeJS.Timeout
   private readonly processes: ProcessSource
   private readonly stopScreen: () => void
   private closed = false
@@ -95,7 +97,7 @@ export class HdrController {
       // It was HDR when this was saved, so a display that is not HDR now was changed by the user.
       for (const { id, state } of record.displays) if (state === 'on') this.shown.add(id)
       this.publish()
-      this.screenTimer = setTimeout(() => void this.inTurn(() => this.readScreen().then(() => this.poll())), RESUME_AFTER_MS)
+      this.resumeTimer = setTimeout(() => void this.inTurn(() => this.readScreen().then(() => this.poll())), RESUME_AFTER_MS)
     })
   }
 
@@ -147,6 +149,7 @@ export class HdrController {
     this.stopScreen()
     clearTimeout(this.pollTimer)
     clearTimeout(this.screenTimer)
+    clearTimeout(this.resumeTimer)
     await this.queue
   }
 
@@ -223,8 +226,8 @@ export class HdrController {
     const now = Date.now()
     const known = this.games.find((game) => game.id === id)
     if (known) {
-      if (known.running.length === 0) this.games = this.games.map((game) => (game === known ? { ...game, launchedAt: now } : game))
-      return
+      this.games = this.games.map((game) => (game === known ? { ...game, launchedAt: now } : game))
+      return this.save()
     }
     const list = await this.processes.list().catch(() => [])
     this.games = [...this.games, track(id, files, now, list)]

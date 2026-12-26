@@ -138,6 +138,13 @@ describe('HdrController', () => {
     return pid
   }
 
+  /** Long enough not to look like a launcher that hands over to the game. */
+  async function playLong(hdr: HdrController, id: string): Promise<number> {
+    const pid = await play(hdr, id)
+    await pass(6 * MINUTE)
+    return pid
+  }
+
   it('leaves HDR alone when it was already on, without starting PowerShell', async () => {
     pc.display('tv').hdr = 'on'
     const hdr = pc.start()
@@ -385,6 +392,89 @@ describe('HdrController', () => {
     await pass(10 * MINUTE)
     expect(pc.switches).toEqual(['tv on'])
     expect(pc.saved).toBeNull()
+  })
+
+  describe('Play again right after closing', () => {
+    for (const pause of [0, 1, 2, 4, 6, 8, 10, 12, 14, 15])
+      it(`keeps HDR on during the second run after ${pause} seconds`, async () => {
+        const hdr = pc.start()
+        pc.stop(await playLong(hdr, 'a'))
+        await pass(pause * SECOND)
+        await settle(hdr.beforeLaunch(game('a'), true))
+        // Store launchers take a while.
+        await pass(40 * SECOND)
+        const second = pc.run('a')
+        await pass(10 * MINUTE)
+        expect(pc.display('tv').hdr).toBe('on')
+        pc.stop(second)
+        await pass(2 * MINUTE)
+        expect(pc.display('tv').hdr).toBe('off')
+      })
+
+    it('turns HDR off when the second run never starts', async () => {
+      const hdr = pc.start()
+      pc.stop(await playLong(hdr, 'a'))
+      await pass(2 * SECOND)
+      await settle(hdr.beforeLaunch(game('a'), true))
+      await pass(6 * MINUTE)
+      expect(pc.switches).toEqual(['tv on', 'tv off'])
+    })
+
+    it('waits for the second run when the first one is slow to close', async () => {
+      const hdr = pc.start()
+      const first = await playLong(hdr, 'a')
+      await settle(hdr.beforeLaunch(game('a'), true))
+      await pass(12 * SECOND)
+      pc.stop(first)
+      await pass(30 * SECOND)
+      pc.run('a')
+      await pass(10 * MINUTE)
+      expect(pc.switches).toEqual(['tv on'])
+    })
+  })
+
+  describe('a display change while the app opens', () => {
+    for (const at of [undefined, 0.3, 4, 6, 9]) {
+      it(`turns HDR off when the game has closed, with a change after ${at ?? 'no'} seconds`, async () => {
+        const old = pc.start()
+        const pid = await playLong(old, 'a')
+        await old.close()
+        pc.stop(pid)
+        await pc.start().start()
+        await pass((at ?? 0) * SECOND)
+        if (at) pc.change('side', 'off')
+        await pass(10 * MINUTE)
+        expect(pc.switches).toEqual(['tv on', 'tv off'])
+      })
+    }
+
+    it('keeps HDR on while the game still runs', async () => {
+      const old = pc.start()
+      const pid = await playLong(old, 'a')
+      await old.close()
+      await pc.start().start()
+      await pass(300)
+      pc.change('side', 'off')
+      await pass(10 * MINUTE)
+      expect(pc.switches).toEqual(['tv on'])
+      pc.stop(pid)
+      await pass(MINUTE)
+      expect(pc.switches).toEqual(['tv on', 'tv off'])
+    })
+
+    it('leaves HDR alone when the user turned it off in the meantime', async () => {
+      const old = pc.start()
+      const pid = await playLong(old, 'a')
+      await old.close()
+      pc.stop(pid)
+      pc.change('tv', 'off')
+      await pc.start().start()
+      await pass(300)
+      pc.change('side', 'off')
+      await pass(10 * MINUTE)
+      expect(pc.switches).toEqual(['tv on'])
+      expect(pc.saved).toBeNull()
+    })
   })
 
   describe('after a crash', () => {
