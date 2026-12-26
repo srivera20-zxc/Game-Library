@@ -137,6 +137,10 @@ Some stores give no hours: Game Pass always, and Steam without a key. When you s
 
 Closing the window leaves the app running in the tray, the icons near the clock. Click its icon to open the window again, or right-click it for **Quit**. In Settings, under **Startup and tray**, you can turn that off, start the app with Windows, start it in the tray, and minimise to the tray. `"Game Library.exe" --quit` ends a running copy.
 
+## DLSS 5 Manager
+
+When [DLSS 5 Manager](https://github.com/NODIX-TECH/DLSS-5-MANAGER) is on this PC, a button at the bottom of the sidebar opens it, or brings its window to the front. It is a separate app by another developer with its own updates. Game Library does not read or change its files.
+
 ## Cover size
 
 Use the slider above the grid, or hold Ctrl and scroll over the games. One notch of the wheel is one step, and the game under the pointer stays in view.

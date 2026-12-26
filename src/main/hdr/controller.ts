@@ -4,7 +4,7 @@ import { openHelper, Refused, type Helper } from './helper'
 import { createProcessSource, type ProcessSource } from './processes'
 import type { HdrRecord, HeldDisplay } from './record'
 import type { HdrScreen } from './screen'
-import { findRunning, hasClosed, observe, track, type TrackedGame } from './tracking'
+import { findRunning, hasClosed, observe, START_LIMIT_MS, track, type TrackedGame } from './tracking'
 
 export interface HdrLaunch {
   /** Something to tell the user. The game can start either way. */
@@ -253,7 +253,9 @@ export class HdrController {
         const list = await this.processes.list()
         games = games.map((game) => (game.running.length === 0 ? observe(game, findRunning(game, list), now) : game))
       }
-      this.games = games.filter((game) => !hasClosed(game, now))
+      const tools = games.filter((game) => mayBeTool(game, now))
+      const ignored = tools.length > 0 && !(await this.processes.steamGameOpen()) ? tools : []
+      this.games = games.filter((game) => !hasClosed(game, now) && !ignored.includes(game))
     } catch {
       // No answer says nothing about the games, so ask again later.
       return this.pollIn(RUNNING_POLL_MS)
@@ -361,6 +363,13 @@ export class HdrController {
     return done
   }
 }
+
+/**
+ * Wallpaper Engine and the like never close, so HDR would stay on for good. They were open before Play,
+ * and Steam does not count them as a game. The caller asks Steam.
+ */
+const mayBeTool = ({ id, before, running, launchedAt }: TrackedGame, now: number): boolean =>
+  id.startsWith('steam:') && before.length > 0 && running.length > 0 && now - launchedAt >= START_LIMIT_MS
 
 /** Mirrored displays share the main position, so prefer one that can show HDR. */
 function findMain<T extends { main: boolean; hdr: string }>(displays: T[]): T | undefined {

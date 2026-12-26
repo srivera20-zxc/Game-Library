@@ -18,10 +18,10 @@ const { open = 'app', profile = 'default', wait = open === 'app' ? 8 : 1, args: 
 if (!/^[a-z0-9-]+$/.test(profile)) throw new Error('A profile name has only small letters, digits and hyphens.')
 
 // These would start, install or remove real games, or touch the user's Steam key.
-const FORBIDDEN = /runAction|setSteamApiKey|disconnectSteam|openSteamKeyPage/
+const FORBIDDEN = /runAction|openDlssManager|setSteamApiKey|disconnectSteam|openSteamKeyPage/
 for (const { js = '' } of steps) if (FORBIDDEN.test(js)) throw new Error('A step may not start, install or remove games, or touch the Steam key.')
 const GUARD = `(() => {
-  const no = /^(Play|Open|Install|Add key|Disconnect)$|^(Uninstall|Open) /
+  const no = /^(Play|Open|Install|Add key|Disconnect|DLSS 5 Manager)$|^(Uninstall|Open) /
   const stop = (event) => {
     const control = event.target instanceof Element && event.target.closest('button, [role=menuitem], a')
     const name = control && (control.getAttribute('aria-label') || control.textContent || '').trim()

@@ -299,6 +299,21 @@ describe('syncing', () => {
     expect(hdr.close).toHaveBeenCalledOnce()
   })
 
+  it('never makes HDR wait for a tool, unless the user chose HDR for it', async () => {
+    const beforeLaunch = vi.fn(async (_game: unknown, _wanted: boolean) => ({ cancel: async () => undefined }))
+    const hdr = { beforeLaunch, getState: () => ({ mainDisplay: 'on' as const, turnedOn: true }), close: async () => undefined }
+    steam.scanInstalled.mockResolvedValue([found('1')])
+    const app = await open(undefined, hdr)
+    await app.sync('steam')
+    await app.updateGames(['steam:1'], { isGame: false })
+    expect(await app.runAction('steam:1', 'play')).toEqual({ ok: true })
+    expect(beforeLaunch).not.toHaveBeenCalled()
+    await app.updateGames(['steam:1'], { hdr: true })
+    await app.runAction('steam:1', 'play')
+    expect(beforeLaunch.mock.calls.map(([, wanted]) => wanted)).toEqual([true])
+    await app.close()
+  })
+
   it('shows counted hours and uses them in rules, without saving them as the store\'s own', async () => {
     const store = openStore(directory)
     await store.playtime.save({ times: { 'steam:1': { ms: 90 * 60_000, lastPlayedAt: '2026-03-01T00:00:00.000Z', since: '2026-02-01T00:00:00.000Z' } }, games: [] })

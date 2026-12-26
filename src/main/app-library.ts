@@ -1,4 +1,5 @@
 import { startOfDay, wantsHdr } from '../shared/collections'
+import { isExtra } from '../shared/extras'
 import type {
   Collection,
   Game,
@@ -15,6 +16,7 @@ import type {
 import { runAction, type ActionSystem } from './actions'
 import { MARKETS } from '../shared/markets'
 import type { AuthStatus, SteamKeyController } from './auth-contract'
+import type { DlssManager } from './dlss-manager'
 import { describeError } from './errors'
 import type { HdrController } from './hdr/controller'
 import { STORES } from './ids'
@@ -40,6 +42,7 @@ export interface AppLibraryOptions {
   playtime?: Pick<PlaytimeCounter, 'beforeLaunch' | 'fill' | 'count' | 'clear' | 'close'>
   /** Whether Windows starts the app at sign-in. Read each time, because Task Manager can change it too. */
   startup?: { isOn(): boolean; set(on: boolean): void }
+  dlssManager?: Pick<DlssManager, 'installed' | 'show'>
   system: Omit<ActionSystem, 'isLauncherInstalled' | 'beforePlay'>
   /** The two-letter country set in Windows, which picks the Game Pass region on the first run. */
   region(): Promise<string | undefined>
@@ -190,6 +193,10 @@ export class AppLibrary implements LibraryApi {
     return startup?.isOn() === on ? { ok: true } : { ok: false, error: 'Windows did not accept the change. Look under Startup apps in Task Manager.' }
   }
 
+  async openDlssManager(): Promise<Result> {
+    return this.options.dlssManager?.show() ?? { ok: false, error: 'DLSS 5 Manager was not found on this PC.' }
+  }
+
   async openSteamKeyPage(): Promise<Result> {
     return this.attempt(async () => {
       await this.options.system.openUri(STEAM_KEY_PAGE)
@@ -223,7 +230,9 @@ export class AppLibrary implements LibraryApi {
   /** `game` has what the store says, without the counted hours. */
   private async beforePlay(game: Game): Promise<{ note?: string; cancel(): Promise<void> }> {
     const { hdr, playtime } = this.options
-    const launch = await hdr?.beforeLaunch(game, this.wantsHdr(game))
+    const wanted = this.wantsHdr(game)
+    // A tool can stay open for days, and HDR would wait for it to close.
+    const launch = wanted || !isExtra(game, this.userData.games[game.id]) ? await hdr?.beforeLaunch(game, wanted) : undefined
     const counting = await playtime?.beforeLaunch(game)
     return {
       ...(launch?.note && { note: launch.note }),
@@ -261,6 +270,7 @@ export class AppLibrary implements LibraryApi {
       ...(this.options.version && { version: this.options.version }),
       ...(hdr && { hdr }),
       ...(this.options.playtime && { countedGames: this.options.playtime.count }),
+      ...(this.options.dlssManager?.installed && { dlssManager: true }),
       ...(this.options.startup && { startsWithWindows: this.options.startup.isOn() }),
       ...(notices.length > 0 && { notices })
     }

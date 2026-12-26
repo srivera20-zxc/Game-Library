@@ -152,6 +152,7 @@ export function createMock(): LibraryApi {
     settings: { market: 'US', language: 'en-us', hdrOffAfter: true, gameLengths: true },
     version: '0.0.0',
     startsWithWindows: false,
+    dlssManager: true,
     hdr: mockHdr(query.get('hdr')),
     notices: state === 'notice' ? ['Your saved settings were damaged, so the defaults are in use.'] : undefined
   }
@@ -206,6 +207,9 @@ export function createMock(): LibraryApi {
     },
     async setStartWithWindows(startsWithWindows) {
       update({ startsWithWindows })
+      return OK
+    },
+    async openDlssManager() {
       return OK
     },
     async openSteamKeyPage() {

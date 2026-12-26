@@ -34,13 +34,15 @@ interface Props {
   onView: (view: View) => void
   onSettings: () => void
   onSync: () => void
+  /** Missing when DLSS 5 Manager is not on this PC. */
+  onDlssManager: (() => void) | undefined
   onCreate: () => void
   onEdit: (collection: Collection) => void
   onRename: (collection: Collection) => void
   onDelete: (collection: Collection) => void
 }
 
-export function Sidebar({ view, counts, collections, members, statuses, now, version, onView, onSettings, onSync, onCreate, onEdit, onRename, onDelete }: Props) {
+export function Sidebar({ view, counts, collections, members, statuses, now, version, onView, onSettings, onSync, onDlssManager, onCreate, onEdit, onRename, onDelete }: Props) {
   const item = (target: View, label: string, icon: IconName, count: number, hint = label) => {
     const current = view !== 'settings' && view.kind === target.kind && (view.kind !== 'collection' || view.name === label)
     return (
@@ -81,6 +83,12 @@ export function Sidebar({ view, counts, collections, members, statuses, now, ver
         <ul className="nav-hidden">{ASIDE.map(({ kind, label, icon }) => <li key={kind}>{item({ kind }, label, icon, counts[kind])}</li>)}</ul>
       </div>
       <div className="sidebar-footer">
+        {onDlssManager && (
+          <button type="button" className="nav-item" title="Open DLSS 5 Manager in its own window" onClick={onDlssManager}>
+            <Icon name="open" />
+            <span className="nav-label">DLSS 5 Manager</span>
+          </button>
+        )}
         <button type="button" className="nav-item" onClick={onSync} disabled={syncing}>
           <Icon name="sync" className={syncing ? 'spinning' : ''} />
           <span className="nav-label" aria-live="polite">{syncing ? 'Syncing' : 'Sync now'}</span>

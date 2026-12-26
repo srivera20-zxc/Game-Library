@@ -200,6 +200,8 @@ export interface LibrarySnapshot {
   /** The version of this app, for example `0.1.4`. */
   version?: string
   hdr?: HdrState
+  /** DLSS 5 Manager is on this PC. */
+  dlssManager?: boolean
   /** What Windows is set to do. Missing when this copy cannot start with Windows. */
   startsWithWindows?: boolean
   /** How many games this app has counted numbers for. */
@@ -230,6 +232,7 @@ export interface LibraryApi {
   setStartWithWindows(on: boolean): Promise<Result>
   runAction(gameId: string, action: GameAction): Promise<Result>
   /** Opens Steam's key page in the user's own browser. The address is fixed in the main process. */
+  openDlssManager(): Promise<Result>
   openSteamKeyPage(): Promise<Result>
   /** The key goes to the main process and is never returned. */
   setSteamApiKey(key: string): Promise<Result>

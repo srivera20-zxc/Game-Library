@@ -337,6 +337,53 @@ describe('HdrController', () => {
     expect(pc.switches).toEqual(['tv on', 'tv off'])
   })
 
+  describe('a tool that never closes, like Wallpaper Engine', () => {
+    /** The tool was already open, and Play opens one more of its programs. */
+    async function playBoth(): Promise<{ hdr: HdrController; pid: number }> {
+      const hdr = pc.start()
+      pc.run('steam:tool')
+      await settle(hdr.beforeLaunch(game('steam:a'), true))
+      const pid = pc.run('steam:a')
+      pc.steamGameOpen = true
+      await settle(hdr.beforeLaunch(game('steam:tool'), false))
+      pc.run('steam:tool')
+      await pass(10 * MINUTE)
+      return { hdr, pid }
+    }
+
+    it('does not keep HDR on after the game closes', async () => {
+      const { pid } = await playBoth()
+      expect(pc.switches).toEqual(['tv on'])
+      pc.stop(pid)
+      pc.steamGameOpen = false
+      await pass(MINUTE)
+      expect(pc.switches).toEqual(['tv on', 'tv off'])
+      expect(pc.saved).toBeNull()
+    })
+
+    it('lets go of one that an earlier version was waiting for', async () => {
+      const { hdr, pid } = await playBoth()
+      await hdr.close()
+      pc.stop(pid)
+      pc.steamGameOpen = false
+      expect(pc.saved!.games.map(({ id }) => id)).toContain('steam:tool')
+      pc.start().start()
+      await pass(MINUTE)
+      expect(pc.switches).toEqual(['tv on', 'tv off'])
+    })
+
+    it('still waits for a game that Steam does not know about', async () => {
+      const hdr = pc.start()
+      await settle(hdr.beforeLaunch(game('steam:a'), true))
+      const pid = pc.run('steam:a')
+      await pass(20 * MINUTE)
+      expect(pc.switches).toEqual(['tv on'])
+      pc.stop(pid)
+      await pass(MINUTE)
+      expect(pc.switches).toEqual(['tv on', 'tv off'])
+    })
+  })
+
   it('follows a start-up program that closes before the game opens', async () => {
     const hdr = pc.start()
     await settle(hdr.beforeLaunch(game('a'), true))

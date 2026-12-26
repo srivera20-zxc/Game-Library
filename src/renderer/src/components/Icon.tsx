@@ -23,6 +23,7 @@ const PATHS = {
   flag: <path d="M6 21V4m0 .5h12.5l-3 4.2 3 4.3H6" />,
   filter: <path d="M4 7h16M7 12h10M10 17h4" />,
   play: <path d="M7.5 5v14l11-7z" fill="currentColor" />,
+  open: <path d="M13.5 4.5h6v6M19.5 4.5l-9 9M10 6H5v13h13v-5" />,
   arrow: <path d="M12 5v14m-5-5 5 5 5-5" />,
   warning: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5v5.5m0 3v.01" /></>
 } satisfies Record<string, ReactNode>

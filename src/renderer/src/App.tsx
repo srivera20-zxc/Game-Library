@@ -435,6 +435,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         onView={goTo}
         onSettings={() => setInSettings(true)}
         onSync={syncAll}
+        onDlssManager={snapshot.dlssManager ? () => void run('dlssManager', () => api.openDlssManager()) : undefined}
         onCreate={() => setDialog({ kind: 'create' })}
         onEdit={(target) => setDialog({ kind: 'edit', collection: target })}
         onRename={(target) => setDialog({ kind: 'rename', collection: target })}

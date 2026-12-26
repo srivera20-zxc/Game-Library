@@ -3,6 +3,7 @@ import { app, BrowserWindow, Menu, nativeImage, nativeTheme, screen, session, Tr
 import trayIcon from '../../build/icon.ico?asset'
 import { AppLibrary } from './app-library'
 import { createSteamAccount } from './auth'
+import { DlssManager } from './dlss-manager'
 import { describeError } from './errors'
 import { HdrController } from './hdr/controller'
 import { createProcessSource } from './hdr/processes'
@@ -11,6 +12,7 @@ import { registerIpc } from './ipc'
 import { isAppUrl, isDev, PAGE_URL, registerScheme, servePage } from './page'
 import { PlaytimeCounter } from './playtime/counter'
 import { createProviders } from './providers'
+import { realSystem } from './providers/system'
 import { SteamLength } from './providers/steam-length'
 import { SteamLookup } from './providers/steam-lookup'
 import { openStore, type AppStore } from './store'
@@ -137,6 +139,7 @@ async function start(): Promise<void> {
     hdr,
     playtime,
     ...(app.isPackaged && { startup }),
+    dlssManager: await DlssManager.open({ run: realSystem.run, start: windowsSystem.openFolder }),
     system: windowsSystem,
     region: windowsRegion,
     version: app.getVersion()
