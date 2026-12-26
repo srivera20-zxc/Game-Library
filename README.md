@@ -148,7 +148,7 @@ Syncing uses PowerShell too, apart from HDR: the app asks it for the list of ins
 - **Latency** is NVIDIA's own number in games that send it. In others it is an estimate from the start of a frame until it is on the screen, marked with ≈. It leaves out the mouse and the screen itself.
 - **The graphics card** needs an NVIDIA driver.
 - Nothing is loaded into the game, and nothing is measured while the overlay is off. It cannot show above a game in exclusive full screen, so choose borderless there.
-- There is no processor temperature, because Windows does not give one to normal programs.
+- **The processor's temperature** comes from MSI Afterburner, which must be open, because Windows does not give one to normal programs. The app only reads what Afterburner shares. Without it, the overlay shows – there.
 
 ## Playtime that the app counts itself
 

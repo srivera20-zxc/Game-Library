@@ -123,6 +123,7 @@ export function OverlayEditor({ api, snapshot, run }: Props) {
           <p className="card-text">Choose what each group shows, and its colour. Drag a group by its handle to change the order.</p>
           <Groups groups={groups} title={look.title} onChange={(next) => change({ groups: next })} />
           <p className="card-text">Latency is NVIDIA’s own number in games that report it, such as most games with Reflex. In other games it is an estimate from the frames, marked with ≈, and leaves out the mouse and the screen.</p>
+          <p className="card-text">The processor’s temperature comes from MSI Afterburner, so keep that open. Without it, the overlay shows – there.</p>
         </section>
 
         <section className="card" aria-labelledby="ov-look">

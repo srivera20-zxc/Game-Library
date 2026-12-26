@@ -59,5 +59,5 @@ describe('shortcuts', () => {
 
 it('writes and rates values', () => {
   expect([formatValue('fps', 118.6), formatValue('frameTime', 8.44), formatValue('gpu', undefined), formatValue('memory', 28.64)]).toEqual(['119', '8.4', '–', '28.6'])
-  expect([rate('fps', 25), rate('fps', 45), rate('fps', 90), rate('gpuTemp', 90), rate('cpu', 100)]).toEqual(['bad', 'poor', undefined, 'bad', undefined])
+  expect([rate('fps', 25), rate('fps', 45), rate('fps', 90), rate('gpuTemp', 90), rate('cpu', 100), rate('cpuTemp', 89), rate('cpuTemp', 90), rate('cpuTemp', 95)]).toEqual(['bad', 'poor', undefined, 'bad', undefined, undefined, 'poor', 'bad'])
 })

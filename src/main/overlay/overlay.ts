@@ -44,6 +44,7 @@ export class Overlay {
   private frames = new FrameReader()
   private pc = new PcMeter()
   private gpu?: GpuReading
+  private heat?: number
   private front?: FrontWindow
   /** The game that is measured, and where it was when last in front. */
   private target?: { pid: number; program: string; place: FrontWindow }
@@ -129,7 +130,7 @@ export class Overlay {
     this.frames = new FrameReader()
     this.pc = new PcMeter()
     this.pc.look()
-    this.gpu = this.front = this.target = this.trouble = undefined
+    this.gpu = this.heat = this.front = this.target = this.trouble = undefined
     this.openWindow()
     this.configure()
     this.timer = setInterval(() => this.tick(), SAMPLE_EVERY_MS)
@@ -137,7 +138,7 @@ export class Overlay {
       if (round !== this.round) return
       this.running.push(
         this.sources.watchGpu((reading) => { if (round === this.round) this.gpu = reading }),
-        this.sources.watchFront((front) => { if (round === this.round) this.front = front })
+        this.sources.watchFront((front) => { if (round === this.round) this.front = front }, (heat) => { if (round === this.round) this.heat = heat })
       )
       const program = await this.sources.findPresentMon()
       if (round !== this.round) return
@@ -206,7 +207,7 @@ export class Overlay {
       fps: stats?.fps, low: stats?.low, frameTime: stats?.frameTime, latency: stats?.latency, gpuTime: stats?.gpuTime, cpuTime: stats?.cpuTime,
       gpu: gpu?.use, gpuTemp: gpu?.temperature, gpuPower: gpu?.power, gpuClock: gpu?.clock, gpuFan: gpu?.fan,
       gpuMemory: gpu?.memoryMb === undefined ? undefined : gpu.memoryMb / 1024,
-      cpu: pc.cpu, cpuCore: pc.cpuCore, memory: pc.memory, time: Date.now()
+      cpu: pc.cpu, cpuTemp: this.heat, cpuCore: pc.cpuCore, memory: pc.memory, time: Date.now()
     }
     return { values, ...(stats?.latencyEstimated && { latencyEstimated: true }) }
   }

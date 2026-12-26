@@ -14,6 +14,7 @@ export const METRICS = {
   gpuTime: { name: 'Time per frame', unit: 'ms', digits: 2.6 },
   gpuMemory: { name: 'Graphics memory', unit: 'GB', digits: 3.4 },
   cpu: { name: 'Use', unit: '%', digits: 2 },
+  cpuTemp: { name: 'Temperature', unit: '°C', digits: 2 },
   cpuCore: { name: 'Busiest thread', mark: 'max', unit: '%', digits: 2 },
   cpuTime: { name: 'Time per frame', unit: 'ms', digits: 2.6 },
   memory: { name: 'Memory', unit: 'GB', digits: 3.4 },
@@ -28,7 +29,7 @@ export const GROUPS = {
   latency: { name: 'Latency', label: 'LAT', metrics: ['latency'], colour: '#ffb86b' },
   gpu: { name: 'Graphics card', label: 'GPU', metrics: ['gpu', 'gpuTemp', 'gpuPower', 'gpuClock', 'gpuFan', 'gpuTime'], colour: '#a5d86e' },
   vram: { name: 'Graphics memory', label: 'VRAM', metrics: ['gpuMemory'], colour: '#d3c46a' },
-  cpu: { name: 'Processor', label: 'CPU', metrics: ['cpu', 'cpuCore', 'cpuTime'], colour: '#7db8ff' },
+  cpu: { name: 'Processor', label: 'CPU', metrics: ['cpu', 'cpuTemp', 'cpuCore', 'cpuTime'], colour: '#7db8ff' },
   ram: { name: 'Memory', label: 'RAM', metrics: ['memory'], colour: '#cba4ff' },
   time: { name: 'Time of day', label: '', metrics: ['time'], colour: '#c3cad1' }
 } as const satisfies Record<string, { name: string; label: string; metrics: readonly Metric[]; colour: string }>
@@ -68,7 +69,7 @@ export interface OverlayLook {
   radius: number
   bold: boolean
   shadow: boolean
-  /** Yellow and red for a low frame rate or a hot graphics card. */
+  /** Yellow and red for a low frame rate, a hot graphics card or a hot processor. */
   warn: boolean
 }
 
@@ -100,7 +101,7 @@ const SHORT: Shown = { fps: ['fps'], gpu: ['gpu'], cpu: ['cpu'] }
 export const CONTENTS: Record<string, Shown> = {
   'FPS only': { fps: ['fps'] },
   Short: SHORT,
-  Standard: { fps: ['fps', 'low'], latency: ['latency'], gpu: ['gpu', 'gpuTemp'], cpu: ['cpu'], ram: ['memory'] },
+  Standard: { fps: ['fps', 'low'], latency: ['latency'], gpu: ['gpu', 'gpuTemp'], cpu: ['cpu', 'cpuTemp'], ram: ['memory'] },
   Everything: Object.fromEntries(GROUP_IDS.map((id) => [id, [...GROUPS[id].metrics]]))
 }
 
@@ -172,7 +173,7 @@ export function isShortcut(value: unknown): value is string {
 
 /** Made-up numbers, to show the overlay without a game. */
 export const EXAMPLE: Sample = {
-  values: { fps: 118, low: 87, frameTime: 8.5, latency: 24, gpuTime: 7.4, cpuTime: 5.1, gpu: 92, gpuTemp: 66, gpuPower: 412, gpuClock: 2685, gpuMemory: 10.2, gpuFan: 54, cpu: 38, cpuCore: 71, memory: 28.6, time: new Date(2026, 0, 1, 21, 45).getTime() }
+  values: { fps: 118, low: 87, frameTime: 8.5, latency: 24, gpuTime: 7.4, cpuTime: 5.1, gpu: 92, gpuTemp: 66, gpuPower: 412, gpuClock: 2685, gpuMemory: 10.2, gpuFan: 54, cpu: 38, cpuTemp: 61, cpuCore: 71, memory: 28.6, time: new Date(2026, 0, 1, 21, 45).getTime() }
 }
 
 /** Puts a group where another one is. */
@@ -250,6 +251,8 @@ export function rate(metric: Metric, value: number | undefined): 'bad' | 'poor' 
   if (value === undefined) return undefined
   if (metric === 'fps' || metric === 'low') return value < 30 ? 'bad' : value < 50 ? 'poor' : undefined
   if (metric === 'gpuTemp') return value >= 88 ? 'bad' : value >= 80 ? 'poor' : undefined
+  // Many processors are made to run just below 95.
+  if (metric === 'cpuTemp') return value >= 95 ? 'bad' : value >= 90 ? 'poor' : undefined
   if (metric === 'latency') return value >= 100 ? 'bad' : value >= 60 ? 'poor' : undefined
   return undefined
 }

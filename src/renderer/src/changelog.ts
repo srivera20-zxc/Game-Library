@@ -6,6 +6,12 @@ export interface Release {
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.5.4',
+    changes: [
+      'The performance overlay can show the processor’s temperature. Select Temperature in the Processor group. It comes from MSI Afterburner, which must be open.'
+    ]
+  },
+  {
     version: '0.5.3',
     changes: [
       'Preview on screen shows the performance overlay with example numbers where it would be in a game, and follows your changes. You do not need a game for it.'

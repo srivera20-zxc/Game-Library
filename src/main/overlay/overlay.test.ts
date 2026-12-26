@@ -3,7 +3,7 @@ import { DEFAULT_OVERLAY, EXAMPLE, type OverlayConfig, type Sample } from '../..
 import { FrameReader } from './frames'
 import { Overlay } from './overlay'
 import { placeOverlay } from './place'
-import { parseFront, parseGpu, PcMeter, type FrontWindow, type GpuReading } from './sources'
+import { parseFront, parseGpu, parseHeat, PcMeter, type FrontWindow, type GpuReading } from './sources'
 
 const HEAD = 'Application,ProcessID,SwapChainAddress,TimeInMs,MsBetweenDisplayChange,MsUntilDisplayed,MsPCLatency,CPUStartTimeInMs,MsCPUBusy,MsGPUBusy'
 const row = (at: number, between: number, { pid = 7, name = 'Game.exe', chain = '0x1', latency = 'NA' } = {}) => `${name},${pid},${chain},${at},${between},10,${latency},${at - 9},4,6`
@@ -66,6 +66,10 @@ describe('sources', () => {
     expect(parseGpu('No devices were found')).toBeUndefined()
   })
 
+  it('reads the temperature of the processor', () => {
+    expect(['cpu 57.5', 'cpu -', '42 1 0 0 1920 1080', '-'].map(parseHeat)).toEqual([57.5, undefined, false, false])
+  })
+
   it('reads the window in front', () => {
     expect(parseFront('42 1 -1920 0 1920 1080')).toEqual({ pid: 42, full: true, x: -1920, y: 0, width: 1920, height: 1080 })
     expect(parseFront('-')).toBeUndefined()
@@ -96,7 +100,7 @@ describe('Overlay', () => {
   const setUp = ({ config = DEFAULT_OVERLAY, program = 'pm.exe', register = true } = {}) => {
     const current = { config }
     const window = { configure: vi.fn(), sample: vi.fn<(sample: Sample) => void>(), setVisible: vi.fn(), close: vi.fn() }
-    const hear = {} as { frame(line: string): void; end(): void; gpu(reading: GpuReading): void; front(front: FrontWindow | undefined): void }
+    const hear = {} as { frame(line: string): void; end(): void; gpu(reading: GpuReading): void; front(front: FrontWindow | undefined): void; heat(cpu: number | undefined): void }
     const stop = vi.fn(async () => undefined)
     const shortcuts = { register: vi.fn((_key: string, _run: () => void) => register), unregister: vi.fn() }
     const overlay = new Overlay({
@@ -105,7 +109,7 @@ describe('Overlay', () => {
         findPresentMon: async () => program || undefined,
         watchFrames: (_program, onLine, onEnd) => { hear.frame = onLine; hear.end = onEnd; return { stop } },
         watchGpu: (onReading) => { hear.gpu = onReading; return { stop } },
-        watchFront: (onFront) => { hear.front = onFront; return { stop } }
+        watchFront: (onFront, onHeat) => { hear.front = onFront; hear.heat = onHeat; return { stop } }
       }
     })
     return { overlay, window, hear, stop, shortcuts, current }
@@ -169,10 +173,11 @@ describe('Overlay', () => {
     draw(hear)
     hear.front(front(7))
     hear.gpu({ use: 90 })
+    hear.heat(57.5)
     await vi.advanceTimersByTimeAsync(500)
     expect(window.setVisible).toHaveBeenLastCalledWith(true)
     expect(overlay.state).toEqual({ on: true, program: 'Game.exe' })
-    expect(window.sample.mock.lastCall![0]).toMatchObject({ values: { fps: 100, gpu: 90 }, latencyEstimated: true })
+    expect(window.sample.mock.lastCall![0]).toMatchObject({ values: { fps: 100, gpu: 90, cpuTemp: 57.5 }, latencyEstimated: true })
     hear.front(front(9, false))
     await vi.advanceTimersByTimeAsync(500)
     expect(window.setVisible).toHaveBeenLastCalledWith(true)

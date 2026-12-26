@@ -93,12 +93,19 @@ export interface FrontWindow {
   height: number
 }
 
-/** Says which window is in front, once a second. It ends when nobody reads it any more. */
+/**
+ * Says once a second which window is in front, and how hot the processor is. It ends when nobody reads it any more.
+ *
+ * Windows gives no processor temperature to normal programs. MSI Afterburner reads it with its own driver and shares it in memory
+ * that any program may read (MAHMSharedMemory.h in its SDK). It is opened anew each time, so that it goes away with Afterburner.
+ */
 const FRONT_SCRIPT = String.raw`
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-Add-Type -TypeDefinition @'
+Add-Type -ReferencedAssemblies System.Core -TypeDefinition @'
 using System;
+using System.Globalization;
+using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
 public static class Front {
   [StructLayout(LayoutKind.Sequential)] struct Rect { public int L, T, R, B; }
@@ -117,11 +124,34 @@ public static class Front {
     bool full = r.L <= s.L && r.T <= s.T && r.R >= s.R && r.B >= s.B;
     return pid + " " + (full ? 1 : 0) + " " + r.L + " " + r.T + " " + (r.R - r.L) + " " + (r.B - r.T);
   }
+  public static string Heat() {
+    try {
+      using (var file = MemoryMappedFile.OpenExisting("MAHMSharedMemory", MemoryMappedFileRights.Read))
+      using (var view = file.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read)) {
+        if (view.ReadUInt32(0) != 0x4D41484D) return "cpu -";
+        long head = view.ReadUInt32(8), count = view.ReadUInt32(12), size = view.ReadUInt32(16);
+        float hottest = float.NaN;
+        for (long i = 0; i < count; i++) {
+          long at = head + i * size;
+          if (view.ReadUInt32(at + 1320) != 0x80) continue;
+          float heat = view.ReadSingle(at + 1300);
+          if (!(heat > 0 && heat < 300)) continue;
+          // The unit is text, for example °C.
+          if (view.ReadByte(at + 260) == 'F' || view.ReadByte(at + 261) == 'F') heat = (heat - 32) / 1.8f;
+          // The whole processor comes with this number. The others are its cores.
+          if (view.ReadUInt32(at + 1316) == 0xFFFFFFFF) { hottest = heat; break; }
+          if (!(heat <= hottest)) hottest = heat;
+        }
+        return float.IsNaN(hottest) ? "cpu -" : "cpu " + hottest.ToString("0.0", CultureInfo.InvariantCulture);
+      }
+    } catch (Exception) { return "cpu -"; }
+  }
 }
 '@
 [void][Front]::SetProcessDpiAwarenessContext([IntPtr](-4))
 while ($true) {
   [Console]::Out.WriteLine([Front]::Look())
+  [Console]::Out.WriteLine([Front]::Heat())
   [Console]::Out.Flush()
   Start-Sleep -Milliseconds 1000
 }
@@ -134,10 +164,21 @@ export function parseFront(line: string): FrontWindow | undefined {
   return { pid, full: full === 1, x, y, width, height }
 }
 
-export function watchFront(onFront: (front: FrontWindow | undefined) => void): Source {
+/** `false`: the line is about something else. Undefined: nothing shares a temperature. */
+export function parseHeat(line: string): number | undefined | false {
+  if (!line.startsWith('cpu ')) return false
+  const heat = Number.parseFloat(line.slice(4))
+  return Number.isFinite(heat) ? heat : undefined
+}
+
+export function watchFront(onFront: (front: FrontWindow | undefined) => void, onHeat: (cpu: number | undefined) => void): Source {
   const child = spawn(win32.join(SYSTEM, 'WindowsPowerShell\\v1.0\\powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', FRONT_SCRIPT], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
   child.once('error', () => undefined)
-  lines(child, (line) => onFront(parseFront(line)))
+  lines(child, (line) => {
+    const heat = parseHeat(line)
+    if (heat === false) onFront(parseFront(line))
+    else onHeat(heat)
+  })
   return { stop: async () => void child.kill() }
 }
 
