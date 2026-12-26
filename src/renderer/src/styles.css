@@ -99,7 +99,7 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var
 .menu button > .icon { width: 16px; height: 16px; color: var(--muted); }
 .menu button:hover, .menu button:focus-visible { background: #343a40; }
 .count-badge { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: var(--small); font-weight: 600; line-height: 18px; text-align: center; }
-.popover.wide { display: flex; flex-direction: column; width: 600px; }
+.popover.wide { display: flex; flex-direction: column; width: 672px; }
 .popover.wide > * { flex: none; }
 /* The genre list gives up height first. Below its smallest height, the whole panel scrolls. */
 .popover.wide .genre-picker { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 134px; }
