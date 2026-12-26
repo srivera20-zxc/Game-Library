@@ -41,6 +41,10 @@ export function formatModes(modes: PlayMode[]): string {
 }
 
 const plural = (n: number, unit: string) => `${n.toLocaleString('en')} ${unit}${n === 1 ? '' : 's'}`
+/** For example "Horror, Stealth and Action". */
+export const listed = (items: string[], word: 'and' | 'or'): string =>
+  items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} ${word} ${items.at(-1)}`
+
 export const gameCount = (n: number): string => plural(n, 'game')
 
 export function formatPlaytime(minutes: number | undefined): string {

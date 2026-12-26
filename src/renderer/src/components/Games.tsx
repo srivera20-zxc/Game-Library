@@ -20,6 +20,8 @@ interface Props {
   resetKey: string
   games: Game[]
   userData: UserData
+  /** The games that start with HDR. */
+  withHdr: ReadonlySet<string>
   layout: 'grid' | 'list'
   coverSize: number
   sort: Sort
@@ -34,7 +36,7 @@ interface Props {
   onFavourite: (game: Game) => void
 }
 
-export function Games({ label, resetKey, games, userData, layout, coverSize, sort, now, openId, selection, onSelection, onMenu, onSort, onOpen, onFavourite }: Props) {
+export function Games({ label, resetKey, games, userData, withHdr, layout, coverSize, sort, now, openId, selection, onSelection, onMenu, onSort, onOpen, onFavourite }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState({ width: 0, height: 0 })
@@ -168,6 +170,7 @@ export function Games({ label, resetKey, games, userData, layout, coverSize, sor
     }
   })
   const finished = (game: Game) => userData[game.id]?.finished === true
+  const hdrMark = (game: Game) => withHdr.has(game.id) && <span className="hdr-mark" title="Starts with HDR">HDR</span>
   const tick = selection && <span className="tick"><Icon name="check" /></span>
   const favourite = (game: Game, index: number) => {
     const on = userData[game.id]?.favourite === true
@@ -187,12 +190,13 @@ export function Games({ label, resetKey, games, userData, layout, coverSize, sor
   }
 
   const tile = (game: Game, index: number) => (
-    <div key={game.id} role="gridcell" className="tile" style={{ width: tileWidth }} aria-label={`${game.title}, ${storeLabel(game)}${game.installed ? ', installed' : ''}${finished(game) ? ', finished' : ''}`} {...cellProps(game, index)}>
+    <div key={game.id} role="gridcell" className="tile" style={{ width: tileWidth }} aria-label={`${game.title}, ${storeLabel(game)}${game.installed ? ', installed' : ''}${finished(game) ? ', finished' : ''}${withHdr.has(game.id) ? ', starts with HDR' : ''}`} {...cellProps(game, index)}>
       <div className="tile-cover">
         <Cover game={game} />
         {tick}
         {favourite(game, index)}
         {finished(game) && <span className="finished"><Icon name="flag" />Finished</span>}
+        {hdrMark(game)}
       </div>
       <div className="tile-title" title={game.title}>{game.title}</div>
       <div className="tile-meta">
@@ -212,6 +216,7 @@ export function Games({ label, resetKey, games, userData, layout, coverSize, sor
         <Cover game={game} titled={false} />
         <span className="list-title" title={game.title}>{game.title}</span>
         {finished(game) && <span className="finished" title="Finished"><Icon name="flag" /><span>Finished</span></span>}
+        {hdrMark(game)}
         <span className="badge">{storeLabel(game)}</span>
         {game.installed && <span className="installed"><Icon name="check" /><span>Installed</span></span>}
       </span>

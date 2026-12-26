@@ -1,4 +1,4 @@
-import { asksForCatalogue, createMatcher, isCatalogueOnly, isExcluded, isInByHand, LENGTHS, LIMITS, normalise, parseAutomatic, PLAYERS, sameName, startOfDay, type Players } from '../../shared/collections'
+import { asksForCatalogue, createMatcher, isCatalogueOnly, isExcluded, isInByHand, LENGTHS, LIMITS, normalise, parseAutomatic, PLAYERS, sameName, startOfDay, wantsHdr, type Players } from '../../shared/collections'
 import type { Collection, CollectionRule, Game, LengthChoice, StoreId, UserDataChange, UserGameData } from '../../shared/types'
 
 export type UserData = Record<string, UserGameData>
@@ -32,11 +32,14 @@ export interface Filters {
   players: Players | 'any'
   indie: 'any' | 'indie' | 'notIndie'
   length: LengthChoice | 'any'
-  /** A game with any one of these matches. */
+  /** Whether Play turns on HDR first. Only for installed games, and never a rule, because a collection can turn HDR on. */
+  hdr: 'any' | 'on' | 'off'
   genres: string[]
+  /** Whether a game needs one of the genres, or every one. */
+  genreMatch: 'any' | 'all'
 }
 
-export const NO_FILTERS: Filters = { search: '', store: 'any', install: 'any', finished: 'any', playtime: 'any', players: 'any', indie: 'any', length: 'any', genres: [] }
+export const NO_FILTERS: Filters = { search: '', store: 'any', install: 'any', finished: 'any', playtime: 'any', players: 'any', indie: 'any', length: 'any', hdr: 'any', genres: [], genreMatch: 'any' }
 export const RECENT_DAYS = 90
 
 /** The direction people expect first: A to Z, but most played, latest and largest. */
@@ -68,7 +71,8 @@ export function filtersFor(view: View, filters: Filters): Filters {
 
 export function filterRules(filters: Filters): CollectionRule[] {
   const rules: CollectionRule[] = []
-  if (filters.genres.length > 0) rules.push({ field: 'genre', anyOf: filters.genres })
+  if (filters.genreMatch === 'all') rules.push(...filters.genres.map((genre): CollectionRule => ({ field: 'genre', anyOf: [genre] })))
+  else if (filters.genres.length > 0) rules.push({ field: 'genre', anyOf: filters.genres })
   if (filters.players !== 'any') rules.push({ field: 'players', is: filters.players })
   if (filters.indie !== 'any') rules.push({ field: 'indie', is: filters.indie === 'indie' })
   if (filters.length !== 'any') rules.push({ field: 'length', is: filters.length })
@@ -86,10 +90,10 @@ export function filterRules(filters: Filters): CollectionRule[] {
 
 /**
  * Rules that hold the games shown now. undefined when rules cannot say it:
- * hidden games, and a collection that is filled by hand or matches any of several rules.
+ * hidden games, the HDR filter, and a collection that is filled by hand or matches any of several rules.
  */
 export function rulesForView(view: View, collections: Collection[], filters: Filters): Collection['automatic'] {
-  if (view.kind === 'hidden') return undefined
+  if (view.kind === 'hidden' || filters.hdr !== 'any') return undefined
   let base: CollectionRule[]
   if (view.kind === 'collection') {
     const automatic = collections.find(({ name }) => sameName(name, view.name))?.automatic
@@ -154,12 +158,20 @@ export function sortGames(games: Game[], sort: Sort): Game[] {
   })
 }
 
-/** Filters and collections use the same matcher, so a saved filter holds what the filter showed. */
-export function filterGames(games: Game[], userData: UserData, filters: Filters, now: number): Game[] {
+/** The installed games that start with HDR. */
+export const gamesWithHdr = (games: Game[], collections: Collection[], userData: UserData, now: number): Set<string> =>
+  new Set(games.filter((game) => game.installed && wantsHdr(game, collections, userData[game.id], now)).map(({ id }) => id))
+
+export const isFiltering = (filters: Filters): boolean => filters.hdr !== 'any' || filterRules(filters).length > 0
+
+/** Filters and collections use the same matcher, so a saved filter holds what the filter showed. `withHdr`: from gamesWithHdr. */
+export function filterGames(games: Game[], userData: UserData, filters: Filters, now: number, withHdr: ReadonlySet<string> = new Set()): Game[] {
+  const { hdr } = filters
+  const left = hdr === 'any' ? games : games.filter(({ id, installed }) => installed && withHdr.has(id) === (hdr === 'on'))
   const rules = filterRules(filters)
-  if (rules.length === 0) return games
+  if (rules.length === 0) return left
   const matcher = createMatcher({ match: 'all', rules }, now)
-  return games.filter((game) => matcher.matches(game, userData[game.id]))
+  return left.filter((game) => matcher.matches(game, userData[game.id]))
 }
 
 export function gamesInView(games: Game[], userData: UserData, view: View, members: Map<string, Set<string>>, now: number): Game[] {
@@ -179,8 +191,22 @@ export function countGames(games: Game[], userData: UserData, now: number): Coun
 }
 
 /** The filters shown as buttons, with every choice in view. */
-export const CHIP_FILTERS = { players: PLAYERS, indie: ['indie', 'notIndie'], finished: ['notFinished', 'finished'], length: LENGTHS } as const
+export const CHIP_FILTERS = {
+  players: PLAYERS,
+  indie: ['indie', 'notIndie'],
+  finished: ['notFinished', 'finished'],
+  hdr: ['on', 'off'],
+  playtime: Object.keys(PLAYTIMES) as (keyof typeof PLAYTIMES)[],
+  length: LENGTHS
+} as const
 export type ChipKey = keyof typeof CHIP_FILTERS
+/** Whether a game lacks the value, for the filters where it can be missing. */
+const LACKS: { [K in ChipKey]?: (game: Game) => boolean } = {
+  players: ({ modes }) => modes === undefined,
+  indie: ({ indie }) => indie === undefined,
+  playtime: ({ playtimeMinutes }) => playtimeMinutes === undefined,
+  length: ({ length }) => length === undefined
+}
 /** Games per choice, and how many are left out of every choice because the value is unknown. */
 export interface ChoiceCounts {
   choices: Record<string, number>
@@ -188,14 +214,14 @@ export interface ChoiceCounts {
 }
 
 /** For each filter, the games that the other filters leave. */
-export function countChoices(games: Game[], userData: UserData, filters: Filters, now: number): Record<ChipKey, ChoiceCounts> {
+export function countChoices(games: Game[], userData: UserData, filters: Filters, now: number, withHdr?: ReadonlySet<string>): Record<ChipKey, ChoiceCounts> {
   const count = (key: ChipKey): ChoiceCounts => {
-    const left = filterGames(games, userData, { ...filters, [key]: 'any' }, now)
-    const choices = CHIP_FILTERS[key].map((value) => [value, filterGames(left, userData, { ...NO_FILTERS, [key]: value }, now).length])
-    const unknown = key === 'finished' ? 0 : left.filter((game) => game[key === 'players' ? 'modes' : key] === undefined).length
-    return { choices: Object.fromEntries(choices), unknown }
+    const left = filterGames(games, userData, { ...filters, [key]: 'any' }, now, withHdr)
+    const choices = CHIP_FILTERS[key].map((value) => [value, filterGames(left, userData, { ...NO_FILTERS, [key]: value }, now, withHdr).length])
+    const lacks = LACKS[key]
+    return { choices: Object.fromEntries(choices), unknown: lacks ? left.filter(lacks).length : 0 }
   }
-  return { players: count('players'), indie: count('indie'), finished: count('finished'), length: count('length') }
+  return Object.fromEntries((Object.keys(CHIP_FILTERS) as ChipKey[]).map((key) => [key, count(key)])) as Record<ChipKey, ChoiceCounts>
 }
 
 export interface GenreCount {
@@ -203,10 +229,12 @@ export interface GenreCount {
   count: number
 }
 
-/** Genres on these games, most common first. */
 /** Stores also give Indie as a genre. The indie status covers it, so it is not offered twice. Saved rules for it still work. */
 export const isGenre = (name: string): boolean => name.toLowerCase() !== 'indie'
 
+export const hasGenre = ({ genres }: Game): boolean => genres?.some(isGenre) ?? false
+
+/** Genres on these games, most common first. */
 export function countGenres(games: Game[]): GenreCount[] {
   const byKey = new Map<string, GenreCount>()
   for (const { genres } of games) {
@@ -217,6 +245,19 @@ export function countGenres(games: Game[]): GenreCount[] {
     }
   }
   return [...byKey.values()].sort((a, b) => b.count - a.count || collator.compare(a.name, b.name))
+}
+
+export interface GenreChoices {
+  options: GenreCount[]
+  /** Games that the other filters leave, but that no genre shows. */
+  unknown: number
+}
+
+/** With "any", the games that have each genre. With "all", those that would be left after ticking it too. */
+export function countGenreChoices(games: Game[], userData: UserData, filters: Filters, now: number, withHdr?: ReadonlySet<string>): GenreChoices {
+  const left = filterGames(games, userData, { ...filters, genres: [] }, now, withHdr)
+  const options = countGenres(filters.genreMatch === 'all' ? filterGames(left, userData, { ...NO_FILTERS, genres: filters.genres, genreMatch: 'all' }, now) : left)
+  return { options, unknown: left.filter((game) => !hasGenre(game)).length }
 }
 
 export type NameCheck = { ok: true; name: string } | { ok: false; error: string }

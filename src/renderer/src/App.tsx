@@ -14,7 +14,7 @@ import { FirstRun, Loading, Notices, State, Toasts, type Notice } from './compon
 import { Toolbar } from './components/Toolbar'
 import { gameCount, STORES } from './format'
 import {
-  checkCollectionName, compareNames, countChoices, countGames, countGenres, filterGames, filterRules, filtersFor, gamesInView, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove,
+  checkCollectionName, compareNames, countChoices, countGames, countGenreChoices, filterGames, filtersFor, gamesInView, gamesWithHdr, hasGenre, isFiltering, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove,
   RECENT_DAYS, rulesForView, sortGames, type Edit, type Filters, type Flag, type Selection, type Sort, type View
 } from './library'
 import { loadPrefs, savePrefs, type Prefs } from './prefs'
@@ -46,7 +46,8 @@ type OpenDialog =
   /** `ids`: games to put in the new collection. `from`: the one they leave. */
   | { kind: 'createWith'; ids: string[]; from?: Collection }
   | { kind: 'saveView'; automatic: Automatic; excluded: string[] }
-  | { kind: 'saveCopy'; ids: string[] }
+  /** `why`: what keeps the games shown from being rules. */
+  | { kind: 'saveCopy'; ids: string[]; why: string }
   | { kind: 'rename'; collection: Collection }
   | { kind: 'delete'; collection: Collection }
   | { kind: 'uninstall'; game: Game }
@@ -59,9 +60,9 @@ interface GameMenu {
 
 const STEAM_HINT = 'steam-hint'
 const UNDO = 'Undo'
-const CONTROLS = ['players', 'indie', 'finished', 'length', 'store', 'install', 'playtime'] as const
+const CONTROLS = ['players', 'indie', 'finished', 'hdr', 'playtime', 'length', 'store', 'install'] as const
 /** Every filter set to something, to see which ones a view turns off. */
-const ALL_SET: Filters = { ...NO_FILTERS, store: 'steam', install: 'installed', finished: 'finished', playtime: 'none', players: 'single', indie: 'indie', length: 'short' }
+const ALL_SET: Filters = { ...NO_FILTERS, store: 'steam', install: 'installed', finished: 'finished', playtime: 'none', players: 'single', indie: 'indie', length: 'short', hdr: 'on' }
 const FLAG_TEXT: Record<Flag, [on: string, off: string]> = {
   finished: ['marked as finished', 'marked as not finished'],
   favourite: ['added to favourites', 'removed from favourites'],
@@ -101,7 +102,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const members = useMemo(() => collectionMembers(collections, games, userData, today), [collections, games, userData, today])
   /** The games whose collections turn HDR on. */
   const hdrDefaults = useMemo(() => new Set(collections.flatMap(({ name, hdr }) => (hdr ? [...members.get(name)!] : []))), [collections, members])
-  const usesHdr = (id: string) => userData[id]?.hdr ?? hdrDefaults.has(id)
+  const withHdr = useMemo(() => gamesWithHdr(games, collections, userData, today), [games, collections, userData, today])
+  const usesHdr = (id: string) => withHdr.has(id)
   const counts = useMemo(() => countGames(games, userData, today), [games, userData, today])
   const byId = useMemo(() => new Map(games.map((game) => [game.id, game])), [games])
 
@@ -111,14 +113,15 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const view: View = saved.kind === 'collection' && !collection ? { kind: 'library' } : saved
   const viewKey = view.kind === 'collection' ? `collection:${view.name}` : view.kind
   const applied = useMemo(() => filtersFor(view, filters), [viewKey, filters])
-  const filtered = filterRules(applied).length > 0
+  const filtered = isFiltering(applied)
   const sort = view.kind === 'recent' ? prefs.recentSort : prefs.sort
   const setSort = (next: Sort) => patchPrefs(view.kind === 'recent' ? { recentSort: next } : { sort: next })
 
   const viewed = useMemo(() => gamesInView(games, userData, view, members, today), [games, userData, viewKey, members, today])
-  const shown = useMemo(() => sortGames(filterGames(viewed, userData, applied, today), sort), [viewed, userData, applied, sort, today])
-  const genres = useMemo(() => countGenres(filterGames(viewed, userData, { ...applied, genres: [] }, today)), [viewed, userData, applied, today])
-  const choices = useMemo(() => countChoices(viewed, userData, applied, today), [viewed, userData, applied, today])
+  const shown = useMemo(() => sortGames(filterGames(viewed, userData, applied, today, withHdr), sort), [viewed, userData, applied, sort, today, withHdr])
+  const genres = useMemo(() => countGenreChoices(viewed, userData, applied, today, withHdr), [viewed, userData, applied, today, withHdr])
+  const genresKnown = useMemo(() => games.some(hasGenre), [games])
+  const choices = useMemo(() => countChoices(viewed, userData, applied, today, withHdr), [viewed, userData, applied, today, withHdr])
   const open = openId === undefined ? undefined : byId.get(openId)
 
   // Changes reach only the selected games that are on show.
@@ -278,7 +281,12 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   }
   const saveView = () => {
     const automatic = rulesForView(view, collections, filters)
-    setDialog(automatic ? { kind: 'saveView', automatic, excluded: collection ? excludedFrom(collection.name) : [] } : { kind: 'saveCopy', ids: shown.map(({ id }) => id) })
+    if (automatic) return setDialog({ kind: 'saveView', automatic, excluded: collection ? excludedFrom(collection.name) : [] })
+    const why = applied.hdr !== 'any' ? 'a collection can turn on HDR itself, so its rules cannot ask about it'
+      : collection && !collection.automatic ? `${collection.name} is filled by hand`
+      : collection?.automatic?.match === 'any' ? `${collection.name} matches any of several rules`
+      : 'the filters need more rules than a collection can have'
+    setDialog({ kind: 'saveCopy', ids: shown.map(({ id }) => id), why })
   }
 
   const steam = statuses.find(({ store }) => store === 'steam')
@@ -407,6 +415,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
             controls={CONTROLS.filter((key) => filtersFor(view, ALL_SET)[key] !== 'any')}
             choices={choices}
             genres={genres}
+            genresKnown={genresKnown}
+            steamKey={steam?.connection !== 'disconnected'}
             sort={sort}
             layout={prefs.layout}
             coverSize={prefs.coverSize}
@@ -445,6 +455,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
                 resetKey={JSON.stringify([viewKey, applied, sort, prefs.layout])}
                 games={shown}
                 userData={userData}
+                withHdr={withHdr}
                 layout={prefs.layout}
                 coverSize={prefs.coverSize}
                 sort={sort}
@@ -552,7 +563,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       )}
       {dialog?.kind === 'saveCopy' && (
         <NameDialog title="Save as collection" confirm="Save collection" initial={freeName(viewTitle(view), names)} check={checkName} onClose={closeDialog} onSubmit={(name) => void createCollection({ name }, dialog.ids)}>
-          <p>This copies the {gameCount(dialog.ids.length)} shown now. It will not update by itself, because {viewTitle(view)} {collection?.automatic ? 'matches any of several rules' : 'is filled by hand'}.</p>
+          <p>This copies the {gameCount(dialog.ids.length)} shown now. It will not update by itself, because {dialog.why}.</p>
         </NameDialog>
       )}
       {dialog?.kind === 'rename' && (
