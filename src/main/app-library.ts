@@ -38,6 +38,8 @@ export interface AppLibraryOptions {
   hdr?: Pick<HdrController, 'beforeLaunch' | 'getState' | 'close'>
   /** Counts the hours of games whose store gives none. */
   playtime?: Pick<PlaytimeCounter, 'beforeLaunch' | 'fill' | 'count' | 'clear' | 'close'>
+  /** Whether Windows starts the app at sign-in. Read each time, because Task Manager can change it too. */
+  startup?: { isOn(): boolean; set(on: boolean): void }
   system: Omit<ActionSystem, 'isLauncherInstalled' | 'beforePlay'>
   /** The two-letter country set in Windows, which picks the Game Pass region on the first run. */
   region(): Promise<string | undefined>
@@ -181,6 +183,13 @@ export class AppLibrary implements LibraryApi {
     return this.saved(cleared)
   }
 
+  async setStartWithWindows(on: boolean): Promise<Result> {
+    const { startup } = this.options
+    startup?.set(on)
+    this.publish()
+    return startup?.isOn() === on ? { ok: true } : { ok: false, error: 'Windows did not accept the change. Look under Startup apps in Task Manager.' }
+  }
+
   async openSteamKeyPage(): Promise<Result> {
     return this.attempt(async () => {
       await this.options.system.openUri(STEAM_KEY_PAGE)
@@ -252,6 +261,7 @@ export class AppLibrary implements LibraryApi {
       ...(this.options.version && { version: this.options.version }),
       ...(hdr && { hdr }),
       ...(this.options.playtime && { countedGames: this.options.playtime.count }),
+      ...(this.options.startup && { startsWithWindows: this.options.startup.isOn() }),
       ...(notices.length > 0 && { notices })
     }
   }

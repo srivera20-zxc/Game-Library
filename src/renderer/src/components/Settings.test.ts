@@ -43,6 +43,16 @@ describe('Appearance', () => {
   })
 })
 
+it('shows the tray switches, and those for Windows only in a copy that Windows can start', () => {
+  const on = (html: string) => [...html.matchAll(/<input[^>]*role="switch"[^>]*>/g)].filter(([input]) => input.includes('checked')).map(([input]) => /id="(\w+)"/.exec(input)![1])
+  expect(renderWith({})).not.toContain('Start with Windows')
+  expect(on(renderWith({}))).toContain('closeToTray')
+  expect(on(renderWith({}))).not.toContain('minimiseToTray')
+  expect(on(renderWith({ startsWithWindows: false }))).not.toContain('startWithWindows')
+  expect(on(renderWith({ startsWithWindows: true, settings: { ...settings, closeToTray: false } }))).toEqual(expect.arrayContaining(['startWithWindows', 'startInTray']))
+  expect(on(renderWith({ settings: { ...settings, closeToTray: false } }))).not.toContain('closeToTray')
+})
+
 it('shows the version of the app', () => {
   expect(renderWith({ version: '1.2.3' })).toContain('version 1.2.3')
 })

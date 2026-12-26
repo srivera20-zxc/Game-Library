@@ -58,12 +58,15 @@ export function readUserDataChange(value: unknown): UserDataChange {
   return change
 }
 
+const TRAY_SWITCHES = ['startInTray', 'closeToTray', 'minimiseToTray'] as const
+
 export function readSettingsPatch(value: unknown): Partial<Settings> {
-  const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent'])
+  const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, ...tray } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', ...TRAY_SWITCHES])
   const patch: Partial<Settings> = {}
   if (hdrOffAfter !== undefined) patch.hdrOffAfter = readBoolean(hdrOffAfter)
   if (gameLengths !== undefined) patch.gameLengths = readBoolean(gameLengths)
   if (countPlaytime !== undefined) patch.countPlaytime = readBoolean(countPlaytime)
+  for (const key of TRAY_SWITCHES) if (tray[key] !== undefined) patch[key] = readBoolean(tray[key])
   if (market !== undefined) {
     const upper = typeof market === 'string' ? market.toUpperCase() : market
     if (!isMarket(upper)) throw new InvalidInput('The region must be a two-letter code, for example US.')
@@ -96,7 +99,7 @@ function readNames(value: unknown): string[] {
   return value.map(readCollectionName)
 }
 
-function readBoolean(value: unknown): boolean {
+export function readBoolean(value: unknown): boolean {
   if (typeof value !== 'boolean') throw new InvalidInput('That change is not valid.')
   return value
 }

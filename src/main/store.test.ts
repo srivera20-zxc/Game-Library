@@ -40,6 +40,12 @@ describe('saved data', () => {
     expect(await reopened.settings.load()).toEqual({ market: 'SE', language: 'sv-se', hdrOffAfter: false, gameLengths: false, theme: 'plum', accent: 'blue' })
   })
 
+  it('keeps the tray switches', async () => {
+    const chosen = { ...DEFAULT_SETTINGS, startInTray: false, closeToTray: false, minimiseToTray: true }
+    await openStore(directory).settings.save(chosen)
+    expect(await openStore(directory).settings.load()).toEqual(chosen)
+  })
+
   it('keeps the playtime switch and the counted hours, and says so when those were damaged', async () => {
     const store = openStore(directory)
     await store.settings.save({ ...DEFAULT_SETTINGS, countPlaytime: false })

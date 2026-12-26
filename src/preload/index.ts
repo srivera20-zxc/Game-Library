@@ -18,6 +18,7 @@ const api: LibraryApi = {
   deleteCollection: call('deleteCollection'),
   updateSettings: call('updateSettings'),
   clearPlaytime: call('clearPlaytime'),
+  setStartWithWindows: call('setStartWithWindows'),
   runAction: call('runAction'),
   openSteamKeyPage: call('openSteamKeyPage'),
   setSteamApiKey: call('setSteamApiKey'),

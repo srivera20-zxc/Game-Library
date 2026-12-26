@@ -298,6 +298,7 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var
 .switch-row { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); }
 .card-text + .switch-row { margin-top: var(--space-4); }
 .switch-row ~ .card-text { margin-top: var(--space-4); }
+.switches { display: grid; gap: var(--space-4); }
 .switch-row label { font-weight: 600; }
 .switch-row p { color: var(--muted); max-width: 60ch; }
 .switch-row:has(:disabled) label { color: var(--muted); }

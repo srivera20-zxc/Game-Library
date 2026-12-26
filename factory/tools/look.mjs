@@ -2,6 +2,7 @@
 //   node factory/tools/look.mjs <steps.json>
 // steps.json:
 //   { "open": "app" or "factory/mockups/GL-001.html", "profile": "end-user", "wait": 8,
+//     "args": ["--startup"],
 //     "steps": [{ "js": "expression or (async () => {...})()", "shot": "name.png", "wait": 1 }] }
 // Every part of a step is optional. Results are printed and pictures go to factory/.work/shots.
 // The app runs from out/, so build first. Its data lives in factory/.work/profiles, never in the user's own profile.
@@ -13,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const tools = dirname(fileURLToPath(import.meta.url))
 const root = resolve(tools, '../..')
 const work = join(root, 'factory/.work')
-const { open = 'app', profile = 'default', wait = open === 'app' ? 8 : 1, steps = [] } = JSON.parse(readFileSync(process.argv[2], 'utf8'))
+const { open = 'app', profile = 'default', wait = open === 'app' ? 8 : 1, args: extra = [], steps = [] } = JSON.parse(readFileSync(process.argv[2], 'utf8'))
 if (!/^[a-z0-9-]+$/.test(profile)) throw new Error('A profile name has only small letters, digits and hyphens.')
 
 // These would start, install or remove real games, or touch the user's Steam key.
@@ -39,7 +40,7 @@ const pidFile = join(work, `run-${port}.pid`)
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 const target = open === 'app' ? root : join(tools, 'page')
 const args = [`"${target}"`, `"--user-data-dir=${data}"`, `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1', '--disable-features=CalculateNativeWinOcclusion',
-  ...(open === 'app' ? [] : [`"--page=${pathToFileURL(resolve(root, open)).href}"`])].join(' ')
+  ...extra, ...(open === 'app' ? [] : [`"--page=${pathToFileURL(resolve(root, open)).href}"`])].join(' ')
 const desk = spawn('powershell', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', join(tools, 'desk.ps1'), pidFile, join(root, 'node_modules/electron/dist/electron.exe'), args],
   { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
 let output = ''
@@ -86,7 +87,8 @@ try {
       console.log(result ? `picture: ${file}` : `no picture: ${error.message}`)
     }
   }
-  void run('window.close()')
+  // Closing the window alone would leave the app in the tray.
+  void run(`(async () => { ${open === 'app' ? 'await window.library.updateSettings({ closeToTray: false }); ' : ''}window.close() })()`)
 } catch (error) {
   console.log('FAILED', error.message)
   process.exitCode = 1

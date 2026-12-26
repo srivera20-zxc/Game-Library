@@ -156,6 +156,12 @@ export interface Settings {
   gameLengths: boolean
   /** Count how long games run whose store does not say. Missing means yes. */
   countPlaytime?: boolean
+  /** Show only the tray icon when Windows starts the app. Missing means yes. */
+  startInTray?: boolean
+  /** Closing the window leaves the app in the tray. Missing means yes. */
+  closeToTray?: boolean
+  /** Missing means no. */
+  minimiseToTray?: boolean
   /** Missing until the user has chosen: Graphite, with its own accent. */
   theme?: ThemeChoice
   accent?: Accent
@@ -194,6 +200,8 @@ export interface LibrarySnapshot {
   /** The version of this app, for example `0.1.4`. */
   version?: string
   hdr?: HdrState
+  /** What Windows is set to do. Missing when this copy cannot start with Windows. */
+  startsWithWindows?: boolean
   /** How many games this app has counted numbers for. */
   countedGames?: number
   /** Problems with saved data that the user should know about, in plain language. */
@@ -219,6 +227,7 @@ export interface LibraryApi {
   updateSettings(patch: Partial<Settings>): Promise<Result>
   /** Deletes everything that this app counted itself. */
   clearPlaytime(): Promise<Result>
+  setStartWithWindows(on: boolean): Promise<Result>
   runAction(gameId: string, action: GameAction): Promise<Result>
   /** Opens Steam's key page in the user's own browser. The address is fixed in the main process. */
   openSteamKeyPage(): Promise<Result>

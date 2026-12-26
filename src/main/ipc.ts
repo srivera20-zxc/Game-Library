@@ -9,6 +9,7 @@ import {
   readCollectionName,
   readGameId,
   readGameIds,
+  readBoolean,
   readSettingsPatch,
   readSteamApiKey,
   readStore,
@@ -50,6 +51,7 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
   handle('deleteCollection', async (name) => library.deleteCollection(readCollectionName(name)))
   handle('updateSettings', async (patch) => library.updateSettings(readSettingsPatch(patch)))
   handle('clearPlaytime', async () => library.clearPlaytime())
+  handle('setStartWithWindows', async (on) => library.setStartWithWindows(readBoolean(on)))
   handle('runAction', async (id, action) => library.runAction(readGameId(id), readAction(action)))
   handle('openSteamKeyPage', async () => library.openSteamKeyPage())
   handle('setSteamApiKey', async (key) => library.setSteamApiKey(readSteamApiKey(key)))

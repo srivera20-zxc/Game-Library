@@ -6,6 +6,7 @@ import { capitalise, formatSince, STORES } from '../format'
 import type { Run } from '../useLibrary'
 import { Playtime } from './Playtime'
 import { Appearance } from './Appearance'
+import { Startup } from './Startup'
 
 const regionName = new Intl.DisplayNames('en', { type: 'region' })
 
@@ -33,6 +34,8 @@ export function Settings({ api, snapshot, pending, now, run, theme }: Props) {
         <h1>Settings</h1>
         <h2 className="section-title" id="appearance-title">Appearance</h2>
         <Appearance api={api} settings={snapshot.settings} shown={theme} run={run} />
+        <h2 className="section-title" id="startup-title">Startup and tray</h2>
+        <Startup {...{ api, snapshot, pending, run }} />
         <h2 className="section-title">Stores</h2>
         {snapshot.statuses.map((status) => (
           <StoreCard key={status.store} {...{ api, status, pending, now, run }}>

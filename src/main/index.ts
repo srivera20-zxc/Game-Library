@@ -1,5 +1,6 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, Menu, nativeTheme, screen, session } from 'electron'
+import { app, BrowserWindow, Menu, nativeImage, nativeTheme, screen, session, Tray, type Rectangle } from 'electron'
+import trayIcon from '../../build/icon.ico?asset'
 import { AppLibrary } from './app-library'
 import { createSteamAccount } from './auth'
 import { describeError } from './errors'
@@ -15,16 +16,19 @@ import { SteamLookup } from './providers/steam-lookup'
 import { openStore, type AppStore } from './store'
 import { windowsRegion, windowsSystem } from './system'
 import { dressPage, WindowTheme } from './theme'
-import { placeWindow, type WindowState } from './window-state'
+import { QUIT_FLAG, STARTUP_FLAG, TrayWindow } from './tray'
+import { placeWindow } from './window-state'
 
-let window: BrowserWindow | undefined
+let window: TrayWindow | undefined
+/** Kept here, because the icon goes away with the object. */
+let tray: Tray | undefined
 
 const WINDOW_SAVE_MS = 500
 
 /** Must match appId in package.json, so that Windows groups the window with its Start menu shortcut. */
 const APP_ID = 'com.gamelibrary.desktop'
 
-function createWindow(library: AppLibrary, { maximised, ...bounds }: WindowState, theme: WindowTheme): BrowserWindow {
+function createWindow(library: AppLibrary, bounds: Rectangle, theme: WindowTheme): BrowserWindow {
   const created = new BrowserWindow({
     ...bounds,
     minWidth: 880,
@@ -54,10 +58,6 @@ function createWindow(library: AppLibrary, { maximised, ...bounds }: WindowState
   registerIpc(library, webContents, isAppUrl)
   // On a display with another scale, Windows applies the size only once the window is there.
   created.setBounds(bounds)
-  created.once('ready-to-show', () => {
-    if (maximised) created.maximize()
-    created.show()
-  })
   return created
 }
 
@@ -76,6 +76,24 @@ function rememberWindow(watched: BrowserWindow, file: AppStore['window']): void 
   watched.on('resize', saveSoon)
   watched.on('move', saveSoon)
   watched.on('close', save)
+}
+
+/** Only for the installed app: Windows would start a development copy without its page. */
+const startup = {
+  isOn: () => app.getLoginItemSettings().executableWillLaunchAtLogin,
+  set: (openAtLogin: boolean) => app.setLoginItemSettings({ openAtLogin, args: [STARTUP_FLAG] })
+}
+
+function showTray(library: AppLibrary, open: () => void): void {
+  tray = new Tray(nativeImage.createFromPath(trayIcon))
+  tray.setToolTip('Game Library')
+  tray.on('click', open)
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Open Game Library', click: open },
+    { label: 'Sync now', click: () => void library.sync() },
+    { type: 'separator' },
+    { label: 'Quit', click: () => app.quit() }
+  ]))
 }
 
 async function start(): Promise<void> {
@@ -118,6 +136,7 @@ async function start(): Promise<void> {
     lengths,
     hdr,
     playtime,
+    ...(app.isPackaged && { startup }),
     system: windowsSystem,
     region: windowsRegion,
     version: app.getVersion()
@@ -134,6 +153,7 @@ async function start(): Promise<void> {
 
   let closed = false
   app.on('before-quit', (event) => {
+    window?.quit()
     if (closed) return
     event.preventDefault()
     void library.close().finally(() => {
@@ -144,19 +164,23 @@ async function start(): Promise<void> {
 
   const main = screen.getPrimaryDisplay()
   const others = screen.getAllDisplays().filter(({ id }) => id !== main.id)
-  window = createWindow(library, placeWindow(savedWindow, [main.workArea, ...others.map(({ workArea }) => workArea)]), theme)
-  rememberWindow(window, store.window)
-  await window.loadURL(PAGE_URL)
+  const { maximised, ...bounds } = placeWindow(savedWindow, [main.workArea, ...others.map(({ workArea }) => workArea)])
+  const created = createWindow(library, bounds, theme)
+  rememberWindow(created, store.window)
+  const opened = new TrayWindow(created, () => library.currentSettings, maximised)
+  window = opened
+  created.once('ready-to-show', () => opened.ready(process.argv))
+  showTray(library, () => opened.reveal())
+  await created.loadURL(PAGE_URL)
   void library.sync()
 }
 
 app.setAppUserModelId(APP_ID)
 registerScheme()
-if (app.requestSingleInstanceLock()) {
-  app.on('second-instance', () => {
-    if (!window || window.isDestroyed()) return
-    if (window.isMinimized()) window.restore()
-    window.focus()
+if (app.requestSingleInstanceLock() && !process.argv.includes(QUIT_FLAG)) {
+  app.on('second-instance', (_event, argv) => {
+    if (argv.includes(QUIT_FLAG)) app.quit()
+    else if (!argv.includes(STARTUP_FLAG)) window?.reveal()
   })
   app.on('window-all-closed', () => app.quit())
   start().catch((error: unknown) => {

@@ -133,6 +133,10 @@ Some stores give no hours: Game Pass always, and Steam without a key. When you s
 
 **Appearance**, at the top of Settings, has six themes: Graphite, Black for OLED screens, Midnight, Plum, Ember and Light. **Match Windows** uses Graphite or Light, and changes when Windows does. Each theme has its own accent colour, and you can choose another. The colours are in `src/renderer/src/themes.css`. A test checks that text is easy to read in every combination.
 
+## Startup and tray
+
+Closing the window leaves the app running in the tray, the icons near the clock. Click its icon to open the window again, or right-click it for **Quit**. In Settings, under **Startup and tray**, you can turn that off, start the app with Windows, start it in the tray, and minimise to the tray. `"Game Library.exe" --quit` ends a running copy.
+
 ## Cover size
 
 Use the slider above the grid, or hold Ctrl and scroll over the games. One notch of the wheel is one step, and the game under the pointer stays in view.
