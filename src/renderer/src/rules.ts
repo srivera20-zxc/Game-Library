@@ -1,8 +1,8 @@
 /** Rules in words, and ready-made ones. */
-import { CAN_BE_UNKNOWN, createMatcher, isCatalogueOnly, isNeverPlayed, LIMITS, sameName, type Automatic, type RuleField, LENGTHS, VR } from '../../shared/collections'
+import { CAN_BE_UNKNOWN, checkRules, createMatcher, isCatalogueOnly, isNeverPlayed, LIMITS, sameName, type Automatic, type RuleField, LENGTHS, VR } from '../../shared/collections'
 import { isSetAside } from '../../shared/extras'
-import type { CollectionRule, Game } from '../../shared/types'
-import { capitalise, formatPlaytime, formatSize, LENGTHS_TEXT, listed, PLAYERS_TEXT, STORES, VR_TEXT } from './format'
+import type { CollectionRule, Game, UserGameData } from '../../shared/types'
+import { capitalise, formatDay, formatLastPlayed, formatLength, formatModes, formatPlaytime, formatSize, storeLabel, LENGTHS_TEXT, listed, PLAYERS_TEXT, STORES, VR_TEXT } from './format'
 import { countGenres, type UserData } from './library'
 
 const GB = 1024 ** 3
@@ -54,6 +54,49 @@ function describeCondition(rule: CollectionRule): string {
     case 'added':
       return `${rule.is === 'within' ? 'Added' : 'Not added'} in the last ${formatDays(rule.days)}`
   }
+}
+
+/** What a rule about this field looks at, for one game whose value is known. */
+export function describeValue(field: RuleField, game: Game, data: UserGameData | undefined, now: number): string {
+  switch (field) {
+    case 'installed':
+      return game.installed ? 'Installed' : 'Not installed'
+    case 'finished':
+      return data?.finished ? 'Marked as finished' : 'Not marked as finished'
+    case 'favourite':
+      return data?.favourite ? 'A favourite' : 'Not a favourite'
+    case 'gamePass':
+      return game.access === 'gamepass' ? 'In Game Pass' : 'Not in Game Pass'
+    case 'players':
+      return formatModes(game.modes ?? [])
+    case 'indie':
+      return game.indie ? 'Indie' : 'Not indie'
+    case 'vr':
+      return { none: 'No VR', supported: 'VR is optional', only: 'Needs a VR headset' }[game.vr ?? 'none']
+    case 'length':
+      return game.length ? formatLength({ ...game.length, low: game.length.middle, high: game.length.middle }) : 'Not known'
+    case 'store':
+      return storeLabel(game)
+    case 'genre':
+      return (game.genres ?? []).join(', ')
+    case 'title':
+      return game.title
+    case 'playtime':
+      return formatPlaytime(game.playtimeMinutes)
+    case 'size':
+      return game.installed ? formatSize(game.sizeBytes) : 'Not installed'
+    case 'lastPlayed':
+      return formatLastPlayed(game, now)
+    case 'added':
+      return formatDay(game.addedAt, now)
+  }
+}
+
+/** The rules that keep a game out. None when the rules match. `known`: whether the game has a value for it. */
+export function rulesAgainst(automatic: Automatic, game: Game, data: UserGameData | undefined, now: number): { rule: CollectionRule; known: boolean }[] {
+  const checked = checkRules(automatic, game, data, now)
+  if (automatic.match === 'any' && checked.some(({ result }) => result === true)) return []
+  return checked.filter(({ result }) => result !== true).map(({ rule, result }) => ({ rule, known: result === false }))
 }
 
 export const describeRules = ({ match, rules }: Automatic): string => rules.map(describeRule).join(match === 'all' ? ' · ' : ' or ')

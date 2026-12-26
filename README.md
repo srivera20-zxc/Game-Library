@@ -35,7 +35,7 @@ When a rule cannot place a game because its value is missing, the window with th
 
 ## Games excluded from a collection
 
-A collection with rules has an **Excluded games** link next to **Edit rules**. It shows the games you removed and those that the rules leave out. Click a game and save to force it in, whatever the rules say. **Always included** shows the games you forced in; click one there to let the rules decide again. Game Pass games that are not on this PC are not listed: right-click one and choose **Add to collection**.
+A collection with rules has an **Excluded games** link next to **Edit rules**. It shows the games you removed and those that the rules leave out. Click a game and save to force it in, whatever the rules say. Right-click it to see which rules leave it out, next to what is known about the game. **Always included** shows the games you forced in; click one there to let the rules decide again. Game Pass games that are not on this PC are not listed: right-click one and choose **Add to collection**.
 
 ## Where your data is
 

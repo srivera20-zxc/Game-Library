@@ -192,6 +192,10 @@ export function reasons(automatic: Automatic, game: Game, data: UserGameData | u
   return automatic.rules.filter((rule) => compile(rule, now)(game, data) === true)
 }
 
+/** What each rule says about one game. undefined means that the value is not known. */
+export const checkRules = ({ rules }: Automatic, game: Game, data: UserGameData | undefined, now: number): { rule: CollectionRule; result: boolean | undefined }[] =>
+  rules.map((rule) => ({ rule, result: compile(rule, now)(game, data) }))
+
 export const isInByHand = (name: string, data: UserGameData | undefined): boolean =>
   data?.collections?.some((other) => sameName(other, name)) ?? false
 

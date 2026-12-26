@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseRule } from '../../shared/collections'
 import type { CollectionRule, Game } from '../../shared/types'
-import { describeRule, freeName, narrowings, previewRules, RULE_FIELDS, startingPoints, suggestName, withUnknown } from './rules'
+import { describeRule, freeName, narrowings, previewRules, RULE_FIELDS, startingPoints, suggestName, withUnknown, describeValue, rulesAgainst } from './rules'
 
 const NOW = new Date(2026, 5, 15).getTime()
 const GB = 1024 ** 3
@@ -95,6 +95,18 @@ describe('the preview', () => {
     expect(preview.unknown).toEqual([{ field: 'playtime', count: 2 }, { field: 'genre', count: 2 }])
     expect(preview.catalogue).toBe(1)
   })
+})
+
+it('says which rules keep a game out, and what the game has instead', () => {
+  const both = game('both', { indie: false, modes: ['single', 'multiplayer'] })
+  const why = (rules: CollectionRule[], match: 'all' | 'any' = 'all', of = both) =>
+    rulesAgainst({ match, rules }, of, {}, NOW).map(({ rule, known }) => [describeRule(rule), known ? describeValue(rule.field, of, {}, NOW) : undefined])
+  const [indie, alone, open]: CollectionRule[] = [{ field: 'indie', is: true }, { field: 'players', is: 'singleOnly' }, { field: 'finished', is: false }]
+  expect(why([indie!, alone!, open!])).toEqual([['Indie', 'Not indie'], ['Single-player only', 'Single-player, Multiplayer']])
+  expect(why([indie!, alone!], 'any')).toHaveLength(2)
+  expect(why([indie!, open!], 'any')).toEqual([])
+  expect(why([indie!], 'all', game('unknown'))).toEqual([['Indie', undefined]])
+  expect(why([{ ...indie!, orUnknown: true }], 'all', game('unknown'))).toEqual([])
 })
 
 it('lets unknown values in, and leaves a rule that still counts when that is undone', () => {

@@ -594,9 +594,12 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         />
       )}
       {dialog?.kind === 'changelog' && <Changelog version={snapshot.version} onClose={closeDialog} />}
-      {dialog?.kind === 'excluded' && (
+      {dialog?.kind === 'excluded' && dialog.collection.automatic && (
         <ExcludedGames
           name={dialog.collection.name}
+          automatic={dialog.collection.automatic}
+          userData={userData}
+          now={today}
           games={notInCollection(dialog.collection.name, members.get(dialog.collection.name) ?? new Set(), games, userData)}
           onSave={(choices) => {
             closeDialog()

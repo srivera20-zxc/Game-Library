@@ -131,7 +131,7 @@ export function Popover({ label, children, className, content, wide }: OpenerPro
   )
 }
 
-function Panel({ label, wide, anchor, opener, onClose, children }: { label: string; wide: boolean | undefined; anchor: Anchor; opener: RefObject<HTMLElement | null>; onClose: (refocus: boolean) => void; children: ReactNode }) {
+export function Panel({ label, wide, anchor, opener, onClose, children }: { label: string; wide: boolean | undefined; anchor: Anchor; opener: RefObject<HTMLElement | null>; onClose: (refocus: boolean) => void; children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null)
   usePopup(panel, anchor, false, opener, () => onClose(false), true)
   useEffect(() => (panel.current!.querySelector<HTMLElement>('[data-autofocus]') ?? panel.current!).focus({ preventScroll: true }), [])

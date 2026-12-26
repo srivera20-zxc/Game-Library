@@ -414,6 +414,12 @@ input[type='radio'] { width: 16px; height: 16px; margin: 0; padding: 0; accent-c
 .preview-note { display: flex; gap: var(--space-2); margin-top: var(--space-3) !important; }
 .excluded-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
 .excluded-bar .search input { padding-right: var(--space-3); }
+.why { display: grid; gap: var(--space-3); }
+.why dl { padding: var(--space-2) var(--space-3); background: var(--raised); border-radius: var(--radius); }
+.why dl > div { display: flex; gap: var(--space-3); padding: 2px 0; }
+.why dt { flex: none; width: 72px; color: var(--muted); }
+.why dd { min-width: 0; overflow-wrap: break-word; }
+.why .button { justify-self: start; }
 .excluded-none { padding: var(--space-6, 32px) 0; text-align: center; }
 .excluded-group { margin-top: var(--space-4); }
 .excluded-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: var(--space-4) var(--space-3); margin-top: var(--space-2); }
