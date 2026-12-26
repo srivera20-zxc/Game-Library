@@ -5,19 +5,22 @@ import { Icon, type IconName } from './Icon'
 export type Anchor = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
 
 const EDGE = 8
+/** A panel with this much room below its button stays there and scrolls, instead of moving over the button. */
+const ENOUGH_ROOM = 360
 
-function usePopup(panel: RefObject<HTMLElement | null>, anchor: Anchor, alignEnd: boolean, opener: RefObject<HTMLElement | null> | undefined, onClose: () => void) {
+function usePopup(panel: RefObject<HTMLElement | null>, anchor: Anchor, alignEnd: boolean, opener: RefObject<HTMLElement | null> | undefined, onClose: () => void, scrolls = false) {
   useLayoutEffect(() => {
     const { offsetWidth: width, offsetHeight: height, style } = panel.current!
     const lowest = window.innerHeight - EDGE - height
     const above = anchor.top - 4 - height
-    const top = anchor.bottom + 4 <= lowest ? anchor.bottom + 4 : above >= EDGE ? above : Math.max(EDGE, lowest)
+    const fitsBelow = anchor.bottom + 4 <= lowest || (scrolls && window.innerHeight - EDGE - anchor.bottom - 4 >= ENOUGH_ROOM)
+    const top = fitsBelow ? anchor.bottom + 4 : above >= EDGE ? above : Math.max(EDGE, lowest)
     const left = alignEnd ? anchor.right - width : anchor.left
     style.top = `${top}px`
     // The contents of a panel can grow while it is open.
     style.setProperty('--room', `${window.innerHeight - EDGE - top}px`)
     style.left = `${Math.max(EDGE, Math.min(left, window.innerWidth - EDGE - width))}px`
-  }, [panel, anchor, alignEnd])
+  }, [panel, anchor, alignEnd, scrolls])
 
   const close = useRef(onClose)
   close.current = onClose
@@ -130,7 +133,7 @@ export function Popover({ label, children, className, content, wide }: OpenerPro
 
 function Panel({ label, wide, anchor, opener, onClose, children }: { label: string; wide: boolean | undefined; anchor: Anchor; opener: RefObject<HTMLElement | null>; onClose: (refocus: boolean) => void; children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null)
-  usePopup(panel, anchor, false, opener, () => onClose(false))
+  usePopup(panel, anchor, false, opener, () => onClose(false), true)
   useEffect(() => (panel.current!.querySelector<HTMLElement>('[data-autofocus]') ?? panel.current!).focus({ preventScroll: true }), [])
   return (
     <div
