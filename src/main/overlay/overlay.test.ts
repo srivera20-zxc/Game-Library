@@ -43,12 +43,11 @@ describe('FrameReader', () => {
     expect(reader.programOf(7)).toBe('A, B.exe')
   })
 
-  it('gives out each frame once, and forgets a program that stopped drawing', () => {
+  it('forgets a program that stopped drawing', () => {
     let now = 0
     const reader = new FrameReader(() => now)
     for (const line of [HEAD, row(10, 10), row(20, 12), 'nonsense', row(30, NaN)]) reader.hear(line)
-    expect(reader.takeNew(7)).toEqual([10, 12])
-    expect(reader.takeNew(7)).toEqual([])
+    expect(reader.stats(7)!.frameTime).toBe(11)
     now = 3000
     expect(reader.stats(7)).toBeUndefined()
   })
@@ -63,7 +62,7 @@ describe('FrameReader', () => {
 
 describe('sources', () => {
   it('reads the graphics card, also when it cannot tell everything', () => {
-    expect(parseGpu('92, 66, 412.5, 2685, 10362, 32607, [N/A]')).toEqual({ use: 92, temperature: 66, power: 412.5, clock: 2685, memoryMb: 10362, memoryTotalMb: 32607, fan: undefined })
+    expect(parseGpu('92, 66, 412.5, 2685, 10362, [N/A]')).toEqual({ use: 92, temperature: 66, power: 412.5, clock: 2685, memoryMb: 10362, fan: undefined })
     expect(parseGpu('No devices were found')).toBeUndefined()
   })
 

@@ -180,12 +180,7 @@ export class Overlay {
       gpuMemory: gpu?.memoryMb === undefined ? undefined : gpu.memoryMb / 1024,
       cpu: pc.cpu, cpuCore: pc.cpuCore, memory: pc.memory, time: Date.now()
     }
-    return {
-      values,
-      most: { memory: pc.memoryTotal, ...(gpu?.memoryTotalMb !== undefined && { gpuMemory: gpu.memoryTotalMb / 1024 }) },
-      ...(stats?.latencyEstimated && { latencyEstimated: true }),
-      frames: target ? this.frames.takeNew(target.pid) : []
-    }
+    return { values, ...(stats?.latencyEstimated && { latencyEstimated: true }) }
   }
 
   /** Only news, because every call sends the whole library to the interface. */

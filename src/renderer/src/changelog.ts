@@ -6,6 +6,14 @@ export interface Release {
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.5.1',
+    changes: [
+      'The performance overlay is now one thin line, for example FPS: 118 | GPU: 92% 66°C | CPU: 38%. It replaces the grid. Your shortcut and its place on the screen stay.',
+      'GPU, CPU, memory and frame rate are ready-made groups. Each has its own colour and order, or colour all titles and all numbers at once.',
+      'The background and the text each have their own strength, and the spaces adjust themselves.'
+    ]
+  },
+  {
     version: '0.5.0',
     changes: [
       'New: a performance overlay above your games, with frame rate, 1% low, latency, graphics card, processor and memory. Ctrl + Shift + F9 turns it on and off.',

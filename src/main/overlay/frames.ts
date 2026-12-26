@@ -26,8 +26,6 @@ interface Chain {
   pid: number
   program: string
   frames: Frame[]
-  /** Frame times that `takeNew` has not given out yet. */
-  fresh: number[]
   /** By the clock of this PC. */
   heardAt: number
 }
@@ -37,7 +35,6 @@ const KEEP_MS = 10_000
 const AVERAGE_MS = 1_000
 /** No frame for this long: the game has stopped drawing. */
 const GONE_MS = 2_000
-const MAX_FRESH = 240
 
 const NEEDED = ['Application', 'ProcessID', 'SwapChainAddress', 'TimeInMs', 'MsBetweenDisplayChange', 'MsUntilDisplayed', 'CPUStartTimeInMs', 'MsCPUBusy', 'MsGPUBusy'] as const
 
@@ -76,7 +73,7 @@ export class FrameReader {
 
     const key = `${pid} ${cell('SwapChainAddress')}`
     let chain = this.chains.get(key)
-    if (!chain) this.chains.set(key, (chain = { pid, program: cells.slice(0, shift + 1).join(','), frames: [], fresh: [], heardAt: 0 }))
+    if (!chain) this.chains.set(key, (chain = { pid, program: cells.slice(0, shift + 1).join(','), frames: [], heardAt: 0 }))
     chain.heardAt = this.now()
     chain.frames.push({
       at,
@@ -86,7 +83,6 @@ export class FrameReader {
       reported: number('MsPCLatency'),
       estimated: at + number('MsUntilDisplayed') - number('CPUStartTimeInMs')
     })
-    if (chain.fresh.push(between) > MAX_FRESH) chain.fresh.shift()
     if (at - chain.frames[0]!.at > KEEP_MS * 1.5) chain.frames = chain.frames.filter((frame) => at - frame.at <= KEEP_MS)
   }
 
@@ -114,11 +110,6 @@ export class FrameReader {
       latency,
       ...(reported === undefined && latency !== undefined && { latencyEstimated: true })
     }
-  }
-
-  /** The frame times since the last call. */
-  takeNew(pid: number): number[] {
-    return this.busiest(pid)?.fresh.splice(0) ?? []
   }
 
   /** Forgets programs that have stopped drawing. */

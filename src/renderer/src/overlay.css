@@ -1,27 +1,32 @@
-/* The performance overlay, both above a game and in its editor. The user's own choices come as variables from OverlayView. */
+/* The performance overlay, both above a game and in its editor. The user's own choices come as variables from OverlayView. Every space is in em, so it follows the size of the text. */
 .ov {
-  display: grid;
-  grid-template-columns: repeat(var(--ov-columns), minmax(calc(var(--ov-size) * 3.6), 1fr));
-  gap: var(--ov-gap);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
   width: max-content;
+  max-width: 100%;
   box-sizing: border-box;
+  padding: 0.18em 0.2em;
+  border-radius: var(--ov-radius);
+  background: var(--ov-background);
   color: var(--ov-text);
-  font: 400 var(--ov-size) / 1.15 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  font: 400 var(--ov-size) / 1.25 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.ov-panel, .ov-tiles .ov-tile { padding: var(--ov-padding); border: var(--ov-border) solid var(--ov-accent); border-radius: var(--ov-radius); background: var(--ov-background); }
-.ov-shadow { text-shadow: 0 0 3px rgb(0 0 0 / 0.95), 0 1px 2px rgb(0 0 0 / 0.95); }
-.ov-tile { position: relative; box-sizing: border-box; min-width: 0; white-space: nowrap; }
-.ov-label { display: block; color: var(--ov-label); font-size: max(9px, calc(var(--ov-size) * 0.55)); font-weight: 600; letter-spacing: 0.04em; }
-.ov-value { display: block; }
-.ov-bold .ov-value { font-weight: 700; }
-.ov-unit { margin-left: 0.2em; color: var(--ov-label); font-size: 0.6em; font-weight: 400; }
-.ov-about { color: var(--ov-label); font-weight: 400; }
-.ov-line { display: flex; align-items: baseline; justify-content: space-between; gap: 0.6em; }
-.ov-line .ov-value { font-size: 0.8em; }
-.ov-graph { display: block; width: 100%; height: calc(var(--ov-size) * 1.7); margin-top: 3px; overflow: visible; }
-.ov-graph polyline { fill: none; stroke: var(--ov-tile, var(--ov-accent)); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.ov-bar { height: max(4px, calc(var(--ov-size) * 0.28)); margin-top: 4px; overflow: hidden; border-radius: 99px; background: color-mix(in srgb, var(--ov-label) 30%, transparent); }
-.ov-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--ov-tile, var(--ov-accent)); transition: width 0.3s; }
-[data-rate='poor'] .ov-value { color: #ffcf5c; }
-[data-rate='bad'] .ov-value { color: #ff6b61; }
+.ov-stacked { flex-direction: column; }
+.ov-group { position: relative; padding: 0 0.5em; opacity: var(--ov-text-opacity); }
+.ov:not(.ov-stacked) .ov-group + .ov-group::before { position: absolute; left: 0; }
+.ov-line:not(.ov-stacked) .ov-group + .ov-group::before { content: ''; top: 0.25em; bottom: 0.2em; width: 1px; background: currentColor; opacity: 0.35; }
+.ov-dot:not(.ov-stacked) .ov-group + .ov-group::before { content: '·'; translate: -50%; opacity: 0.7; }
+.ov-label { margin-right: 0.35em; color: var(--ov-group); font-weight: 600; }
+.ov-value { display: inline-block; text-align: right; }
+.ov-value + .ov-value { margin-left: 0.5em; }
+.ov-bold .ov-value { font-weight: 600; }
+.ov-unit, .ov-mark { font-size: 0.8em; font-weight: 400; opacity: 0.8; }
+.ov-unit { margin-left: 0.08em; }
+.ov-mark { margin-right: 0.25em; }
+.ov-all .ov-value { color: var(--ov-group); }
+.ov-shadow { text-shadow: 0 0 2px rgb(0 0 0 / 0.95), 0 1px 2px rgb(0 0 0 / 0.95); }
+.ov .ov-value[data-rate='poor'] { color: #ffcf5c; }
+.ov .ov-value[data-rate='bad'] { color: #ff6b61; }

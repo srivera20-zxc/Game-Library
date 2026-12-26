@@ -1,33 +1,23 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as Press, type ReactNode } from 'react'
 import {
-  addTile, closeRows, DEFAULT_LOOK, DEFAULT_OVERLAY, fitColumns, isShortcut, LAYOUTS, LOOKS, MARGIN, MAX_COLUMNS, MAX_ROWS, METRIC_IDS, METRICS, placeTile, RANGES, SPOTS,
-  type Metric, type OverlayConfig, type OverlayLook, type Sample, type Spot, type Tile
+  COLOURS, CONTENTS, DEFAULT_LOOK, DEFAULT_OVERLAY, GROUPS, isShortcut, LOOKS, MARGIN, METRICS, moveGroup, paintTitles, RANGES, showOnly, SPOTS, toggleMetric,
+  type Group, type GroupId, type OverlayConfig, type OverlayLook, type Sample, type Spot
 } from '../../../shared/overlay'
 import type { LibraryApi, LibrarySnapshot } from '../../../shared/types'
 import { followDrag } from '../drag'
 import { showShortcut, shortcutFrom } from '../shortcut'
 import type { Run } from '../useLibrary'
 import { Icon } from './Icon'
-import { addSample, NO_HISTORY, overlayClass, overlayStyle, OverlayView, TileView } from './OverlayView'
+import { OverlayView } from './OverlayView'
 
 const SAVE_AFTER_MS = 250
-const GROUPS = ['Game', 'Graphics card', 'PC'] as const
 const SPOT_NAMES: Record<Spot, string> = { topLeft: 'Top left', top: 'Top', topRight: 'Top right', left: 'Left', right: 'Right', bottomLeft: 'Bottom left', bottom: 'Bottom', bottomRight: 'Bottom right' }
-const DISPLAY_NAMES = { number: 'Number', graph: 'Graph', bar: 'Bar' }
-const SHAPE_NAMES = { panel: 'One panel', tiles: 'Separate boxes', bare: 'Text only' }
+const SEPARATOR_NAMES = { line: 'Line', dot: 'Dot', none: 'None' }
 
 /** Made-up numbers, so that the editor shows how it looks without a game. */
 const EXAMPLE: Sample = {
-  values: { fps: 118, low: 87, frameTime: 8.5, latency: 24, gpuTime: 7.4, cpuTime: 5.1, gpu: 92, gpuTemp: 66, gpuPower: 412, gpuClock: 2685, gpuMemory: 10.2, gpuFan: 54, cpu: 38, cpuCore: 71, memory: 28.6, time: new Date(2026, 0, 1, 21, 45).getTime() },
-  most: { gpuMemory: 32, memory: 64 },
-  frames: []
+  values: { fps: 118, low: 87, frameTime: 8.5, latency: 24, gpuTime: 7.4, cpuTime: 5.1, gpu: 92, gpuTemp: 66, gpuPower: 412, gpuClock: 2685, gpuMemory: 10.2, gpuFan: 54, cpu: 38, cpuCore: 71, memory: 28.6, time: new Date(2026, 0, 1, 21, 45).getTime() }
 }
-const wave = (i: number) => Math.sin(i / 3) + Math.sin(i / 7.3) + (i % 23 === 0 ? 3 : 0)
-const EXAMPLE_HISTORY = Array.from({ length: 60 }, (_, i) => ({
-  ...EXAMPLE,
-  values: Object.fromEntries(Object.entries(EXAMPLE.values).map(([metric, value]) => [metric, value * (1 + wave(i) / 30)])),
-  frames: [8.5 + wave(i) / 1.6]
-})).reduce(addSample, NO_HISTORY)
 
 interface Props {
   api: LibraryApi
@@ -37,7 +27,6 @@ interface Props {
 
 export function OverlayEditor({ api, snapshot, run }: Props) {
   const [config, setConfig] = useState(snapshot.settings.overlay ?? DEFAULT_OVERLAY)
-  const [picked, setPicked] = useState<Metric>()
   const state = snapshot.overlay
   const unsaved = useRef<OverlayConfig>(undefined)
   const save = () => {
@@ -60,15 +49,11 @@ export function OverlayEditor({ api, snapshot, run }: Props) {
     setConfig(next)
   }
   const changeLook = (patch: Partial<OverlayLook>) => change({ look: { ...config.look, ...patch } })
-  const changeTile = (tile: Tile, patch: Partial<Tile>) => change({ tiles: placeTile(config.tiles, { ...tile, ...patch }, config.columns) })
-  const remove = (metric: Metric) => change({ tiles: closeRows(config.tiles.filter((one) => one.metric !== metric)) })
-  const tile = config.tiles.find(({ metric }) => metric === picked)
-  const { look } = config
+  const { look, groups } = config
 
   const slider = (label: string, key: keyof typeof RANGES, unit = 'px') => (
     <Slider label={label} value={look[key]} range={RANGES[key]} unit={unit} onChange={(value) => changeLook({ [key]: value })} />
   )
-  const colour = (label: string, key: 'background' | 'text' | 'label' | 'accent') => <Colour label={label} value={look[key]} onChange={(value) => changeLook({ [key]: value })} />
   const check = (label: string, on: boolean, onChange: (on: boolean) => void) => (
     <label className="check"><input type="checkbox" checked={on} onChange={(event) => onChange(event.target.checked)} /><span>{label}</span></label>
   )
@@ -79,7 +64,7 @@ export function OverlayEditor({ api, snapshot, run }: Props) {
         <div className="card-head">
           <div>
             <h1>Performance overlay</h1>
-            <p className="muted">Shows frame rate, latency and how busy your PC is, above the game.</p>
+            <p className="muted">One thin line above the game, with frame rate, latency and how busy your PC is.</p>
           </div>
           <button type="button" className={`button ${state?.on ? '' : 'primary'}`} aria-pressed={state?.on ?? false} onClick={() => run('showOverlay', () => api.showOverlay(!state?.on))}>{state?.on ? 'Turn off' : 'Turn on'}</button>
         </div>
@@ -88,35 +73,46 @@ export function OverlayEditor({ api, snapshot, run }: Props) {
           {!state?.on ? 'Off. Nothing is measured now.' : state.program ? `On, and measuring ${state.program.startsWith('<') ? 'the game in front' : state.program}.` : config.onlyInGame ? 'On. It appears as soon as a game is in front.' : 'On. No game is in front.'}
         </p>
 
-        <section className="card" aria-labelledby="ov-layout">
+        <div className="ov-stage ov-bench" aria-label="Preview"><OverlayView config={config} sample={EXAMPLE} /></div>
+
+        <section className="card" aria-labelledby="ov-content">
           <div className="card-head">
-            <h2 id="ov-layout">Layout</h2>
-            <Choices label="Start from" options={Object.keys(LAYOUTS)} onPick={(name) => { setPicked(undefined); change(LAYOUTS[name]!) }} />
+            <h2 id="ov-content">Groups</h2>
+            <Choices label="Show" options={Object.keys(CONTENTS)} onPick={(name) => change({ groups: showOnly(groups, CONTENTS[name]!) })} />
           </div>
-          <p className="card-text">Drag a box to move it. Drag its right edge to make it wider. The arrow keys move the chosen box too.</p>
-          <Grid config={config} picked={picked} onPick={setPicked} onPlace={changeTile} onRemove={remove} onUndo={(tiles) => change({ tiles })} />
-          <Slider label="Columns" value={config.columns} range={[1, MAX_COLUMNS]} unit="" onChange={(columns) => change({ columns, tiles: closeRows(fitColumns(config.tiles, columns)) })} />
-          {tile && (
-            <div className="ov-options" role="group" aria-label={METRICS[tile.metric].name}>
-              <strong>{METRICS[tile.metric].name}</strong>
-              <Segments options={DISPLAY_NAMES} value={tile.display} onChange={(display) => changeTile(tile, { display })} />
-              <Colour label="Colour" value={tile.colour ?? look.text} onChange={(value) => changeTile(tile, { colour: value })} />
-              {tile.colour && <button type="button" className="link" onClick={() => { const { colour: _, ...plain } = tile; change({ tiles: config.tiles.map((one) => (one.metric === tile.metric ? plain : one)) }) }}>Use the overlay’s colour</button>}
-              <button type="button" className="button" onClick={() => remove(tile.metric)}>Remove</button>
-            </div>
-          )}
-          {GROUPS.map((group) => {
-            const rest = METRIC_IDS.filter((metric) => METRICS[metric].group === group && !config.tiles.some((one) => one.metric === metric))
-            return rest.length > 0 && (
-              <div key={group} className="chip-choice">
-                <span className="chip-heading muted">{group}</span>
-                {rest.map((metric) => (
-                  <button key={metric} type="button" className="chip" disabled={config.tiles.some(({ row }) => row >= MAX_ROWS - 1)} onClick={() => { setPicked(metric); change({ tiles: addTile(config.tiles, metric, config.columns) }) }}><Icon name="plus" /><span>{METRICS[metric].name}</span></button>
-                ))}
-              </div>
-            )
-          })}
+          <p className="card-text">Choose what each group shows, and its colour. Drag a group by its handle to change the order.</p>
+          <Groups groups={groups} title={look.title} onChange={(next) => change({ groups: next })} />
           <p className="card-text">Latency is NVIDIA’s own number in games that report it, such as most games with Reflex. In other games it is an estimate from the frames, marked with ≈, and leaves out the mouse and the screen.</p>
+        </section>
+
+        <section className="card" aria-labelledby="ov-look">
+          <div className="card-head">
+            <h2 id="ov-look">Look</h2>
+            <Choices label="Start from" options={Object.keys(LOOKS)} onPick={(name) => change({ look: { ...DEFAULT_LOOK, size: look.size, text: look.text, title: look.title, colourAll: look.colourAll, ...LOOKS[name] } })} />
+          </div>
+          <Choices label="Colours" options={Object.keys(COLOURS)} onPick={(name) => { const { titles, look: colours } = COLOURS[name]!; change({ groups: paintTitles(groups, !titles), look: { ...look, ...colours, ...(titles && { title: titles }) } }) }} />
+          <div className="ov-fields">
+            <Colour label="All titles" value={look.title} onChange={(title) => change({ groups: paintTitles(groups, false), look: { ...look, title } })} />
+            <Colour label="All numbers" value={look.text} onChange={(text) => changeLook({ text, colourAll: false })} />
+            <Colour label="Background" value={look.background} onChange={(background) => changeLook({ background })} />
+          </div>
+          <div className="ov-fields">
+            {slider('Background strength', 'opacity', '%')}
+            {slider('Text strength', 'textOpacity', '%')}
+            {slider('Text size', 'size')}
+            {slider('Round corners', 'radius')}
+          </div>
+          <div className="ov-fields">
+            {check('Numbers like titles', look.colourAll, (colourAll) => changeLook({ colourAll }))}
+            {check('Bold numbers', look.bold, (bold) => changeLook({ bold }))}
+            {check('Text shadow', look.shadow, (shadow) => changeLook({ shadow }))}
+            {check('Yellow and red warnings', look.warn, (warn) => changeLook({ warn }))}
+          </div>
+          <div className="ov-between">
+            <span>Between groups</span>
+            <Segments options={SEPARATOR_NAMES} value={look.separator} onChange={(separator) => changeLook({ separator })} />
+            {check('Each group on its own line', config.stacked, (stacked) => change({ stacked }))}
+          </div>
         </section>
 
         <section className="card" aria-labelledby="ov-place">
@@ -129,35 +125,6 @@ export function OverlayEditor({ api, snapshot, run }: Props) {
           </div>
         </section>
 
-        <section className="card" aria-labelledby="ov-look">
-          <div className="card-head">
-            <h2 id="ov-look">Look</h2>
-            <Choices label="Start from" options={Object.keys(LOOKS)} onPick={(name) => change({ look: { ...DEFAULT_LOOK, size: look.size, ...LOOKS[name] } })} />
-          </div>
-          <Segments options={SHAPE_NAMES} value={look.shape} onChange={(shape) => changeLook({ shape })} />
-          <div className="ov-fields">
-            {look.shape !== 'bare' && colour('Background', 'background')}
-            {colour('Numbers', 'text')}
-            {colour('Labels', 'label')}
-            {colour('Graphs, bars and border', 'accent')}
-          </div>
-          <div className="ov-fields">
-            {look.shape !== 'bare' && slider('Background strength', 'opacity', '%')}
-            {slider('Whole overlay', 'alpha', '%')}
-            {slider('Text size', 'size')}
-            {slider('Space between', 'gap')}
-            {look.shape !== 'bare' && slider('Space inside', 'padding')}
-            {look.shape !== 'bare' && slider('Round corners', 'radius')}
-            {look.shape !== 'bare' && slider('Border', 'border')}
-          </div>
-          <div className="ov-fields">
-            {check('Show labels', look.labels, (labels) => changeLook({ labels }))}
-            {check('Bold numbers', look.bold, (bold) => changeLook({ bold }))}
-            {check('Text shadow', look.shadow, (shadow) => changeLook({ shadow }))}
-            {check('Yellow and red warnings', look.warn, (warn) => changeLook({ warn }))}
-          </div>
-        </section>
-
         <section className="card" aria-labelledby="ov-behaviour">
           <h2 id="ov-behaviour">Shortcut and behaviour</h2>
           <Shortcut value={config.shortcut} onChange={(shortcut) => change({ shortcut })} />
@@ -165,95 +132,56 @@ export function OverlayEditor({ api, snapshot, run }: Props) {
           {check('Show it only while a game is open', config.onlyInGame, (onlyInGame) => change({ onlyInGame }))}
           {check('Also measure games in a window', config.windowed, (windowed) => change({ windowed }))}
           <p className="card-text">Nothing is loaded into the game. That also means that it cannot show above a game in exclusive full screen, so choose borderless there.</p>
-          <button type="button" className="button ov-reset" onClick={() => { setPicked(undefined); change(DEFAULT_OVERLAY) }}>Reset everything</button>
+          <button type="button" className="button ov-reset" onClick={() => { change(DEFAULT_OVERLAY) }}>Reset everything</button>
         </section>
       </div>
     </main>
   )
 }
 
-interface GridProps {
-  config: OverlayConfig
-  picked: Metric | undefined
-  onPick: (metric: Metric | undefined) => void
-  onPlace: (tile: Tile, patch: Partial<Tile>) => void
-  onRemove: (metric: Metric) => void
-  /** Puts the grid back as it was before a drag. */
-  onUndo: (tiles: Tile[]) => void
-}
-
-/** The real overlay with the lines of its grid. */
-function Grid({ config, picked, onPick, onPlace, onRemove, onUndo }: GridProps) {
-  const { columns, tiles, look } = config
-  const ref = useRef<HTMLDivElement>(null)
-  const [dragged, setDragged] = useState<Metric>()
-  // One more row, to drop something below the rest.
-  const rows = Math.min(MAX_ROWS, Math.max(0, ...tiles.map(({ row }) => row + 1)) + 1)
-
-  /** Which cell the pointer is over. Rows differ in height, so ask the cells themselves. */
-  const cellAt = (x: number, y: number) => {
-    const boxes = [...ref.current!.querySelectorAll<HTMLElement>('.ov-cell')].map((cell) => ({ column: Number(cell.dataset.column), row: Number(cell.dataset.row), box: cell.getBoundingClientRect() }))
-    const away = (low: number, high: number, at: number) => Math.max(low - at, 0, at - high)
-    return boxes.map(({ column, row, box }) => ({ column, row, far: away(box.left, box.right, x) + away(box.top, box.bottom, y) })).sort((a, b) => a.far - b.far)[0]!
+/** The rows are in the order of the line. */
+function Groups({ groups, title, onChange }: { groups: Group[]; title: string; onChange: (groups: Group[]) => void }) {
+  const ref = useRef<HTMLUListElement>(null)
+  const [dragged, setDragged] = useState<GroupId>()
+  /** The drag goes on while the rows change under it. */
+  const latest = useRef({ groups, onChange })
+  latest.current = { groups, onChange }
+  const move = (id: GroupId, to: number) => {
+    const { groups, onChange } = latest.current
+    if (to >= 0 && to < groups.length && groups[to]!.id !== id) onChange(moveGroup(groups, id, to))
   }
-  /** The drag goes on while the grid changes under it. */
-  const latest = useRef({ config, onPlace, onUndo })
-  latest.current = { config, onPlace, onUndo }
-  const start = (event: Press<HTMLElement>, tile: Tile, kind: 'move' | 'width') => {
+  const start = (event: Press, id: GroupId) => {
     if (event.button !== 0) return
-    event.stopPropagation()
-    onPick(tile.metric)
-    const grabbed = cellAt(event.clientX, event.clientY).column - tile.column
-    const before = tiles
-    setDragged(tile.metric)
-    followDrag((moved) => move(moved, tile.metric, kind, grabbed), (end) => {
+    const before = groups
+    setDragged(id)
+    followDrag(({ clientY }) => {
+      const rows = [...ref.current!.children].map((row) => row.getBoundingClientRect())
+      const at = rows.findIndex(({ bottom }) => clientY < bottom)
+      move(id, at < 0 ? rows.length - 1 : at)
+    }, (end) => {
       setDragged(undefined)
-      if (!end) latest.current.onUndo(before)
+      if (!end) latest.current.onChange(before)
     })
   }
-  const move = (event: PointerEvent, metric: Metric, kind: 'move' | 'width', grabbed: number) => {
-    const { config: { tiles, columns }, onPlace } = latest.current
-    const now = tiles.find((one) => one.metric === metric)
-    if (!now) return
-    const cell = cellAt(event.clientX, event.clientY)
-    if (kind === 'width') {
-      const width = Math.max(1, Math.min(columns - now.column, cell.column - now.column + 1))
-      if (width !== now.width) onPlace(now, { width })
-      return
-    }
-    const column = Math.max(0, Math.min(columns - now.width, cell.column - grabbed))
-    if (column !== now.column || cell.row !== now.row) onPlace(now, { column, row: cell.row })
-  }
-  const onKeyDown = (event: KeyboardEvent, tile: Tile) => {
-    const by = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[event.key]
-    if (event.key === 'Delete') onRemove(tile.metric)
-    else if (by && event.shiftKey) onPlace(tile, { width: Math.max(1, Math.min(columns - tile.column, tile.width + by[0])) })
-    // Alone in its row, one step down only swaps an empty row, which then closes.
-    else if (event.key === 'ArrowDown' && !tiles.some(({ metric, row }) => row === tile.row && metric !== tile.metric)) onPlace(tile, { row: tile.row + 2 })
-    else if (by) onPlace(tile, { column: Math.max(0, tile.column + by[0]), row: Math.max(0, Math.min(rows - 1, tile.row + by[1])) })
-    else return
+  const onKeyDown = (event: KeyboardEvent, id: GroupId, at: number) => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
     event.preventDefault()
+    move(id, event.key === 'ArrowUp' ? at - 1 : at + 1)
   }
   return (
-    <div className="ov-stage ov-bench" onPointerDown={() => onPick(undefined)}>
-      <div ref={ref} className={overlayClass(config)} style={overlayStyle(config)}>
-        {Array.from({ length: rows * columns }, (_, i) => {
-          const column = i % columns
-          const row = Math.floor(i / columns)
-          return <span key={`${column} ${row}`} className="ov-cell" data-column={column} data-row={row} style={{ gridColumn: column + 1, gridRow: row + 1, minHeight: look.size }} />
-        })}
-        {tiles.map((tile) => (
-          <TileView
-            key={tile.metric} tile={tile} config={config} sample={EXAMPLE} history={EXAMPLE_HISTORY}
-            className={`ov-edit ${tile.metric === picked ? 'picked' : ''} ${tile.metric === dragged ? 'dragged' : ''}`}
-            role="button" tabIndex={0} aria-pressed={tile.metric === picked} aria-label={`${METRICS[tile.metric].name}, column ${tile.column + 1}, row ${tile.row + 1}`}
-            onFocus={() => onPick(tile.metric)} onKeyDown={(event) => onKeyDown(event, tile)} onPointerDown={(event) => start(event, tile, 'move')}
-          >
-            <span className="ov-handle" title="Drag to change the width" onPointerDown={(event) => start(event, tile, 'width')} />
-          </TileView>
-        ))}
-      </div>
-    </div>
+    <ul ref={ref} className="ov-groups">
+      {groups.map(({ id, show, colour }, at) => (
+        <li key={id} className={id === dragged ? 'dragged' : ''} data-off={show.length === 0 || undefined}>
+          <button type="button" className="ov-grip" aria-label={`Move ${GROUPS[id].name}, place ${at + 1} of ${groups.length}. Use the up and down arrows.`} title="Drag to change the order" onPointerDown={(event) => start(event, id)} onKeyDown={(event) => onKeyDown(event, id, at)}><Icon name="list" /></button>
+          <Colour label={GROUPS[id].name} value={colour ?? title} onChange={(value) => onChange(groups.map((group) => (group.id === id ? { ...group, colour: value } : group)))} />
+          <div className="ov-metrics" role="group" aria-label={GROUPS[id].name}>
+            {GROUPS[id].metrics.map((metric) => (
+              <button key={metric} type="button" className="chip" aria-pressed={(show as string[]).includes(metric)} onClick={() => onChange(toggleMetric(groups, id, metric))}><span>{GROUPS[id].metrics.length === 1 ? 'Show' : METRICS[metric].name}</span></button>
+            ))}
+          </div>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -296,7 +224,7 @@ function Stage({ config, onSpot }: { config: OverlayConfig; onSpot: (spot: Spot)
           })
         }}
       >
-        <OverlayView config={config} sample={EXAMPLE} history={EXAMPLE_HISTORY} />
+        <OverlayView config={config} sample={EXAMPLE} />
       </div>
     </div>
   )

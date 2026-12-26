@@ -58,18 +58,17 @@ export interface GpuReading {
   power?: number
   clock?: number
   memoryMb?: number
-  memoryTotalMb?: number
   fan?: number
 }
 
-const GPU_FIELDS = 'utilization.gpu,temperature.gpu,power.draw,clocks.gr,memory.used,memory.total,fan.speed'
+const GPU_FIELDS = 'utilization.gpu,temperature.gpu,power.draw,clocks.gr,memory.used,fan.speed'
 
 /** One line of nvidia-smi. What a card cannot tell comes as `[N/A]`. */
 export function parseGpu(line: string): GpuReading | undefined {
   const cells = line.split(',').map((cell) => Number.parseFloat(cell))
-  if (cells.length !== 7 || cells.every(Number.isNaN)) return undefined
-  const [use, temperature, power, clock, memoryMb, memoryTotalMb, fan] = cells.map((value) => (Number.isFinite(value) ? value : undefined))
-  return { use, temperature, power, clock, memoryMb, memoryTotalMb, fan }
+  if (cells.length !== 6 || cells.every(Number.isNaN)) return undefined
+  const [use, temperature, power, clock, memoryMb, fan] = cells.map((value) => (Number.isFinite(value) ? value : undefined))
+  return { use, temperature, power, clock, memoryMb, fan }
 }
 
 /** nvidia-smi comes with the NVIDIA driver. */
@@ -150,11 +149,11 @@ export class PcMeter {
 
   constructor(private readonly read: typeof cpus = cpus) {}
 
-  look(): { cpu?: number; cpuCore?: number; memory: number; memoryTotal: number } {
+  look(): { cpu?: number; cpuCore?: number; memory: number } {
     const now: Ticks = this.read().map(({ times }) => ({ idle: times.idle, total: times.user + times.nice + times.sys + times.idle + times.irq }))
     const before = this.last
     this.last = now
-    const memory = { memory: (totalmem() - freemem()) / 2 ** 30, memoryTotal: totalmem() / 2 ** 30 }
+    const memory = { memory: (totalmem() - freemem()) / 2 ** 30 }
     if (!before || before.length !== now.length) return memory
     const busy = now.flatMap(({ idle, total }, i) => {
       const passed = total - before[i]!.total

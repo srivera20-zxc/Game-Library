@@ -142,7 +142,7 @@ Syncing uses PowerShell too, apart from HDR: the app asks it for the list of ins
 
 ## Performance overlay
 
-**Performance overlay** in the sidebar puts frame rate, 1% low, latency, graphics card, processor and memory above the game. **Ctrl + Shift + F9** turns it on and off, and you can choose another shortcut. Drag the boxes on the grid, drag the whole overlay to a corner or side, and change colours, see-through, shape and size.
+**Performance overlay** in the sidebar puts one thin line of text above the game, for example `FPS: 118 | GPU: 92% 66°C | CPU: 38%`. **Ctrl + Shift + F9** turns it on and off, and you can choose another shortcut. The numbers are in ready-made groups. Choose what each group shows, drag the groups into another order, and colour each one or all of them at once. The background and the text each have their own strength, and all spaces follow the size of the text.
 
 - **Frame rate and latency** come from Intel's PresentMon, which is part of RivaTuner Statistics Server. Install that, or MSI Afterburner with it. Your Windows account must be an administrator or in the group Performance Log Users.
 - **Latency** is NVIDIA's own number in games that send it. In others it is an estimate from the start of a frame until it is on the screen, marked with ≈. It leaves out the mouse and the screen itself.

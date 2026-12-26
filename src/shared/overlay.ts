@@ -1,67 +1,72 @@
-/** The performance overlay: what it can show, how it looks, and the checks for a saved one. Shared by the main process and both pages. */
+/** The performance overlay: one line of text in groups. What it can show, how it looks, and the checks for a saved one. Shared by the main process and both pages. */
 
+/** `mark`: a small word before the number, where the unit alone does not say what it is. `digits`: room to keep, so that the line does not shake. */
 export const METRICS = {
-  fps: { name: 'Frame rate', short: 'FPS', unit: '', group: 'Game' },
-  low: { name: '1% low frame rate', short: '1% LOW', unit: '', group: 'Game' },
-  frameTime: { name: 'Frame time', short: 'FRAME', unit: 'ms', group: 'Game' },
-  latency: { name: 'PC latency', short: 'LATENCY', unit: 'ms', group: 'Game' },
-  gpuTime: { name: 'Graphics card time per frame', short: 'GPU TIME', unit: 'ms', group: 'Game' },
-  cpuTime: { name: 'Processor time per frame', short: 'CPU TIME', unit: 'ms', group: 'Game' },
-  gpu: { name: 'Graphics card use', short: 'GPU', unit: '%', group: 'Graphics card' },
-  gpuTemp: { name: 'Graphics card temperature', short: 'GPU TEMP', unit: '°C', group: 'Graphics card' },
-  gpuPower: { name: 'Graphics card power', short: 'GPU POWER', unit: 'W', group: 'Graphics card' },
-  gpuClock: { name: 'Graphics card speed', short: 'GPU CLOCK', unit: 'MHz', group: 'Graphics card' },
-  gpuMemory: { name: 'Graphics memory', short: 'VRAM', unit: 'GB', group: 'Graphics card' },
-  gpuFan: { name: 'Graphics card fan', short: 'GPU FAN', unit: '%', group: 'Graphics card' },
-  cpu: { name: 'Processor use', short: 'CPU', unit: '%', group: 'PC' },
-  cpuCore: { name: 'Busiest processor thread', short: 'CPU MAX', unit: '%', group: 'PC' },
-  memory: { name: 'Memory', short: 'RAM', unit: 'GB', group: 'PC' },
-  time: { name: 'Time of day', short: 'TIME', unit: '', group: 'PC' }
-} as const satisfies Record<string, { name: string; short: string; unit: string; group: string }>
+  fps: { name: 'Frame rate', unit: '', digits: 3 },
+  low: { name: '1% low', mark: '1%', unit: '', digits: 2 },
+  frameTime: { name: 'Frame time', unit: 'ms', digits: 2.6 },
+  latency: { name: 'PC latency', unit: 'ms', digits: 2 },
+  gpu: { name: 'Use', unit: '%', digits: 2 },
+  gpuTemp: { name: 'Temperature', unit: '°C', digits: 2 },
+  gpuPower: { name: 'Power', unit: 'W', digits: 3 },
+  gpuClock: { name: 'Speed', unit: 'MHz', digits: 4 },
+  gpuFan: { name: 'Fan', mark: 'fan', unit: '%', digits: 2 },
+  gpuTime: { name: 'Time per frame', unit: 'ms', digits: 2.6 },
+  gpuMemory: { name: 'Graphics memory', unit: 'GB', digits: 3.4 },
+  cpu: { name: 'Use', unit: '%', digits: 2 },
+  cpuCore: { name: 'Busiest thread', mark: 'max', unit: '%', digits: 2 },
+  cpuTime: { name: 'Time per frame', unit: 'ms', digits: 2.6 },
+  memory: { name: 'Memory', unit: 'GB', digits: 3.4 },
+  time: { name: 'Time of day', unit: '', digits: 5 }
+} as const satisfies Record<string, { name: string; mark?: string; unit: string; digits: number }>
 
 export type Metric = keyof typeof METRICS
-export const METRIC_IDS = Object.keys(METRICS) as Metric[]
+
+/** Metrics that share a label. They always show in this order. */
+export const GROUPS = {
+  fps: { name: 'Frame rate', label: 'FPS', metrics: ['fps', 'low', 'frameTime'], colour: '#7fd1ae' },
+  latency: { name: 'Latency', label: 'LAT', metrics: ['latency'], colour: '#ffb86b' },
+  gpu: { name: 'Graphics card', label: 'GPU', metrics: ['gpu', 'gpuTemp', 'gpuPower', 'gpuClock', 'gpuFan', 'gpuTime'], colour: '#a5d86e' },
+  vram: { name: 'Graphics memory', label: 'VRAM', metrics: ['gpuMemory'], colour: '#d3c46a' },
+  cpu: { name: 'Processor', label: 'CPU', metrics: ['cpu', 'cpuCore', 'cpuTime'], colour: '#7db8ff' },
+  ram: { name: 'Memory', label: 'RAM', metrics: ['memory'], colour: '#cba4ff' },
+  time: { name: 'Time of day', label: '', metrics: ['time'], colour: '#c3cad1' }
+} as const satisfies Record<string, { name: string; label: string; metrics: readonly Metric[]; colour: string }>
+
+export type GroupId = keyof typeof GROUPS
+export const GROUP_IDS = Object.keys(GROUPS) as GroupId[]
+
+/** Every group is always in the list, in the order of the line. One without metrics does not show. */
+export interface Group {
+  id: GroupId
+  show: Metric[]
+  /** `#rrggbb`. Missing: the colour that all titles share. */
+  colour?: string
+}
 
 export const SPOTS = ['topLeft', 'top', 'topRight', 'left', 'right', 'bottomLeft', 'bottom', 'bottomRight'] as const
 export type Spot = (typeof SPOTS)[number]
 
-export const DISPLAYS = ['number', 'graph', 'bar'] as const
-export type TileDisplay = (typeof DISPLAYS)[number]
-
-/** One metric. Each is there at most once. `column` and `row` start at 0. */
-export interface Tile {
-  metric: Metric
-  column: number
-  row: number
-  /** In columns. */
-  width: number
-  display: TileDisplay
-  /** `#rrggbb`. Missing: the overlay's own value colour. */
-  colour?: string
-}
-
-export const SHAPES = ['panel', 'tiles', 'bare'] as const
+export const SEPARATORS = ['line', 'dot', 'none'] as const
 
 export interface OverlayLook {
-  /** One panel, a separate box for each tile, or text only. */
-  shape: (typeof SHAPES)[number]
   background: string
   /** 0 to 100. Of the background only. */
   opacity: number
-  /** 20 to 100. Of everything. */
-  alpha: number
+  /** 20 to 100. Of the text only. */
+  textOpacity: number
+  /** Of the numbers. */
   text: string
-  label: string
-  /** Graphs, bars and the border. */
-  accent: string
-  /** In pixels: corner rounding, border, space around and between the tiles, and the size of a number. */
-  radius: number
-  border: number
-  padding: number
-  gap: number
+  /** Of the titles of groups without a colour of their own. */
+  title: string
+  /** The numbers have the colour of their title. */
+  colourAll: boolean
+  /** Between the groups. */
+  separator: (typeof SEPARATORS)[number]
+  /** In pixels. Every space follows from the size of the text. */
   size: number
+  radius: number
   bold: boolean
-  labels: boolean
   shadow: boolean
   /** Yellow and red for a low frame rate or a hot graphics card. */
   warn: boolean
@@ -80,78 +85,63 @@ export interface OverlayConfig {
   onlyInGame: boolean
   /** Also follows a program that does not fill the screen. */
   windowed: boolean
-  columns: number
-  tiles: Tile[]
+  /** Each group on its own line, for a corner. */
+  stacked: boolean
+  groups: Group[]
   look: OverlayLook
 }
 
-export const MAX_COLUMNS = 8
-export const MAX_ROWS = 16
-
-export const RANGES = {
-  opacity: [0, 100],
-  alpha: [20, 100],
-  radius: [0, 32],
-  border: [0, 4],
-  padding: [0, 32],
-  gap: [0, 24],
-  size: [10, 48]
-} as const satisfies Partial<Record<keyof OverlayLook, readonly [number, number]>>
+export const RANGES = { opacity: [0, 100], textOpacity: [20, 100], size: [9, 32], radius: [0, 20] } as const satisfies Partial<Record<keyof OverlayLook, readonly [number, number]>>
 export const MARGIN = [0, 300] as const
 
-const tile = (metric: Metric, column: number, row: number, width = 1, display: TileDisplay = 'number'): Tile => ({ metric, column, row, width, display })
+type Shown = Partial<Record<GroupId, Metric[]>>
+const SHORT: Shown = { fps: ['fps'], gpu: ['gpu'], cpu: ['cpu'] }
+
+export const CONTENTS: Record<string, Shown> = {
+  'FPS only': { fps: ['fps'] },
+  Short: SHORT,
+  Standard: { fps: ['fps', 'low'], latency: ['latency'], gpu: ['gpu', 'gpuTemp'], cpu: ['cpu'], ram: ['memory'] },
+  Everything: Object.fromEntries(GROUP_IDS.map((id) => [id, [...GROUPS[id].metrics]]))
+}
+
+/** Keeps the order and the colours. */
+export const showOnly = (groups: Group[], shown: Shown): Group[] => groups.map((group) => ({ ...group, show: shown[group.id] ?? [] }))
+
+export const DEFAULT_GROUPS = showOnly(GROUP_IDS.map((id) => ({ id, show: [], colour: GROUPS[id].colour })), CONTENTS.Standard!)
 
 export const DEFAULT_LOOK: OverlayLook = {
-  shape: 'panel', background: '#0b0d10', opacity: 70, alpha: 100, text: '#ffffff', label: '#a9b4bf', accent: '#7fd1ae',
-  radius: 10, border: 0, padding: 10, gap: 10, size: 18, bold: true, labels: true, shadow: false, warn: true
+  background: '#0b0d10', opacity: 60, textOpacity: 100, text: '#ffffff', title: '#ffffff', colourAll: false, separator: 'line', size: 13, radius: 4, bold: true, shadow: false, warn: true
 }
 
-export const LAYOUTS: Record<string, Pick<OverlayConfig, 'columns' | 'tiles'>> = {
-  'FPS only': { columns: 1, tiles: [tile('fps', 0, 0)] },
-  'One line': { columns: 6, tiles: [tile('fps', 0, 0), tile('low', 1, 0), tile('latency', 2, 0), tile('gpu', 3, 0), tile('gpuTemp', 4, 0), tile('cpu', 5, 0)] },
-  Balanced: {
-    columns: 3,
-    tiles: [tile('fps', 0, 0), tile('low', 1, 0), tile('latency', 2, 0), tile('frameTime', 0, 1, 3, 'graph'), tile('gpu', 0, 2), tile('gpuTemp', 1, 2), tile('cpu', 2, 2)]
-  },
-  Everything: {
-    columns: 4,
-    tiles: [
-      tile('fps', 0, 0), tile('low', 1, 0), tile('latency', 2, 0), tile('time', 3, 0), tile('frameTime', 0, 1, 4, 'graph'),
-      tile('gpu', 0, 2, 2, 'bar'), tile('cpu', 2, 2, 2, 'bar'), tile('gpuMemory', 0, 3, 2, 'bar'), tile('memory', 2, 3, 2, 'bar'),
-      tile('gpuTemp', 0, 4), tile('gpuPower', 1, 4), tile('gpuClock', 2, 4), tile('gpuFan', 3, 4), tile('gpuTime', 0, 5), tile('cpuTime', 1, 5), tile('cpuCore', 2, 5)
-    ]
-  }
+/** Colours for every group at once. `titles` missing: each group has its own. */
+export const COLOURS: Record<string, { titles?: string; look: Partial<OverlayLook> }> = {
+  'By group': { look: { text: '#ffffff', colourAll: false } },
+  'All by group': { look: { colourAll: true } },
+  'All white': { titles: '#ffffff', look: { text: '#ffffff', colourAll: false } },
+  'Grey titles': { titles: '#a3adb7', look: { text: '#ffffff', colourAll: false } },
+  // Black needs something lighter behind it.
+  'Black titles': { titles: '#000000', look: { text: '#ffffff', colourAll: false, background: '#66727e', opacity: 80 } }
 }
+
+/** One colour for all titles, or each group's own again. */
+export const paintTitles = (groups: Group[], own: boolean): Group[] => groups.map(({ id, show }) => ({ id, show, ...(own && { colour: GROUPS[id].colour }) }))
 
 export const LOOKS: Record<string, Partial<OverlayLook>> = {
   Glass: {},
-  Solid: { opacity: 100, background: '#15181c', radius: 4, accent: '#86bdff', border: 1 },
-  Pills: { shape: 'tiles', radius: 20, gap: 6, padding: 8, accent: '#c9a2ff' },
-  'Text only': { shape: 'bare', padding: 0, shadow: true, label: '#d7dde3' },
-  Neon: { background: '#05010d', opacity: 82, accent: '#39ff9c', text: '#39ff9c', label: '#ff5fd2', border: 2, radius: 6 }
+  Solid: { opacity: 100, radius: 0 },
+  Faint: { opacity: 25, textOpacity: 70, shadow: true },
+  'Text only': { opacity: 0, shadow: true, separator: 'none' }
 }
 
 export const DEFAULT_OVERLAY: OverlayConfig = {
-  shortcut: 'Control+Shift+F9',
-  enabled: true,
-  spot: 'topLeft',
-  marginX: 16,
-  marginY: 16,
-  onlyInGame: true,
-  windowed: false,
-  ...LAYOUTS.Balanced!,
-  look: DEFAULT_LOOK
+  shortcut: 'Control+Shift+F9', enabled: true, spot: 'topLeft', marginX: 0, marginY: 0, onlyInGame: true, windowed: false, stacked: false, groups: DEFAULT_GROUPS, look: DEFAULT_LOOK
 }
 
 /** What the overlay draws. A metric that cannot be read is missing. */
 export interface Sample {
   values: Partial<Record<Metric, number>>
-  /** The most that a value can be, for its bar. */
-  most: Partial<Record<Metric, number>>
   /** The latency is worked out from the frames, because the game does not report its own. */
   latencyEstimated?: boolean
-  /** Frame times since the last sample, in milliseconds. */
-  frames: number[]
 }
 
 export interface OverlayState {
@@ -178,90 +168,73 @@ export function isShortcut(value: unknown): value is string {
   return /^F\d/.test(key) || parts.some((part) => part !== 'Shift')
 }
 
-const overlaps = (a: Tile, b: Tile): boolean => a.row === b.row && a.column < b.column + b.width && b.column < a.column + a.width
-
-/** Closes rows that nothing is in, so that the overlay has no holes across its whole width. */
-export function closeRows(tiles: Tile[]): Tile[] {
-  const rows = [...new Set(tiles.map(({ row }) => row))].sort((a, b) => a - b)
-  return tiles.map((one) => ({ ...one, row: rows.indexOf(one.row) }))
+/** Puts a group where another one is. */
+export function moveGroup(groups: Group[], id: GroupId, to: number): Group[] {
+  const group = groups.find((one) => one.id === id)
+  if (!group) return groups
+  const rest = groups.filter((one) => one !== group)
+  return [...rest.slice(0, to), group, ...rest.slice(to)]
 }
 
-/** Puts `placed` where it says and moves what is in the way down. */
-export function placeTile(tiles: Tile[], placed: Tile, columns: number): Tile[] {
-  const width = Math.min(placed.width, columns)
-  const first: Tile = { ...placed, width, column: Math.max(0, Math.min(placed.column, columns - width)), row: Math.max(0, placed.row) }
-  const done = [first]
-  const others = tiles.filter(({ metric }) => metric !== placed.metric).sort((a, b) => a.row - b.row || a.column - b.column)
-  for (const other of others) {
-    const next = { ...other }
-    while (done.some((one) => overlaps(one, next))) next.row++
-    done.push(next)
-  }
-  // The order of the list stays, so that the page keeps its elements.
-  const at = new Map(closeRows(done).map((one) => [one.metric, one]))
-  return [...tiles.map(({ metric }) => at.get(metric)!), ...(tiles.some(({ metric }) => metric === placed.metric) ? [] : [at.get(placed.metric)!])]
+export function toggleMetric(groups: Group[], id: GroupId, metric: Metric): Group[] {
+  return groups.map((group) => {
+    if (group.id !== id) return group
+    const on = !group.show.includes(metric)
+    return { ...group, show: GROUPS[id].metrics.filter((one) => (one === metric ? on : group.show.includes(one))) }
+  })
 }
 
-/** Adds a metric in the first free place. */
-export function addTile(tiles: Tile[], metric: Metric, columns: number): Tile[] {
-  if (tiles.some((one) => one.metric === metric)) return tiles
-  for (let row = 0; ; row++) {
-    for (let column = 0; column < columns; column++) {
-      const next = tile(metric, column, row)
-      if (!tiles.some((one) => overlaps(one, next))) return [...tiles, next]
-    }
-  }
-}
-
-/** Keeps every tile inside a grid with another number of columns. */
-export function fitColumns(tiles: Tile[], columns: number): Tile[] {
-  return [...tiles].sort((a, b) => a.row - b.row || a.column - b.column).reduce<Tile[]>((done, one) => {
-    const width = Math.min(one.width, columns)
-    const next = { ...one, width, column: Math.min(one.column, columns - width) }
-    while (done.some((other) => overlaps(other, next))) next.row++
-    return [...done, next]
-  }, [])
-}
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
 /** Returns a clean copy, or undefined when anything in it is not valid. */
 export function parseOverlay(value: unknown): OverlayConfig | undefined {
-  if (typeof value !== 'object' || value === null) return undefined
-  const { shortcut, enabled, spot, marginX, marginY, onlyInGame, windowed, columns, tiles, look } = value as Record<string, unknown>
+  if (!isObject(value)) return undefined
+  const { shortcut, enabled, spot, marginX, marginY, onlyInGame, windowed, stacked, groups, look } = value
   if (!isShortcut(shortcut) || typeof enabled !== 'boolean' || !isIn(SPOTS, spot) || !isWhole(marginX, ...MARGIN) || !isWhole(marginY, ...MARGIN)) return undefined
-  if (typeof onlyInGame !== 'boolean' || typeof windowed !== 'boolean' || !isWhole(columns, 1, MAX_COLUMNS) || !Array.isArray(tiles)) return undefined
-  const parsed: Tile[] = []
-  for (const one of tiles as unknown[]) {
-    if (typeof one !== 'object' || one === null) return undefined
-    const { metric, column, row, width, display, colour } = one as Record<string, unknown>
-    if (!isIn(METRIC_IDS, metric) || !isWhole(width, 1, columns) || !isWhole(column, 0, columns - width) || !isWhole(row, 0, MAX_ROWS - 1) || !isIn(DISPLAYS, display)) return undefined
-    if (colour !== undefined && !isColour(colour)) return undefined
-    const next: Tile = { metric, column, row, width, display, ...(colour !== undefined && { colour }) }
-    if (parsed.some((other) => other.metric === metric || overlaps(other, next))) return undefined
-    parsed.push(next)
-  }
+  if (typeof onlyInGame !== 'boolean' || typeof windowed !== 'boolean' || typeof stacked !== 'boolean') return undefined
+  const parsedGroups = parseGroups(groups)
   const parsedLook = parseLook(look)
-  return parsedLook && { shortcut, enabled, spot, marginX, marginY, onlyInGame, windowed, columns, tiles: parsed, look: parsedLook }
+  return parsedGroups && parsedLook && { shortcut, enabled, spot, marginX, marginY, onlyInGame, windowed, stacked, groups: parsedGroups, look: parsedLook }
+}
+
+/** Version 0.5.0 had a grid. Its shortcut and place stay, and the rest starts anew. */
+export function upgradeOverlay(value: unknown): OverlayConfig | undefined {
+  if (!isObject(value) || !('tiles' in value)) return parseOverlay(value)
+  const { shortcut, enabled, spot, onlyInGame, windowed } = value
+  return parseOverlay({ ...DEFAULT_OVERLAY, shortcut, enabled, spot, onlyInGame, windowed })
+}
+
+function parseGroups(value: unknown): Group[] | undefined {
+  if (!Array.isArray(value) || value.length !== GROUP_IDS.length) return undefined
+  const parsed: Group[] = []
+  for (const one of value as unknown[]) {
+    if (!isObject(one) || !isIn(GROUP_IDS, one.id) || (one.colour !== undefined && !isColour(one.colour)) || !Array.isArray(one.show)) return undefined
+    const { id, show } = one
+    const colour = one.colour as string | undefined
+    const metrics: readonly Metric[] = GROUPS[id].metrics
+    if (parsed.some((other) => other.id === id) || !show.every((metric) => isIn(metrics, metric))) return undefined
+    parsed.push({ id, show: metrics.filter((metric) => show.includes(metric)), ...(colour !== undefined && { colour }) })
+  }
+  return parsed
 }
 
 function parseLook(value: unknown): OverlayLook | undefined {
-  if (typeof value !== 'object' || value === null) return undefined
-  const given = value as Record<string, unknown>
-  const look = {} as Record<string, unknown>
+  if (!isObject(value)) return undefined
+  const look: Record<string, unknown> = {}
   for (const [key, standard] of Object.entries(DEFAULT_LOOK)) {
-    const one = given[key]
+    const one = value[key]
     const range = (RANGES as Partial<Record<string, readonly [number, number]>>)[key]
-    const good = key === 'shape' ? isIn(SHAPES, one) : range ? isWhole(one, ...range) : typeof standard === 'boolean' ? typeof one === 'boolean' : isColour(one)
+    const good = key === 'separator' ? isIn(SEPARATORS, one) : range ? isWhole(one, ...range) : typeof standard === 'boolean' ? typeof one === 'boolean' : isColour(one)
     if (!good) return undefined
     look[key] = one
   }
   return look as unknown as OverlayLook
 }
 
-/** `most`: what a full bar means. */
 export function formatValue(metric: Metric, value: number | undefined): string {
   if (value === undefined || !Number.isFinite(value)) return '–'
   if (metric === 'time') return new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  if (metric === 'memory' || metric === 'gpuMemory' || metric === 'frameTime' || metric === 'gpuTime' || metric === 'cpuTime') return value.toFixed(1)
+  if (METRICS[metric].unit === 'GB' || metric === 'frameTime' || metric === 'gpuTime' || metric === 'cpuTime') return value.toFixed(1)
   return String(Math.round(value))
 }
 

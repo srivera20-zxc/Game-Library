@@ -1,50 +1,48 @@
 import { describe, expect, it } from 'vitest'
 import { shortcutFrom } from '../renderer/src/shortcut'
-import { addTile, DEFAULT_LOOK, DEFAULT_OVERLAY, fitColumns, formatValue, isShortcut, LAYOUTS, LOOKS, parseOverlay, placeTile, rate, type Tile } from './overlay'
+import { COLOURS, CONTENTS, DEFAULT_GROUPS, DEFAULT_LOOK, DEFAULT_OVERLAY, formatValue, isShortcut, LOOKS, moveGroup, paintTitles, parseOverlay, rate, showOnly, toggleMetric, upgradeOverlay } from './overlay'
 
-const places = (tiles: Tile[]) => Object.fromEntries(tiles.map(({ metric, column, row, width }) => [metric, [column, row, width]]))
-const tiles = LAYOUTS.Balanced!.tiles
-
-describe('the grid', () => {
-  it('moves what is in the way down, and closes empty rows', () => {
-    const moved = placeTile(tiles, { ...tiles[0]!, column: 1, row: 2 }, 3)
-    expect(places(moved)).toEqual({ fps: [1, 2, 1], low: [1, 0, 1], latency: [2, 0, 1], frameTime: [0, 1, 3], gpu: [0, 2, 1], gpuTemp: [1, 3, 1], cpu: [2, 2, 1] })
-    expect(moved.map(({ metric }) => metric)).toEqual(tiles.map(({ metric }) => metric))
+describe('the groups', () => {
+  it('move to another place in the line', () => {
+    const ids = (to: number) => moveGroup(DEFAULT_GROUPS, 'cpu', to).map(({ id }) => id)
+    expect(ids(0)).toEqual(['cpu', 'fps', 'latency', 'gpu', 'vram', 'ram', 'time'])
+    expect(ids(6)).toEqual(['fps', 'latency', 'gpu', 'vram', 'ram', 'time', 'cpu'])
   })
-  it('swaps two full rows when one is dropped below the other', () => {
-    const rows: Tile[] = [{ metric: 'fps', column: 0, row: 0, width: 3, display: 'number' }, { metric: 'gpu', column: 0, row: 1, width: 3, display: 'number' }]
-    expect(places(placeTile(rows, { ...rows[0]!, row: 2 }, 3))).toEqual({ fps: [0, 1, 3], gpu: [0, 0, 3] })
-  })
-  it('never lets a tile out of the grid', () => {
-    expect(places(placeTile(tiles, { ...tiles[0]!, column: 9, width: 9 }, 3)).fps).toEqual([0, 0, 3])
-  })
-  it('adds a metric in the first gap, once', () => {
-    const added = addTile(tiles.filter(({ metric }) => metric !== 'low'), 'memory', 3)
-    expect(places(added).memory).toEqual([1, 0, 1])
-    expect(addTile(added, 'memory', 3)).toBe(added)
-  })
-  it('fits every layout into fewer columns without overlaps', () => {
-    for (const { tiles: all, columns } of Object.values(LAYOUTS)) {
-      for (let to = columns; to > 0; to--) expect(parseOverlay({ ...DEFAULT_OVERLAY, columns: to, tiles: fitColumns(all, to).map((one) => ({ ...one, row: Math.min(one.row, 99) })) }) !== undefined || to < 3).toBe(true)
-    }
+  it('show their metrics in a fixed order', () => {
+    const on = toggleMetric(toggleMetric(DEFAULT_GROUPS, 'gpu', 'gpuPower'), 'gpu', 'gpu')
+    expect(on.find(({ id }) => id === 'gpu')!.show).toEqual(['gpuTemp', 'gpuPower'])
+    expect(toggleMetric(on, 'gpu', 'gpu').find(({ id }) => id === 'gpu')!.show).toEqual(['gpu', 'gpuTemp', 'gpuPower'])
   })
 })
 
 describe('parseOverlay', () => {
-  it('accepts every layout and look that the editor offers', () => {
-    for (const layout of Object.values(LAYOUTS)) for (const look of Object.values(LOOKS)) {
-      const config = { ...DEFAULT_OVERLAY, ...layout, look: { ...DEFAULT_LOOK, ...look } }
+  it('accepts everything that the editor offers', () => {
+    for (const shown of Object.values(CONTENTS)) for (const look of Object.values(LOOKS)) {
+      const config = { ...DEFAULT_OVERLAY, groups: showOnly(DEFAULT_GROUPS, shown), look: { ...DEFAULT_LOOK, ...look } }
       expect(parseOverlay(JSON.parse(JSON.stringify(config)))).toEqual(config)
+    }
+  })
+  it('accepts one colour for all titles, with one group apart', () => {
+    for (const { titles, look } of Object.values(COLOURS)) {
+      const groups = paintTitles(DEFAULT_GROUPS, !titles).map((group) => (group.id === 'cpu' ? { ...group, colour: '#123456' } : group))
+      const config = { ...DEFAULT_OVERLAY, groups, look: { ...DEFAULT_LOOK, ...look, ...(titles && { title: titles }) } }
+      expect(parseOverlay(JSON.parse(JSON.stringify(config)))).toEqual(config)
+      expect(groups.filter(({ colour }) => colour === undefined)).toHaveLength(titles ? 6 : 0)
     }
   })
   it('refuses anything that is not valid', () => {
     const look = (patch: object) => ({ ...DEFAULT_OVERLAY, look: { ...DEFAULT_LOOK, ...patch } })
-    const one = tiles[0]!
+    const first = (patch: object) => ({ ...DEFAULT_OVERLAY, groups: [{ ...DEFAULT_GROUPS[0], ...patch }, ...DEFAULT_GROUPS.slice(1)] })
     for (const bad of [
-      undefined, {}, { ...DEFAULT_OVERLAY, shortcut: 'A' }, { ...DEFAULT_OVERLAY, spot: 'middle' }, { ...DEFAULT_OVERLAY, marginX: 999 }, { ...DEFAULT_OVERLAY, tiles: [one, one] },
-      { ...DEFAULT_OVERLAY, tiles: [one, { ...one, metric: 'low' }] }, { ...DEFAULT_OVERLAY, tiles: [{ ...one, colour: 'red' }] }, { ...DEFAULT_OVERLAY, tiles: [{ ...one, metric: 'toString' }] },
-      look({ text: 'url(x)' }), look({ size: 500 }), look({ bold: 'yes' }), look({ shape: 'star' })
+      undefined, {}, { ...DEFAULT_OVERLAY, shortcut: 'A' }, { ...DEFAULT_OVERLAY, spot: 'middle' }, { ...DEFAULT_OVERLAY, marginX: 999 }, { ...DEFAULT_OVERLAY, groups: [] },
+      first({ id: 'cpu' }), first({ id: 'toString' }), first({ colour: 'red' }), first({ show: ['cpu'] }),
+      look({ text: 'url(x)' }), look({ size: 500 }), look({ bold: 'yes' }), look({ separator: 'star' })
     ]) expect(parseOverlay(bad)).toBeUndefined()
+  })
+  it('keeps the shortcut and the place of the grid in 0.5.0', () => {
+    const old = { shortcut: 'Alt+P', enabled: true, spot: 'bottomRight', marginX: 16, marginY: 16, onlyInGame: false, windowed: true, columns: 1, tiles: [], look: {} }
+    expect(upgradeOverlay(old)).toEqual({ ...DEFAULT_OVERLAY, shortcut: 'Alt+P', spot: 'bottomRight', onlyInGame: false, windowed: true })
+    expect(upgradeOverlay(DEFAULT_OVERLAY)).toEqual(DEFAULT_OVERLAY)
   })
 })
 
