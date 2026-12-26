@@ -187,6 +187,7 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var
 /* Games */
 .games { flex: 1; min-width: 0; overflow-y: auto; scrollbar-gutter: stable; padding: var(--space-2) var(--space-3) var(--space-5) var(--space-5); position: relative; container-type: inline-size; overflow-anchor: none; }
 .canvas { position: relative; }
+[data-dragging], [data-dragging] * { cursor: ns-resize !important; }
 .row { position: absolute; inset: 0 0 auto; }
 .grid-row { display: flex; }
 .cover-size { width: 92px; margin: 0 var(--space-1); accent-color: var(--accent); cursor: pointer; }

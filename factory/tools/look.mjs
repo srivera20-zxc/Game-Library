@@ -79,7 +79,22 @@ try {
   if (open === 'app') await run(GUARD)
   for (const [i, step] of steps.entries()) {
     if (step.js) console.log(`step ${i + 1}:`, JSON.stringify(await run(step.js)))
-    // Real key presses, unlike events made in the page.
+    // Real clicks and key presses, unlike events made in the page. `click`: { on: selector, button, move, down, hold, wheel }
+    if (step.click) {
+      const { on, button = 'left', move = 0, down = 0, hold = 0, wheel = 0 } = step.click
+      const at = await run(`(() => { const b = document.querySelector(${JSON.stringify(on)}).getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 } })()`)
+      const mouse = (type, x = at.x, buttons = 0, y = at.y) => send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : button, buttons, clickCount: type === 'mouseMoved' ? 0 : 1 })
+      const held = { left: 1, right: 2, middle: 4 }[button]
+      await mouse('mouseMoved')
+      await mouse('mousePressed', at.x, held)
+      if (move || down) await mouse('mouseMoved', at.x + move, held, at.y + down)
+      await sleep(hold)
+      if (wheel) {
+        await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x, y: at.y, deltaX: 0, deltaY: wheel, buttons: held })
+        await sleep(150)
+      }
+      await mouse('mouseReleased', at.x + move, 0, at.y + down)
+    }
     for (const text of step.type ?? '') {
       await send('Input.dispatchKeyEvent', { type: 'keyDown', key: text, text })
       await send('Input.dispatchKeyEvent', { type: 'keyUp', key: text })

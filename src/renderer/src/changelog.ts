@@ -5,6 +5,7 @@ export interface Release {
 
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
+  { version: '0.4.6', changes: ['Fixed: a middle click in a collection often did nothing, because the wheel moved a little.', 'Hold the middle button and drag to scroll in collections too.'] },
   {
     version: '0.4.5',
     changes: [

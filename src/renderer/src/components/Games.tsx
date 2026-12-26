@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { Game } from '../../../shared/types'
 import { formatLastPlayed, formatPlaytime, formatSize, gameCount, NOT_AVAILABLE, storeLabel } from '../format'
 import { naturalSort, NOTHING_SELECTED, selectRange, toggleGame, type Selection, type Sort, type SortKey, type UserData } from '../library'
+import { followMiddleButton } from '../middle-button'
 import { GAP, gridLayout, listLayout, followPlace, moveIndex, placeAt, TILE_SCALES, visibleRows, type Place } from '../windowing'
 import { gameAt, placeUnder, wheelSteps, type Held, type WheelInput } from '../zoom'
 import { Cover } from './Cover'
@@ -54,6 +55,8 @@ export function Games({ label, resetKey, games, userData, withHdr, running, layo
   const [scrollTop, setScrollTop] = useState(0)
   const [activeId, setActiveId] = useState(openId)
   const moveFocus = useRef(false)
+  const stopMiddle = useRef<() => void>(undefined)
+  useEffect(() => () => stopMiddle.current?.(), [])
 
   const list = layout === 'list'
   const tiles = list ? listLayout(box.width) : gridLayout(box.width, coverSize)
@@ -213,9 +216,13 @@ export function Games({ label, resetKey, games, userData, withHdr, running, layo
       if (selection || event.ctrlKey || event.metaKey || event.shiftKey) select(game.id, event.shiftKey)
       else onOpen(game.id)
     },
-    // Otherwise the middle button starts scrolling.
-    onMouseDown: (event: React.MouseEvent) => { if (event.button === 1 && onMiddleClick) event.preventDefault() },
-    onAuxClick: (event: React.MouseEvent) => { if (event.button === 1) onMiddleClick?.(game) },
+    onMouseDown: (event: React.MouseEvent) => {
+      if (event.button !== 1 || !onMiddleClick) return
+      // The browser's own scrolling would start here, and take the click.
+      event.preventDefault()
+      stopMiddle.current?.()
+      stopMiddle.current = followMiddleButton(scroller.current!, event, () => onMiddleClick(game))
+    },
     onContextMenu: (event: React.MouseEvent) => {
       event.preventDefault()
       setActiveId(game.id)

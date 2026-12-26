@@ -67,7 +67,7 @@ To move to another PC, copy `user-data.json`, `settings.json` and `playtime.json
 
 ### Leaving a game out of a collection
 
-Removing a game that the rules added also excludes it, so the rules do not add it again. Edit the rules of the collection to see its excluded games and let them back in. Adding an excluded game by hand puts it back too. You can also middle-click a game in the collection to remove it, and **Undo** brings it back. **Move to another collection** adds a game to one collection and removes it from the one on screen in a single step.
+Removing a game that the rules added also excludes it, so the rules do not add it again. Edit the rules of the collection to see its excluded games and let them back in. Adding an excluded game by hand puts it back too. You can also middle-click a game in the collection to remove it, and **Undo** brings it back. Holding the middle button and dragging scrolls instead. **Move to another collection** adds a game to one collection and removes it from the one on screen in a single step.
 
 ### Tools and extras
 
