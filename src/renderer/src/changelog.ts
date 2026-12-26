@@ -6,6 +6,14 @@ export interface Release {
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.5.5',
+    changes: [
+      'The frame rate in the performance overlay comes straight from RivaTuner while that is open, so it no longer runs behind. Without RivaTuner, the overlay measures it itself as before.',
+      'That own measurement, the latency and the use of the graphics card are fresher too, and the overlay updates four times a second. Choose another refresh rate under Groups.',
+      'Right-click a number in the overlay editor for its own decimals, colour and unit. For the frame rate, latency and 1% low, also choose how many seconds they look back.'
+    ]
+  },
+  {
     version: '0.5.4',
     changes: [
       'The performance overlay can show the processor’s temperature. Select Temperature in the Processor group. It comes from MSI Afterburner, which must be open.'

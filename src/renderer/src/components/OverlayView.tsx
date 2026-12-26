@@ -1,12 +1,12 @@
 import type { CSSProperties } from 'react'
-import { formatValue, GROUPS, METRICS, rate, type Metric, type OverlayConfig, type Sample } from '../../../shared/overlay'
+import { decimalsOf, formatValue, GROUPS, METRICS, rate, type AllMetricOptions, type Metric, type OverlayConfig, type Sample } from '../../../shared/overlay'
 
 /** Adds see-through to `#rrggbb`. */
 const fade = (colour: string, percent: number) => `${colour}${Math.round((percent * 255) / 100).toString(16).padStart(2, '0')}`
 
 const Separator = { line: 'ov-line', dot: 'ov-dot', none: '' }
 
-export function OverlayView({ config: { groups, look, stacked }, sample }: { config: OverlayConfig; sample: Sample | undefined }) {
+export function OverlayView({ config: { groups, metrics, look, stacked }, sample }: { config: OverlayConfig; sample: Sample | undefined }) {
   const shown = groups.filter(({ show }) => show.length > 0)
   if (shown.length === 0) return null
   const style = {
@@ -18,23 +18,28 @@ export function OverlayView({ config: { groups, look, stacked }, sample }: { con
       {shown.map(({ id, show, colour }) => (
         <span key={id} className="ov-group" style={{ '--ov-group': colour ?? look.title } as CSSProperties}>
           {GROUPS[id].label && <span className="ov-label">{GROUPS[id].label}:</span>}
-          {show.map((metric) => <Value key={metric} metric={metric} sample={sample} warn={look.warn} />)}
+          {show.map((metric) => <Value key={metric} metric={metric} options={metrics} sample={sample} warn={look.warn} />)}
         </span>
       ))}
     </div>
   )
 }
 
-function Value({ metric, sample, warn }: { metric: Metric; sample: Sample | undefined; warn: boolean }) {
+/** The point is narrower than a digit. */
+const room = (decimals: number) => (decimals > 0 ? decimals + 0.4 : 0)
+
+function Value({ metric, options, sample, warn }: { metric: Metric; options: AllMetricOptions; sample: Sample | undefined; warn: boolean }) {
   const { unit, digits, ...more } = METRICS[metric]
   const value = sample?.values[metric]
+  const decimals = decimalsOf(metric, options)
+  const rating = warn ? rate(metric, value) : undefined
   const about = metric === 'latency' && sample?.latencyEstimated && value !== undefined
   return (
-    <span className="ov-value" data-rate={warn ? rate(metric, value) : undefined}>
+    <span className="ov-value" data-rate={rating} style={{ color: rating ? undefined : options[metric]?.colour }}>
       {'mark' in more && <span className="ov-mark">{more.mark}</span>}
       {about && '≈'}
-      <span className="ov-value" style={{ minWidth: `${digits}ch` }}>{formatValue(metric, value)}</span>
-      {unit && value !== undefined && <span className="ov-unit">{unit}</span>}
+      <span className="ov-number" style={{ minWidth: `${digits + room(decimals) - room(decimalsOf(metric))}ch` }}>{formatValue(metric, value, decimals)}</span>
+      {unit && options[metric]?.unit !== false && value !== undefined && <span className="ov-unit">{unit}</span>}
     </span>
   )
 }

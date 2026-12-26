@@ -1,5 +1,5 @@
 import { DEFAULT_OVERLAY, EXAMPLE, type Metric, type OverlayConfig, type OverlayState, type Sample } from '../../shared/overlay'
-import { FrameReader } from './frames'
+import { FrameReader, RivaReader } from './frames'
 import { findPresentMon, PcMeter, watchFrames, watchFront, watchGpu, type FrontWindow, type GpuReading, type Source } from './sources'
 
 export interface OverlayWindow {
@@ -22,14 +22,15 @@ export interface OverlayOptions {
   }
 }
 
-const SAMPLE_EVERY_MS = 500
+/** Looks at least this often for the game in front, also when the numbers change less often. */
+const LOOK_EVERY_MS = 500
 
 /** They fill the screen or draw all the time, and are never the game. */
 const NOT_GAMES = /^(dwm|explorer|chrome|msedge|msedgewebview2|firefox|opera|brave|vivaldi|wallpaper(32|64)|vlc|obs(32|64)|searchhost|startmenuexperiencehost|shellexperiencehost|applicationframehost|lockapp|claude|discord|steamwebhelper|game library|electron)(\.exe)?$/i
 
 const TROUBLE = {
-  missing: 'The frame rate needs PresentMon, which comes with RivaTuner Statistics Server and MSI Afterburner. Install one of them, then turn the overlay off and on.',
-  ended: 'PresentMon stopped, so there is no frame rate. Your Windows account may need to be in the group Performance Log Users.'
+  missing: 'The latency, and the frame rate of games that RivaTuner is not in, need PresentMon, which comes with RivaTuner Statistics Server and MSI Afterburner. Install one of them, then turn the overlay off and on.',
+  ended: 'PresentMon stopped, so there is no latency, and a frame rate only while RivaTuner is open. Your Windows account may need to be in the group Performance Log Users.'
 }
 
 /** Turns the overlay on and off, and brings the numbers to it. Nothing here runs while it is off. */
@@ -42,7 +43,14 @@ export class Overlay {
   private running: Source[] = []
   private timer?: NodeJS.Timeout
   private frames = new FrameReader()
+  /** Preferred, because it has no delay. */
+  private riva = new RivaReader()
   private pc = new PcMeter()
+  /** Read every half second. Windows counts in steps that are too coarse for more. */
+  private load?: ReturnType<PcMeter['look']>
+  /** Of the timer, which it was started with. */
+  private every = 0
+  private turn = 0
   private gpu?: GpuReading
   private heat?: number
   private front?: FrontWindow
@@ -64,7 +72,7 @@ export class Overlay {
 
   get state(): OverlayState {
     const problem = this.taken ?? this.trouble
-    return { on: this.timer !== undefined, ...(this.previewing && { preview: true as const }), ...(this.target && { program: this.target.program }), ...(problem && { problem }) }
+    return { on: this.timer !== undefined, ...(this.previewing && { preview: true as const }), ...(this.target && { program: this.target.program, ...(this.riva.programOf(this.target.pid) && { riva: true as const }) }), ...(problem && { problem }) }
   }
 
   private get config(): OverlayConfig {
@@ -74,6 +82,7 @@ export class Overlay {
   /** Call when the settings may have changed. */
   update(): void {
     this.bind()
+    if (this.timer !== undefined) this.beat()
     if (this.window) this.configure()
   }
 
@@ -128,23 +137,38 @@ export class Overlay {
   private start(): void {
     const round = ++this.round
     this.frames = new FrameReader()
+    this.riva = new RivaReader()
     this.pc = new PcMeter()
-    this.pc.look()
+    this.load = this.pc.look()
+    this.turn = 0
     this.gpu = this.heat = this.front = this.target = this.trouble = undefined
     this.openWindow()
     this.configure()
-    this.timer = setInterval(() => this.tick(), SAMPLE_EVERY_MS)
+    this.beat()
     void this.stopping.then(async () => {
       if (round !== this.round) return
       this.running.push(
         this.sources.watchGpu((reading) => { if (round === this.round) this.gpu = reading }),
-        this.sources.watchFront((front) => { if (round === this.round) this.front = front }, (heat) => { if (round === this.round) this.heat = heat })
+        this.sources.watchFront({
+          front: (front) => { if (round === this.round) this.front = front },
+          heat: (heat) => { if (round === this.round) this.heat = heat },
+          riva: (frames) => { if (round === this.round) this.riva.hear(frames) }
+        })
       )
       const program = await this.sources.findPresentMon()
       if (round !== this.round) return
       if (!program) return this.fail(TROUBLE.missing)
       this.running.push(this.sources.watchFrames(program, (line) => { if (round === this.round) this.frames.hear(line) }, () => { if (round === this.round) this.fail(TROUBLE.ended) }))
     })
+  }
+
+  /** Starts the timer, or changes its pace. */
+  private beat(): void {
+    const every = Math.min(this.config.refresh, LOOK_EVERY_MS)
+    if (this.timer !== undefined && every === this.every) return
+    clearInterval(this.timer)
+    this.every = every
+    this.timer = setInterval(() => this.tick(), every)
   }
 
   private stop(): void {
@@ -174,20 +198,29 @@ export class Overlay {
 
   private tick(): void {
     this.frames.tidy()
+    this.riva.tidy()
+    this.turn++
+    if (this.turn % Math.round(LOOK_EVERY_MS / this.every) === 0) this.load = this.pc.look()
+    const before = this.target?.pid
     this.target = this.findTarget()
-    if (!this.previewing) this.window?.sample(this.sample())
+    const due = this.turn % Math.round(this.config.refresh / this.every) === 0 || this.target?.pid !== before
+    if (due && !this.previewing) this.window?.sample(this.sample())
     this.configure()
     this.tell()
   }
 
   private findTarget(): Overlay['target'] {
-    const { front, frames, target } = this
+    const { front, target } = this
     if (front && (front.full || this.config.windowed)) {
-      const program = frames.programOf(front.pid)
+      const program = this.programOf(front.pid)
       if (program && !NOT_GAMES.test(program)) return { pid: front.pid, program, place: front }
     }
     // The game can still be on show while the user does something on another display.
-    return target && frames.programOf(target.pid) ? target : undefined
+    return target && this.programOf(target.pid) ? target : undefined
+  }
+
+  private programOf(pid: number): string | undefined {
+    return this.riva.programOf(pid) ?? this.frames.programOf(pid)
   }
 
   private configure(): void {
@@ -200,14 +233,15 @@ export class Overlay {
   }
 
   private sample(): Sample {
-    const { gpu, target } = this
-    const pc = this.pc.look()
-    const stats = target && this.frames.stats(target.pid)
+    const { gpu, target, load } = this
+    const { metrics } = this.config
+    const stats = target && this.frames.stats(target.pid, metrics)
+    const frames = (target && this.riva.stats(target.pid, metrics)) ?? stats
     const values: Partial<Record<Metric, number>> = {
-      fps: stats?.fps, low: stats?.low, frameTime: stats?.frameTime, latency: stats?.latency, gpuTime: stats?.gpuTime, cpuTime: stats?.cpuTime,
+      fps: frames?.fps, low: frames?.low, frameTime: frames?.frameTime, latency: stats?.latency, gpuTime: stats?.gpuTime, cpuTime: stats?.cpuTime,
       gpu: gpu?.use, gpuTemp: gpu?.temperature, gpuPower: gpu?.power, gpuClock: gpu?.clock, gpuFan: gpu?.fan,
       gpuMemory: gpu?.memoryMb === undefined ? undefined : gpu.memoryMb / 1024,
-      cpu: pc.cpu, cpuTemp: this.heat, cpuCore: pc.cpuCore, memory: pc.memory, time: Date.now()
+      cpu: load?.cpu, cpuTemp: this.heat, cpuCore: load?.cpuCore, memory: load?.memory, time: Date.now()
     }
     return { values, ...(stats?.latencyEstimated && { latencyEstimated: true }) }
   }

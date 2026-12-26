@@ -32,8 +32,8 @@ export async function findPresentMon(programFiles = process.env['ProgramFiles(x8
   return best && win32.join(folder, best)
 }
 
-export function watchFrames(program: string, onLine: (line: string) => void, onEnd: () => void): Source {
-  const child = spawn(program, ['--output_stdout', '--no_console_stats', '--exclude_dropped', '--session_name', SESSION, '--stop_existing_session'], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
+export function watchFrames(program: string, onLine: (line: string) => void, onEnd: () => void, session = SESSION): Source {
+  const child = spawn(program, ['--output_stdout', '--no_console_stats', '--exclude_dropped', '--session_name', session, '--stop_existing_session'], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
   let stopping = false
   const end = (): void => { if (!stopping) onEnd() }
   child.once('error', end)
@@ -44,7 +44,7 @@ export function watchFrames(program: string, onLine: (line: string) => void, onE
     async stop() {
       stopping = true
       // Killing it would leave the recording on in Windows, so ask for the recording to end. PresentMon then ends itself.
-      await new Promise<void>((resolve) => execFile(program, ['--session_name', SESSION, '--terminate_existing_session'], { windowsHide: true, timeout: 3000 }, () => resolve()))
+      await new Promise<void>((resolve) => execFile(program, ['--session_name', session, '--terminate_existing_session'], { windowsHide: true, timeout: 3000 }, () => resolve()))
       const timer = setTimeout(() => child.kill(), 2000)
       await ended(child)
       clearTimeout(timer)
@@ -73,7 +73,7 @@ export function parseGpu(line: string): GpuReading | undefined {
 
 /** nvidia-smi comes with the NVIDIA driver. */
 export function watchGpu(onReading: (reading: GpuReading) => void): Source {
-  const child = spawn(win32.join(SYSTEM, 'nvidia-smi.exe'), ['--id=0', `--query-gpu=${GPU_FIELDS}`, '--format=csv,noheader,nounits', '--loop-ms=1000'], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
+  const child = spawn(win32.join(SYSTEM, 'nvidia-smi.exe'), ['--id=0', `--query-gpu=${GPU_FIELDS}`, '--format=csv,noheader,nounits', '--loop-ms=500'], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
   child.once('error', () => undefined)
   lines(child, (line) => {
     const reading = parseGpu(line)
@@ -94,7 +94,14 @@ export interface FrontWindow {
 }
 
 /**
- * Says once a second which window is in front, and how hot the processor is. It ends when nobody reads it any more.
+ * Says what only Windows' own functions can tell, one line for each thing. It ends when nobody reads it any more.
+ *
+ * - Which window is in front.
+ * - `rt`: the frames of each game that RivaTuner Statistics Server is in. It times every frame inside the game and shares that in memory
+ *   (RTSSSharedMemory.h in its SDK), so these are much fresher than PresentMon's.
+ * - `cpu`: how hot the processor is.
+ *
+ * It also asks Windows to hand the recorded frames to PresentMon at once. On its own, Windows does so only once a second.
  *
  * Windows gives no processor temperature to normal programs. MSI Afterburner reads it with its own driver and shares it in memory
  * that any program may read (MAHMSharedMemory.h in its SDK). It is opened anew each time, so that it goes away with Afterburner.
@@ -104,9 +111,11 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 Add-Type -ReferencedAssemblies System.Core -TypeDefinition @'
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
+using System.Text;
 public static class Front {
   [StructLayout(LayoutKind.Sequential)] struct Rect { public int L, T, R, B; }
   [StructLayout(LayoutKind.Sequential)] struct Info { public int Size; public Rect Screen, Work; public uint Flags; }
@@ -123,6 +132,45 @@ public static class Front {
     var s = info.Screen;
     bool full = r.L <= s.L && r.T <= s.T && r.R >= s.R && r.B >= s.B;
     return pid + " " + (full ? 1 : 0) + " " + r.L + " " + r.T + " " + (r.R - r.L) + " " + (r.B - r.T);
+  }
+  static readonly Dictionary<uint, uint> Read = new Dictionary<uint, uint>();
+  public static string Frames() {
+    var text = new StringBuilder();
+    try {
+      using (var file = MemoryMappedFile.OpenExisting("RTSSSharedMemoryV2", MemoryMappedFileRights.Read))
+      using (var view = file.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read)) {
+        uint version = view.ReadUInt32(4);
+        // Version 2.5 brought the list of frame times.
+        if (view.ReadUInt32(0) != 0x52545353 || version < 0x20005 || version >= 0x30000) return "";
+        long size = view.ReadUInt32(8), head = view.ReadUInt32(12), count = view.ReadUInt32(16);
+        for (long i = 0; i < count; i++) {
+          long at = head + i * size;
+          uint pid = view.ReadUInt32(at);
+          if (pid == 0 || view.ReadUInt32(at + 268) == 0) continue;
+          uint next = view.ReadUInt32(at + 5020) & 1023, from;
+          bool known = Read.TryGetValue(pid, out from);
+          Read[pid] = next;
+          if (!known || from == next) continue;
+          var name = new byte[260];
+          view.ReadArray(at + 4, name, 0, 260);
+          var path = Encoding.Default.GetString(name).Split('\0')[0];
+          text.Append("rt ").Append(pid);
+          for (; from != next; from = (from + 1) & 1023) text.Append(' ').Append(view.ReadUInt32(at + 924 + 4 * from));
+          text.Append('|').Append(path.Substring(path.LastIndexOf('\\') + 1)).Append('\n');
+        }
+      }
+    } catch (Exception) { }
+    return text.ToString();
+  }
+  [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern uint ControlTraceW(ulong handle, string name, IntPtr properties, uint code);
+  static readonly IntPtr Properties = Marshal.AllocHGlobal(2168);
+  public static void Flush(string session) {
+    // EVENT_TRACE_PROPERTIES is 120 bytes, and has room for two names after it.
+    for (int i = 0; i < 2168; i += 4) Marshal.WriteInt32(Properties, i, 0);
+    Marshal.WriteInt32(Properties, 0, 2168);
+    Marshal.WriteInt32(Properties, 112, 120);
+    Marshal.WriteInt32(Properties, 116, 1144);
+    ControlTraceW(0, session, Properties, 3);
   }
   public static string Heat() {
     try {
@@ -149,11 +197,13 @@ public static class Front {
 }
 '@
 [void][Front]::SetProcessDpiAwarenessContext([IntPtr](-4))
-while ($true) {
+for ($turn = 0; $true; $turn++) {
   [Console]::Out.WriteLine([Front]::Look())
-  [Console]::Out.WriteLine([Front]::Heat())
+  [Console]::Out.Write([Front]::Frames())
+  if ($turn % 10 -eq 0) { [Console]::Out.WriteLine([Front]::Heat()) }
   [Console]::Out.Flush()
-  Start-Sleep -Milliseconds 1000
+  [Front]::Flush('SESSION')
+  Start-Sleep -Milliseconds 100
 }
 `
 
@@ -171,13 +221,34 @@ export function parseHeat(line: string): number | undefined | false {
   return Number.isFinite(heat) ? heat : undefined
 }
 
-export function watchFront(onFront: (front: FrontWindow | undefined) => void, onHeat: (cpu: number | undefined) => void): Source {
-  const child = spawn(win32.join(SYSTEM, 'WindowsPowerShell\\v1.0\\powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', FRONT_SCRIPT], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
+export interface RivaFrames {
+  pid: number
+  program: string
+  /** In milliseconds, the oldest first. */
+  times: number[]
+}
+
+export function parseRiva(line: string): RivaFrames | undefined {
+  const [, pid, times, program] = /^rt (\d+)((?: \d+)+)\|(.+)$/.exec(line.trimEnd()) ?? []
+  if (!pid || !times || !program) return undefined
+  return { pid: Number(pid), program, times: times.trim().split(' ').map((time) => Number(time) / 1000).filter((time) => time > 0) }
+}
+
+export interface Hears {
+  front(front: FrontWindow | undefined): void
+  heat(cpu: number | undefined): void
+  riva(frames: RivaFrames): void
+}
+
+export function watchFront(hears: Hears, session = SESSION): Source {
+  const child = spawn(win32.join(SYSTEM, 'WindowsPowerShell\\v1.0\\powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', FRONT_SCRIPT.replace('SESSION', session)], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
   child.once('error', () => undefined)
   lines(child, (line) => {
     const heat = parseHeat(line)
-    if (heat === false) onFront(parseFront(line))
-    else onHeat(heat)
+    if (heat !== false) return hears.heat(heat)
+    if (!line.startsWith('rt ')) return hears.front(parseFront(line))
+    const frames = parseRiva(line)
+    if (frames) hears.riva(frames)
   })
   return { stop: async () => void child.kill() }
 }

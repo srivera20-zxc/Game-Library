@@ -1,27 +1,62 @@
 /** The performance overlay: one line of text in groups. What it can show, how it looks, and the checks for a saved one. Shared by the main process and both pages. */
 
-/** `mark`: a small word before the number, where the unit alone does not say what it is. `digits`: room to keep, so that the line does not shake. */
+/** `mark`: a small word before the number, where the unit alone does not say what it is. `digits`: room to keep, so that the line does not shake. `seconds`: how far back it looks, unless the user chose otherwise. */
 export const METRICS = {
-  fps: { name: 'Frame rate', unit: '', digits: 3 },
-  low: { name: '1% low', mark: '1%', unit: '', digits: 2 },
-  frameTime: { name: 'Frame time', unit: 'ms', digits: 2.6 },
-  latency: { name: 'PC latency', unit: 'ms', digits: 2 },
+  fps: { name: 'Frame rate', unit: '', digits: 3, seconds: 0.5 },
+  low: { name: '1% low', mark: '1%', unit: '', digits: 2, seconds: 10 },
+  frameTime: { name: 'Frame time', unit: 'ms', digits: 2.6, seconds: 0.5 },
+  latency: { name: 'PC latency', unit: 'ms', digits: 2, seconds: 0.5 },
   gpu: { name: 'Use', unit: '%', digits: 2 },
   gpuTemp: { name: 'Temperature', unit: '°C', digits: 2 },
   gpuPower: { name: 'Power', unit: 'W', digits: 3 },
   gpuClock: { name: 'Speed', unit: 'MHz', digits: 4 },
   gpuFan: { name: 'Fan', mark: 'fan', unit: '%', digits: 2 },
-  gpuTime: { name: 'Time per frame', unit: 'ms', digits: 2.6 },
+  gpuTime: { name: 'Time per frame', unit: 'ms', digits: 2.6, seconds: 0.5 },
   gpuMemory: { name: 'Graphics memory', unit: 'GB', digits: 3.4 },
   cpu: { name: 'Use', unit: '%', digits: 2 },
   cpuTemp: { name: 'Temperature', unit: '°C', digits: 2 },
   cpuCore: { name: 'Busiest thread', mark: 'max', unit: '%', digits: 2 },
-  cpuTime: { name: 'Time per frame', unit: 'ms', digits: 2.6 },
+  cpuTime: { name: 'Time per frame', unit: 'ms', digits: 2.6, seconds: 0.5 },
   memory: { name: 'Memory', unit: 'GB', digits: 3.4 },
   time: { name: 'Time of day', unit: '', digits: 5 }
-} as const satisfies Record<string, { name: string; mark?: string; unit: string; digits: number }>
+} as const satisfies Record<string, { name: string; mark?: string; unit: string; digits: number; seconds?: number }>
 
 export type Metric = keyof typeof METRICS
+
+/** What the user changed for one metric. Missing: as standard. */
+export interface MetricOptions {
+  decimals?: number
+  /** One of `periodsOf`. */
+  seconds?: number
+  /** Without its unit. */
+  unit?: false
+  colour?: string
+}
+export type AllMetricOptions = Partial<Record<Metric, MetricOptions>>
+
+export const DECIMALS = [0, 1, 2] as const
+
+/** The choices for how far back a metric looks. None for one that is read as it is. */
+export const periodsOf = (metric: Metric): readonly number[] => (metric === 'low' ? [1, 5, 10, 30, 60] : 'seconds' in METRICS[metric] ? [0.25, 0.5, 1, 2, 5] : [])
+
+/** In milliseconds. */
+export function periodOf(metric: Metric, options: AllMetricOptions = {}): number {
+  const { seconds } = METRICS[metric] as { seconds?: number }
+  return 1000 * (options[metric]?.seconds ?? seconds ?? 0)
+}
+
+export const decimalsOf = (metric: Metric, options: AllMetricOptions = {}): number =>
+  options[metric]?.decimals ?? (METRICS[metric].unit === 'GB' || ['frameTime', 'gpuTime', 'cpuTime'].includes(metric) ? 1 : 0)
+
+/** Changes one metric. A value of undefined goes back to standard. */
+export function setMetric(all: AllMetricOptions, metric: Metric, patch: { [K in keyof MetricOptions]?: MetricOptions[K] | undefined }): AllMetricOptions {
+  const { [metric]: before, ...rest } = all
+  const next = Object.fromEntries(Object.entries({ ...before, ...patch }).filter(([, value]) => value !== undefined)) as MetricOptions
+  return Object.keys(next).length > 0 ? { ...rest, [metric]: next } : rest
+}
+
+/** How often the overlay shows new numbers, in milliseconds. */
+export const REFRESH = [100, 250, 500, 1000, 2000] as const
 
 /** Metrics that share a label. They always show in this order. */
 export const GROUPS = {
@@ -88,7 +123,10 @@ export interface OverlayConfig {
   windowed: boolean
   /** Each group on its own line, for a corner. */
   stacked: boolean
+  /** One of `REFRESH`. */
+  refresh: number
   groups: Group[]
+  metrics: AllMetricOptions
   look: OverlayLook
 }
 
@@ -135,7 +173,7 @@ export const LOOKS: Record<string, Partial<OverlayLook>> = {
 }
 
 export const DEFAULT_OVERLAY: OverlayConfig = {
-  shortcut: 'Control+Shift+F9', enabled: true, spot: 'topLeft', marginX: 0, marginY: 0, onlyInGame: true, windowed: false, stacked: false, groups: DEFAULT_GROUPS, look: DEFAULT_LOOK
+  shortcut: 'Control+Shift+F9', enabled: true, spot: 'topLeft', marginX: 0, marginY: 0, onlyInGame: true, windowed: false, stacked: false, refresh: 250, groups: DEFAULT_GROUPS, metrics: {}, look: DEFAULT_LOOK
 }
 
 /** What the overlay draws. A metric that cannot be read is missing. */
@@ -152,6 +190,8 @@ export interface OverlayState {
   preview?: true
   /** The program that is being measured, for example `Hades.exe`. */
   program?: string
+  /** Its frame rate comes from RivaTuner. */
+  riva?: true
   problem?: string
 }
 
@@ -173,7 +213,7 @@ export function isShortcut(value: unknown): value is string {
 
 /** Made-up numbers, to show the overlay without a game. */
 export const EXAMPLE: Sample = {
-  values: { fps: 118, low: 87, frameTime: 8.5, latency: 24, gpuTime: 7.4, cpuTime: 5.1, gpu: 92, gpuTemp: 66, gpuPower: 412, gpuClock: 2685, gpuMemory: 10.2, gpuFan: 54, cpu: 38, cpuTemp: 61, cpuCore: 71, memory: 28.6, time: new Date(2026, 0, 1, 21, 45).getTime() }
+  values: { fps: 118.36, low: 87.24, frameTime: 8.45, latency: 24.18, gpuTime: 7.42, cpuTime: 5.13, gpu: 92, gpuTemp: 66, gpuPower: 412.37, gpuClock: 2685, gpuMemory: 10.23, gpuFan: 54, cpu: 38.27, cpuTemp: 61.38, cpuCore: 71.42, memory: 28.64, time: new Date(2026, 0, 1, 21, 45).getTime() }
 }
 
 /** Puts a group where another one is. */
@@ -197,12 +237,14 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 /** Returns a clean copy, or undefined when anything in it is not valid. */
 export function parseOverlay(value: unknown): OverlayConfig | undefined {
   if (!isObject(value)) return undefined
-  const { shortcut, enabled, spot, marginX, marginY, onlyInGame, windowed, stacked, groups, look } = value
+  const { shortcut, enabled, spot, marginX, marginY, onlyInGame, windowed, stacked, refresh = DEFAULT_OVERLAY.refresh, groups, metrics = {}, look } = value
   if (!isShortcut(shortcut) || typeof enabled !== 'boolean' || !isIn(SPOTS, spot) || !isWhole(marginX, ...MARGIN) || !isWhole(marginY, ...MARGIN)) return undefined
-  if (typeof onlyInGame !== 'boolean' || typeof windowed !== 'boolean' || typeof stacked !== 'boolean') return undefined
+  if (typeof onlyInGame !== 'boolean' || typeof windowed !== 'boolean' || typeof stacked !== 'boolean' || !isIn<number>(REFRESH, refresh)) return undefined
   const parsedGroups = parseGroups(groups)
+  const parsedMetrics = parseMetrics(metrics)
   const parsedLook = parseLook(look)
-  return parsedGroups && parsedLook && { shortcut, enabled, spot, marginX, marginY, onlyInGame, windowed, stacked, groups: parsedGroups, look: parsedLook }
+  // Settings from before 0.5.5 have no refresh and no metrics.
+  return parsedGroups && parsedMetrics && parsedLook && { shortcut, enabled, spot, marginX, marginY, onlyInGame, windowed, stacked, refresh, groups: parsedGroups, metrics: parsedMetrics, look: parsedLook }
 }
 
 /** Version 0.5.0 had a grid. Its shortcut and place stay, and the rest starts anew. */
@@ -226,6 +268,19 @@ function parseGroups(value: unknown): Group[] | undefined {
   return parsed
 }
 
+function parseMetrics(value: unknown): AllMetricOptions | undefined {
+  if (!isObject(value)) return undefined
+  let all: AllMetricOptions = {}
+  for (const [metric, one] of Object.entries(value)) {
+    if (!isIn(Object.keys(METRICS) as Metric[], metric) || !isObject(one)) return undefined
+    const { decimals, seconds, unit, colour } = one
+    if ((decimals !== undefined && !isIn<number>(DECIMALS, decimals)) || (seconds !== undefined && !isIn(periodsOf(metric), seconds))) return undefined
+    if ((unit !== undefined && unit !== false) || (colour !== undefined && !isColour(colour))) return undefined
+    all = setMetric(all, metric, { decimals, seconds, unit, colour })
+  }
+  return all
+}
+
 function parseLook(value: unknown): OverlayLook | undefined {
   if (!isObject(value)) return undefined
   const look: Record<string, unknown> = {}
@@ -239,11 +294,10 @@ function parseLook(value: unknown): OverlayLook | undefined {
   return look as unknown as OverlayLook
 }
 
-export function formatValue(metric: Metric, value: number | undefined): string {
+export function formatValue(metric: Metric, value: number | undefined, decimals = decimalsOf(metric)): string {
   if (value === undefined || !Number.isFinite(value)) return '–'
   if (metric === 'time') return new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  if (METRICS[metric].unit === 'GB' || metric === 'frameTime' || metric === 'gpuTime' || metric === 'cpuTime') return value.toFixed(1)
-  return String(Math.round(value))
+  return value.toFixed(decimals)
 }
 
 /** `bad` and `poor` colour a value. The rest have no limit that suits every PC. */

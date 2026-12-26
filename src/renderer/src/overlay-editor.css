@@ -43,3 +43,6 @@
 .ov-history .icon-button:disabled { opacity: 0.35; }
 .ov-history .icon { width: 18px; height: 18px; }
 .ov-switches { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+.ov-note { margin-top: var(--space-2); }
+.ov-options { display: grid; justify-items: start; gap: var(--space-3); }
+.ov-options > div > span { display: block; margin-bottom: var(--space-1); color: var(--muted); }

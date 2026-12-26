@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as Press, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as Press, type ReactNode } from 'react'
 import {
-  COLOURS, CONTENTS, DEFAULT_LOOK, DEFAULT_OVERLAY, EXAMPLE, GROUPS, isShortcut, LOOKS, MARGIN, METRICS, moveGroup, paintTitles, RANGES, showOnly, SPOTS, toggleMetric,
-  type Group, type GroupId, type OverlayConfig, type OverlayLook, type Spot
+  COLOURS, CONTENTS, DECIMALS, decimalsOf, DEFAULT_LOOK, DEFAULT_OVERLAY, EXAMPLE, GROUPS, isShortcut, LOOKS, MARGIN, METRICS, moveGroup, paintTitles, periodOf, periodsOf, RANGES, REFRESH, setMetric, showOnly, SPOTS, toggleMetric,
+  type AllMetricOptions, type Group, type GroupId, type Metric, type OverlayConfig, type OverlayLook, type Spot
 } from '../../../shared/overlay'
 import type { LibraryApi, LibrarySnapshot } from '../../../shared/types'
 import { followDrag } from '../drag'
@@ -10,9 +10,11 @@ import { showShortcut, shortcutFrom } from '../shortcut'
 import type { Run } from '../useLibrary'
 import { Icon } from './Icon'
 import { OverlayView } from './OverlayView'
+import { Panel, type Anchor } from './Popup'
 
 const SAVE_AFTER_MS = 250
 const SPOT_NAMES: Record<Spot, string> = { topLeft: 'Top left', top: 'Top', topRight: 'Top right', left: 'Left', right: 'Right', bottomLeft: 'Bottom left', bottom: 'Bottom', bottomRight: 'Bottom right' }
+const REFRESH_NAMES: Record<string, string> = { 100: '10 per second', 250: '4 per second', 500: '2 per second', 1000: '1 per second', 2000: 'Every 2 seconds' }
 const SEPARATOR_NAMES = { line: 'Line', dot: 'Dot', none: 'None' }
 
 interface Props {
@@ -104,7 +106,7 @@ export function OverlayEditor({ api, snapshot, run }: Props) {
         </div>
         {state?.problem && <p className="card-error" role="alert">{state.problem}</p>}
         <p className="card-text" aria-live="polite">
-          {state?.preview ? 'Preview. These example numbers are on your screen now, and your changes show there at once.' : !state?.on ? 'Off. Nothing is measured now.' : state.program ? `On, and measuring ${state.program.startsWith('<') ? 'the game in front' : state.program}.` : config.onlyInGame ? 'On. It appears as soon as a game is in front.' : 'On. No game is in front.'}
+          {state?.preview ? 'Preview. These example numbers are on your screen now, and your changes show there at once.' : !state?.on ? 'Off. Nothing is measured now.' : state.program ? `On, and measuring ${state.program.startsWith('<') ? 'the game in front' : state.program}${state.riva ? ' through RivaTuner' : ''}.` : config.onlyInGame ? 'On. It appears as soon as a game is in front.' : 'On. No game is in front.'}
         </p>
 
         <div className="ov-stage ov-bench" aria-label="Preview">
@@ -120,8 +122,13 @@ export function OverlayEditor({ api, snapshot, run }: Props) {
             <h2 id="ov-content">Groups</h2>
             <Choices label="Show" options={Object.keys(CONTENTS)} onPick={(name) => change({ groups: showOnly(groups, CONTENTS[name]!) })} />
           </div>
-          <p className="card-text">Choose what each group shows, and its colour. Drag a group by its handle to change the order.</p>
-          <Groups groups={groups} title={look.title} onChange={(next) => change({ groups: next })} />
+          <p className="card-text">Choose what each group shows, and its colour. Drag a group by its handle to change the order. Right-click a number, for example 1% low, for its decimals, its period and more.</p>
+          <Groups groups={groups} title={look.title} text={look.text} metrics={config.metrics} onChange={(next) => change({ groups: next })} onMetrics={(metrics) => change({ metrics })} />
+          <div className="ov-between">
+            <span>Refresh rate</span>
+            <Segments options={REFRESH_NAMES} order={REFRESH.map(String)} value={String(config.refresh)} onChange={(refresh) => change({ refresh: Number(refresh) })} />
+          </div>
+          <p className="card-text ov-note">Use of the graphics card and the processor is read twice a second at most, and the processor’s temperature once.</p>
           <p className="card-text">Latency is NVIDIA’s own number in games that report it, such as most games with Reflex. In other games it is an estimate from the frames, marked with ≈, and leaves out the mouse and the screen.</p>
           <p className="card-text">The processor’s temperature comes from MSI Afterburner, so keep that open. Without it, the overlay shows – there.</p>
         </section>
@@ -181,7 +188,17 @@ export function OverlayEditor({ api, snapshot, run }: Props) {
 }
 
 /** The rows are in the order of the line. */
-function Groups({ groups, title, onChange }: { groups: Group[]; title: string; onChange: (groups: Group[]) => void }) {
+function Groups({ groups, title, text, metrics, onChange, onMetrics }: { groups: Group[]; title: string; text: string; metrics: AllMetricOptions; onChange: (groups: Group[]) => void; onMetrics: (metrics: AllMetricOptions) => void }) {
+  const [open, setOpen] = useState<{ metric: Metric; label: string; anchor: Anchor }>()
+  const opener = useRef<HTMLElement>(null)
+  const openOptions = (event: MouseEvent<HTMLElement>, id: GroupId, metric: Metric) => {
+    event.preventDefault()
+    opener.current = event.currentTarget
+    const { left, bottom } = event.currentTarget.getBoundingClientRect()
+    // The menu key reports no pointer position.
+    const [x, y] = event.button === 2 ? [event.clientX, event.clientY] : [left, bottom]
+    setOpen({ metric, label: GROUPS[id].metrics.length === 1 ? GROUPS[id].name : `${GROUPS[id].name}: ${METRICS[metric].name.toLowerCase()}`, anchor: { left: x, right: x, top: y, bottom: y } })
+  }
   const ref = useRef<HTMLUListElement>(null)
   const [dragged, setDragged] = useState<GroupId>()
   /** The drag goes on while the rows change under it. */
@@ -210,6 +227,7 @@ function Groups({ groups, title, onChange }: { groups: Group[]; title: string; o
     move(id, event.key === 'ArrowUp' ? at - 1 : at + 1)
   }
   return (
+    <>
     <ul ref={ref} className="ov-groups">
       {groups.map(({ id, show, colour }, at) => (
         <li key={id} className={id === dragged ? 'dragged' : ''} data-off={show.length === 0 || undefined}>
@@ -217,12 +235,44 @@ function Groups({ groups, title, onChange }: { groups: Group[]; title: string; o
           <Colour label={GROUPS[id].name} value={colour ?? title} onChange={(value) => onChange(groups.map((group) => (group.id === id ? { ...group, colour: value } : group)))} />
           <div className="ov-metrics" role="group" aria-label={GROUPS[id].name}>
             {GROUPS[id].metrics.map((metric) => (
-              <button key={metric} type="button" className="chip" aria-pressed={(show as string[]).includes(metric)} onClick={() => onChange(toggleMetric(groups, id, metric))}><span>{GROUPS[id].metrics.length === 1 ? 'Show' : METRICS[metric].name}</span></button>
+              <button key={metric} type="button" className="chip" aria-pressed={(show as string[]).includes(metric)} title="Right-click for more" onClick={() => onChange(toggleMetric(groups, id, metric))} onContextMenu={(event) => openOptions(event, id, metric)}><span>{GROUPS[id].metrics.length === 1 ? 'Show' : METRICS[metric].name}</span></button>
             ))}
           </div>
         </li>
       ))}
     </ul>
+    {open && (
+      <Panel key={open.metric} label={open.label} wide={false} anchor={open.anchor} opener={opener} onClose={(refocus) => { setOpen(undefined); if (refocus) opener.current?.focus() }}>
+        <MetricPanel metric={open.metric} label={open.label} text={text} metrics={metrics} onChange={onMetrics} />
+      </Panel>
+    )}
+    </>
+  )
+}
+
+const seconds = (value: number) => (value < 1 ? `${value * 1000} ms` : `${value} s`)
+
+/** What a right-click on a number opens. */
+function MetricPanel({ metric, label, text, metrics, onChange }: { metric: Metric; label: string; text: string; metrics: AllMetricOptions; onChange: (metrics: AllMetricOptions) => void }) {
+  const own = metrics[metric]
+  const set = (patch: Parameters<typeof setMetric>[2]) => onChange(setMetric(metrics, metric, patch))
+  const periods = periodsOf(metric)
+  return (
+    <div className="ov-options">
+      <strong>{label}</strong>
+      {metric !== 'time' && (
+        <div><span>Decimals</span><Segments options={Object.fromEntries(DECIMALS.map((one) => [one, String(one)]))} value={String(decimalsOf(metric, metrics))} onChange={(one) => set({ decimals: Number(one) })} /></div>
+      )}
+      {periods.length > 0 && (
+        <div>
+          <span>{metric === 'low' ? 'Slowest frames of the last' : 'Average of the last'}</span>
+          <Segments options={Object.fromEntries(periods.map((one) => [one, seconds(one)]))} order={periods.map(String)} value={String(periodOf(metric, metrics) / 1000)} onChange={(one) => set({ seconds: Number(one) })} />
+        </div>
+      )}
+      <Colour label={own?.colour ? 'Its own colour' : 'Colour'} value={own?.colour ?? text} onChange={(colour) => set({ colour })} />
+      {METRICS[metric].unit && <label className="check"><input type="checkbox" checked={own?.unit !== false} onChange={(event) => set({ unit: event.target.checked ? undefined : false })} /><span>Show {METRICS[metric].unit}</span></label>}
+      <button type="button" className="button" disabled={!own} onClick={() => set({ decimals: undefined, seconds: undefined, unit: undefined, colour: undefined })}>Back to standard</button>
+    </div>
   )
 }
 
@@ -310,10 +360,11 @@ function Colour({ label, value, onChange }: { label: string; value: string; onCh
   return <label className="ov-colour"><input type="color" value={value} onChange={(event) => onChange(event.target.value)} /><span>{label}</span></label>
 }
 
-function Segments<T extends string>({ options, value, onChange }: { options: Record<T, string>; value: T; onChange: (value: T) => void }) {
+/** Keys that look like whole numbers would come in their own order, so those need `order`. */
+function Segments<T extends string>({ options, order = Object.keys(options) as T[], value, onChange }: { options: Record<T, string>; order?: T[]; value: T; onChange: (value: T) => void }) {
   return (
     <div className="segmented words ov-segments">
-      {(Object.keys(options) as T[]).map((one) => <button key={one} type="button" aria-pressed={one === value} onClick={() => onChange(one)}>{options[one]}</button>)}
+      {order.map((one) => <button key={one} type="button" aria-pressed={one === value} onClick={() => onChange(one)}>{options[one]}</button>)}
     </div>
   )
 }

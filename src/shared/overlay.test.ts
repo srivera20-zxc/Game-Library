@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { shortcutFrom } from '../renderer/src/shortcut'
-import { COLOURS, CONTENTS, DEFAULT_GROUPS, DEFAULT_LOOK, DEFAULT_OVERLAY, formatValue, isShortcut, LOOKS, moveGroup, paintTitles, parseOverlay, rate, showOnly, toggleMetric, upgradeOverlay } from './overlay'
+import { COLOURS, CONTENTS, DEFAULT_GROUPS, DEFAULT_LOOK, DEFAULT_OVERLAY, formatValue, isShortcut, LOOKS, moveGroup, paintTitles, parseOverlay, periodOf, rate, setMetric, showOnly, toggleMetric, upgradeOverlay } from './overlay'
 
 describe('the groups', () => {
   it('move to another place in the line', () => {
@@ -30,11 +30,18 @@ describe('parseOverlay', () => {
       expect(groups.filter(({ colour }) => colour === undefined)).toHaveLength(titles ? 6 : 0)
     }
   })
+  it('keeps the options of single metrics, and fills in what older settings lack', () => {
+    const config = { ...DEFAULT_OVERLAY, refresh: 1000, metrics: { low: { decimals: 1, seconds: 30 }, gpu: { unit: false as const, colour: '#123456' } } }
+    expect(parseOverlay(JSON.parse(JSON.stringify(config)))).toEqual(config)
+    const { refresh: _refresh, metrics: _metrics, ...older } = DEFAULT_OVERLAY
+    expect(parseOverlay(older)).toEqual(DEFAULT_OVERLAY)
+  })
   it('refuses anything that is not valid', () => {
     const look = (patch: object) => ({ ...DEFAULT_OVERLAY, look: { ...DEFAULT_LOOK, ...patch } })
     const first = (patch: object) => ({ ...DEFAULT_OVERLAY, groups: [{ ...DEFAULT_GROUPS[0], ...patch }, ...DEFAULT_GROUPS.slice(1)] })
     for (const bad of [
-      undefined, {}, { ...DEFAULT_OVERLAY, shortcut: 'A' }, { ...DEFAULT_OVERLAY, spot: 'middle' }, { ...DEFAULT_OVERLAY, marginX: 999 }, { ...DEFAULT_OVERLAY, groups: [] },
+      undefined, {}, { ...DEFAULT_OVERLAY, shortcut: 'A' }, { ...DEFAULT_OVERLAY, spot: 'middle' }, { ...DEFAULT_OVERLAY, marginX: 999 }, { ...DEFAULT_OVERLAY, refresh: 1 },
+      ...[{ no: {} }, { toString: {} }, { fps: { decimals: 9 } }, { fps: { seconds: 60 } }, { gpu: { seconds: 1 } }, { gpu: { colour: 'red' } }, { gpu: { unit: true } }].map((metrics) => ({ ...DEFAULT_OVERLAY, metrics })), { ...DEFAULT_OVERLAY, groups: [] },
       first({ id: 'cpu' }), first({ id: 'toString' }), first({ colour: 'red' }), first({ show: ['cpu'] }),
       look({ text: 'url(x)' }), look({ size: 500 }), look({ bold: 'yes' }), look({ separator: 'star' })
     ]) expect(parseOverlay(bad)).toBeUndefined()
@@ -60,4 +67,11 @@ describe('shortcuts', () => {
 it('writes and rates values', () => {
   expect([formatValue('fps', 118.6), formatValue('frameTime', 8.44), formatValue('gpu', undefined), formatValue('memory', 28.64)]).toEqual(['119', '8.4', '–', '28.6'])
   expect([rate('fps', 25), rate('fps', 45), rate('fps', 90), rate('gpuTemp', 90), rate('cpu', 100), rate('cpuTemp', 89), rate('cpuTemp', 90), rate('cpuTemp', 95)]).toEqual(['bad', 'poor', undefined, 'bad', undefined, undefined, 'poor', 'bad'])
+})
+
+it('changes one metric, and forgets it when all is standard', () => {
+  const one = setMetric({}, 'low', { seconds: 30, decimals: 1 })
+  expect([periodOf('low', one), periodOf('low'), periodOf('fps', one), formatValue('low', 87.24, 1)]).toEqual([30_000, 10_000, 500, '87.2'])
+  expect(setMetric(one, 'low', { seconds: undefined })).toEqual({ low: { decimals: 1 } })
+  expect(setMetric(one, 'low', { seconds: undefined, decimals: undefined })).toEqual({})
 })

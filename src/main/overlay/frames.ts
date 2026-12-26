@@ -1,4 +1,6 @@
-/** Reads PresentMon's table of frames, for every program at once, and works out the numbers for one of them. */
+/** Works out the numbers of one program from its frames: from PresentMon's table, or from the times that RivaTuner shares. */
+import { periodOf, type AllMetricOptions, type Metric } from '../../shared/overlay'
+import type { RivaFrames } from './sources'
 
 export interface FrameStats {
   fps: number
@@ -30,13 +32,18 @@ interface Chain {
   heardAt: number
 }
 
-/** The average is over the last second, and the 1% low over this long. */
-const KEEP_MS = 10_000
-const AVERAGE_MS = 1_000
+/** The longest that a user can choose for the 1% low. */
+const KEEP_MS = 60_000
 /** No frame for this long: the game has stopped drawing. */
 const GONE_MS = 2_000
 
+/** RivaTuner's come at once, so the same silence means more. */
+const RIVA_GONE_MS = 1_000
+
 const NEEDED = ['Application', 'ProcessID', 'SwapChainAddress', 'TimeInMs', 'MsBetweenDisplayChange', 'MsUntilDisplayed', 'CPUStartTimeInMs', 'MsCPUBusy', 'MsGPUBusy'] as const
+
+/** The frame rate that one frame in a hundred is worse than. */
+const lowOf = (times: number[]): number => 1000 / Float64Array.from(times).sort()[times.length - 1 - Math.floor(times.length / 100)]!
 
 const average = (values: number[]): number | undefined => {
   const known = values.filter(Number.isFinite)
@@ -91,22 +98,24 @@ export class FrameReader {
     return this.busiest(pid)?.program
   }
 
-  stats(pid: number): FrameStats | undefined {
+  stats(pid: number, options?: AllMetricOptions): FrameStats | undefined {
     const chain = this.busiest(pid)
     if (!chain) return undefined
     const end = chain.frames.at(-1)!.at
-    const recent = chain.frames.filter(({ at }) => end - at <= AVERAGE_MS)
-    const frameTime = average(recent.map(({ between }) => between))!
-    const slowest = chain.frames.filter(({ at }) => end - at <= KEEP_MS).map(({ between }) => between).sort((a, b) => b - a)
-    const reported = average(recent.map((frame) => frame.reported))
-    const latency = reported ?? average(recent.map((frame) => frame.estimated))
+    const recent = (metric: Metric): Frame[] => {
+      const period = periodOf(metric, options)
+      return chain.frames.filter(({ at }) => end - at <= period)
+    }
+    const between = (metric: Metric): number[] => recent(metric).map((frame) => frame.between)
+    const forLatency = recent('latency')
+    const reported = average(forLatency.map((frame) => frame.reported))
+    const latency = reported ?? average(forLatency.map((frame) => frame.estimated))
     return {
-      fps: 1000 / frameTime,
-      // The frame time that one frame in a hundred is worse than.
-      low: 1000 / slowest[Math.floor(slowest.length / 100)]!,
-      frameTime,
-      gpuTime: average(recent.map(({ gpu }) => gpu)),
-      cpuTime: average(recent.map(({ cpu }) => cpu)),
+      fps: 1000 / average(between('fps'))!,
+      low: lowOf(between('low')),
+      frameTime: average(between('frameTime'))!,
+      gpuTime: average(recent('gpuTime').map(({ gpu }) => gpu)),
+      cpuTime: average(recent('cpuTime').map(({ cpu }) => cpu)),
       latency,
       ...(reported === undefined && latency !== undefined && { latencyEstimated: true })
     }
@@ -114,7 +123,7 @@ export class FrameReader {
 
   /** Forgets programs that have stopped drawing. */
   tidy(): void {
-    for (const [key, { heardAt }] of this.chains) if (this.now() - heardAt > KEEP_MS) this.chains.delete(key)
+    for (const [key, { heardAt }] of this.chains) if (this.now() - heardAt > GONE_MS) this.chains.delete(key)
   }
 
   /** A program can draw in several places. The one with the most frames is the game itself. */
@@ -125,5 +134,45 @@ export class FrameReader {
       if (!best || chain.frames.length > best.frames.length) best = chain
     }
     return best
+  }
+}
+
+/** The newest times that together last this long. At least one. */
+function newest(times: number[], ms: number): number[] {
+  let from = times.length
+  for (let sum = 0; from > 0 && sum < ms; ) sum += times[--from]!
+  return times.slice(from)
+}
+
+/** Only frame times: RivaTuner says nothing here about latency or the work in a frame. */
+export class RivaReader {
+  private readonly games = new Map<number, { program: string; times: number[]; heardAt: number }>()
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  hear({ pid, program, times }: RivaFrames): void {
+    if (times.length === 0) return
+    const known = this.fresh(pid)?.times ?? []
+    this.games.set(pid, { program, times: newest([...known, ...times], KEEP_MS), heardAt: this.now() })
+  }
+
+  programOf(pid: number): string | undefined {
+    return this.fresh(pid)?.program
+  }
+
+  stats(pid: number, options?: AllMetricOptions): Pick<FrameStats, 'fps' | 'low' | 'frameTime'> | undefined {
+    const game = this.fresh(pid)
+    if (!game) return undefined
+    const recent = (metric: Metric): number[] => newest(game.times, periodOf(metric, options))
+    return { fps: 1000 / average(recent('fps'))!, low: lowOf(recent('low')), frameTime: average(recent('frameTime'))! }
+  }
+
+  tidy(): void {
+    for (const pid of this.games.keys()) if (!this.fresh(pid)) this.games.delete(pid)
+  }
+
+  private fresh(pid: number) {
+    const game = this.games.get(pid)
+    return game && this.now() - game.heardAt <= RIVA_GONE_MS ? game : undefined
   }
 }

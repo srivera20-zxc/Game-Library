@@ -142,12 +142,13 @@ Syncing uses PowerShell too, apart from HDR: the app asks it for the list of ins
 
 ## Performance overlay
 
-**Performance overlay** in the sidebar puts one thin line of text above the game, for example `FPS: 118 | GPU: 92% 66°C | CPU: 38%`. **Ctrl + Shift + F9** turns it on and off, and you can choose another shortcut. The numbers are in ready-made groups. Choose what each group shows, drag the groups into another order, and colour each one or all of them at once. The background and the text each have their own strength, and all spaces follow the size of the text. **Preview on screen** shows it with example numbers, without a game. The arrows next to the preview undo and redo your changes, and so do **Ctrl + Z** and **Ctrl + Y**.
+**Performance overlay** in the sidebar puts one thin line of text above the game, for example `FPS: 118 | GPU: 92% 66°C | CPU: 38%`. **Ctrl + Shift + F9** turns it on and off, and you can choose another shortcut. The numbers are in ready-made groups. Choose what each group shows, drag the groups into another order, and colour each one or all of them at once. Right-click a number for its own decimals, period, colour and unit, and choose how often the numbers change. The background and the text each have their own strength, and all spaces follow the size of the text. **Preview on screen** shows it with example numbers, without a game. The arrows next to the preview undo and redo your changes, and so do **Ctrl + Z** and **Ctrl + Y**.
 
-- **Frame rate and latency** come from Intel's PresentMon, which is part of RivaTuner Statistics Server. Install that, or MSI Afterburner with it. Your Windows account must be an administrator or in the group Performance Log Users.
+- **The frame rate** comes from RivaTuner Statistics Server while that is open and works in the game. It times every frame inside the game, and the app only reads the times that it shares. Otherwise PresentMon measures it, about half a second behind.
+- **Latency**, and the frame rate without RivaTuner, come from Intel's PresentMon, which is part of RivaTuner Statistics Server. Install that, or MSI Afterburner with it. Your Windows account must be an administrator or in the group Performance Log Users.
 - **Latency** is NVIDIA's own number in games that send it. In others it is an estimate from the start of a frame until it is on the screen, marked with ≈. It leaves out the mouse and the screen itself.
 - **The graphics card** needs an NVIDIA driver.
-- Nothing is loaded into the game, and nothing is measured while the overlay is off. It cannot show above a game in exclusive full screen, so choose borderless there.
+- This app loads nothing into the game, and nothing is measured while the overlay is off. It cannot show above a game in exclusive full screen, so choose borderless there.
 - **The processor's temperature** comes from MSI Afterburner, which must be open, because Windows does not give one to normal programs. The app only reads what Afterburner shares. Without it, the overlay shows – there.
 
 ## Playtime that the app counts itself
