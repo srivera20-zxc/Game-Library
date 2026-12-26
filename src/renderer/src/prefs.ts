@@ -1,7 +1,10 @@
 import { FIXED_VIEWS, naturalSort, SORT_KEYS, type Sort, type View } from './library'
+import { TILE_SCALES, USUAL_SCALE } from './windowing'
 
 export interface Prefs {
   layout: 'grid' | 'list'
+  /** Size of the covers in the grid, as a place in TILE_SCALES. */
+  coverSize: number
   sort: Sort
   /** Recently played keeps its own order, so it opens with the latest game first. */
   recentSort: Sort
@@ -11,6 +14,7 @@ export interface Prefs {
 
 export const DEFAULT_PREFS: Prefs = {
   layout: 'grid',
+  coverSize: USUAL_SCALE,
   sort: naturalSort('name'),
   recentSort: naturalSort('lastPlayed'),
   view: { kind: 'library' },
@@ -48,6 +52,7 @@ export function parsePrefs(text: string | null): Prefs {
   if (!isRecord(saved)) return DEFAULT_PREFS
   return {
     layout: saved.layout === 'list' ? 'list' : 'grid',
+    coverSize: typeof saved.coverSize === 'number' && saved.coverSize in TILE_SCALES ? saved.coverSize : DEFAULT_PREFS.coverSize,
     sort: parseSort(saved.sort, DEFAULT_PREFS.sort),
     recentSort: parseSort(saved.recentSort, DEFAULT_PREFS.recentSort),
     view: parseView(saved.view),

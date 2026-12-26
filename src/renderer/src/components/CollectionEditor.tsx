@@ -20,19 +20,21 @@ interface Props {
   current?: Collection
   /** Rules to begin with, when they come from somewhere else. */
   automatic?: Automatic
+  /** Ids of games that the rules skip. */
+  excluded: string[]
   games: Game[]
   userData: UserData
   names: string[]
   now: number
   checkName: (input: string) => NameCheck
   /** `keep`: games to add by hand, so that they stay when the rules go. */
-  onSave: (collection: Collection, keep: string[]) => void
+  onSave: (collection: Collection, keep: string[], excluded: string[]) => void
   onClose: () => void
 }
 
 const FIELDS = Object.entries(RULE_FIELDS) as [RuleField, (typeof RULE_FIELDS)[RuleField]][]
 
-export function CollectionEditor({ current, automatic: given, games, userData, names, now, checkName, onSave, onClose }: Props) {
+export function CollectionEditor({ current, automatic: given, excluded: before, games, userData, names, now, checkName, onSave, onClose }: Props) {
   const first = given ?? current?.automatic
   const nextKey = useRef(0)
   const draft = (rule: CollectionRule): Draft => ({ key: nextKey.current++, rule })
@@ -44,6 +46,8 @@ export function CollectionEditor({ current, automatic: given, games, userData, n
   const [ownName, setOwnName] = useState(current !== undefined)
   const [picked, setPicked] = useState<StartingPoint>()
   const [keepGames, setKeepGames] = useState(true)
+  const [excluded, setExcluded] = useState(before)
+  const [hdr, setHdr] = useState(current?.hdr === true)
   const [error, setError] = useState('')
   const [added, setAdded] = useState<number>()
 
@@ -57,7 +61,9 @@ export function CollectionEditor({ current, automatic: given, games, userData, n
   const starts = useMemo(() => (current ? undefined : startingPoints(games, userData, now)), [current, games, userData, now])
 
   const rulesKey = JSON.stringify(automatic)
-  const preview = useMemo(() => previewRules(automatic, games, userData, now), [rulesKey, games, userData, now])
+  const leftOut = useMemo(() => games.filter(({ id }) => excluded.includes(id)), [games, excluded])
+  const offered = useMemo(() => (leftOut.length > 0 ? games.filter((game) => !leftOut.includes(game)) : games), [games, leftOut])
+  const preview = useMemo(() => previewRules(automatic, offered, userData, now), [rulesKey, offered, userData, now])
   const narrow = useMemo(
     () => (starts && match === 'all' && complete.length > 0
       ? narrowings(complete, games, userData, now).filter(({ rule }) => !picked?.automatic.rules.some((other) => sameRule(rule, other)))
@@ -72,8 +78,8 @@ export function CollectionEditor({ current, automatic: given, games, userData, n
   const extra = byHand.filter((game) => !inRules.has(game))
   const shown = [...extra, ...preview.games]
   const leaving = useMemo(
-    () => (current?.automatic ? previewRules(current.automatic, games, userData, now).games.filter((game) => !isInByHand(current.name, userData[game.id])) : []),
-    [current, games, userData, now]
+    () => (current?.automatic ? previewRules(current.automatic, games, userData, now).games.filter((game) => !before.includes(game.id) && !isInByHand(current.name, userData[game.id])) : []),
+    [current, before, games, userData, now]
   )
 
   const pickedNames = picked ? [picked.name] : []
@@ -116,11 +122,12 @@ export function CollectionEditor({ current, automatic: given, games, userData, n
   const submit = () => {
     const checked = checkName(shownName)
     if (!checked.ok) return setError(checked.error)
-    if (!byRules) return onSave({ name: checked.name }, keepGames ? leaving.map(({ id }) => id) : [])
+    const options = hdr ? { hdr } : {}
+    if (!byRules) return onSave({ name: checked.name, ...options }, keepGames ? leaving.map(({ id }) => id) : [], excluded)
     const open = drafts.find(({ rule }) => !parseRule(rule))
     if (open) return setError(`Finish the ${RULE_FIELDS[open.rule.field].label.toLowerCase()} rule, or remove it.`)
     if (complete.length === 0) return setError('Add at least one rule, or choose By hand.')
-    onSave({ name: checked.name, automatic }, [])
+    onSave({ name: checked.name, automatic, ...options }, [], excluded)
   }
 
   return (
@@ -199,6 +206,20 @@ export function CollectionEditor({ current, automatic: given, games, userData, n
               </p>
             )}
           </section>
+          {leftOut.length > 0 && (
+            <section className="excluded" aria-labelledby="excluded-title">
+              <h3 id="excluded-title">Excluded games</h3>
+              <p className="muted">The rules skip these. Select one to let it back in.</p>
+              <div className="start-list">
+                {leftOut.map(({ id, title }) => (
+                  <button key={id} type="button" className="chip" aria-label={`Stop excluding ${title}`} title={`Stop excluding ${title}`} onClick={() => setExcluded(excluded.filter((other) => other !== id))}>
+                    <span>{title}</span>
+                    <Icon name="close" />
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
         </>
       ) : (
         <section className="preview">
@@ -208,6 +229,13 @@ export function CollectionEditor({ current, automatic: given, games, userData, n
           )}
         </section>
       )}
+      <section className="switch-row editor-options">
+        <div>
+          <label htmlFor="collection-hdr">Turn on HDR for these games</label>
+          <p id="collection-hdr-help">For installed games, when you press Play. You can still choose otherwise for a single game.</p>
+        </div>
+        <input type="checkbox" role="switch" id="collection-hdr" aria-describedby="collection-hdr-help" checked={hdr} onChange={(event) => setHdr(event.target.checked)} />
+      </section>
     </Dialog>
   )
 }

@@ -7,18 +7,19 @@ interface Props {
   count: number
   total: number
   /** Whether every selected game already has it, which turns the button into its opposite. */
-  all: Record<Flag, boolean>
+  all: Record<Flag | 'hdr', boolean>
   /** Whether any selected game is installed. HDR is only for those. */
   installed: boolean
   collections: MenuItem[]
-  onFlag: (flag: Flag, on: boolean) => void
-  /** Only in a collection. */
+  onFlag: (flag: Flag | 'hdr', on: boolean) => void
+  /** Only in a collection, as is onRemove. */
+  moveTo: MenuItem[] | undefined
   onRemove: (() => void) | undefined
   onSelectAll: () => void
   onClear: () => void
 }
 
-export function SelectionBar({ count, total, all, installed, collections, onFlag, onRemove, onSelectAll, onClear }: Props) {
+export function SelectionBar({ count, total, all, installed, collections, moveTo, onFlag, onRemove, onSelectAll, onClear }: Props) {
   const flag = (name: keyof Props['all'], icon: IconName, off: string, on: string) => (
     <button type="button" className="button compact" disabled={count === 0} onClick={() => onFlag(name, !all[name])}><Icon name={icon} />{all[name] ? on : off}</button>
   )
@@ -30,6 +31,7 @@ export function SelectionBar({ count, total, all, installed, collections, onFlag
       {count > 0 && (
         <>
           <Menu label="Add to collection" className="button compact" items={collections}><Icon name="plus" />Add to collection</Menu>
+          {moveTo && <Menu label="Move to collection" className="button compact" items={moveTo}><Icon name="move" />Move to</Menu>}
           {onRemove && <button type="button" className="button compact" onClick={onRemove}><Icon name="close" />Remove from this collection</button>}
           {flag('finished', 'flag', 'Mark finished', 'Mark not finished')}
           {flag('favourite', 'star', 'Favourite', 'Not favourite')}

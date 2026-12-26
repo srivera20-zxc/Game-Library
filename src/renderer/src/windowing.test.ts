@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { GAP, gridLayout, moveIndex, followPlace, placeAt, visibleRows } from './windowing'
+import { GAP, gridLayout, moveIndex, followPlace, placeAt, TILE_SCALES, visibleRows } from './windowing'
 
 it('fills the width exactly at every supported size', () => {
   for (const width of [300, 640, 1000, 1700, 2300]) {
     const { columns, tileWidth } = gridLayout(width)
     expect(columns * tileWidth + (columns - 1) * GAP).toBeCloseTo(width)
     expect(tileWidth).toBeGreaterThan(130)
+  }
+})
+
+it('fits more games with smaller covers and fewer with larger ones, still filling the width', () => {
+  for (const width of [640, 1400, 2300]) {
+    const sizes = TILE_SCALES.map((_, size) => gridLayout(width, size))
+    const columns = sizes.map((size) => size.columns)
+    expect(columns).toEqual([...columns].sort((a, b) => b - a))
+    expect(columns[0]).toBeGreaterThan(columns.at(-1)!)
+    for (const size of sizes) expect(size.columns * size.tileWidth + (size.columns - 1) * GAP).toBeCloseTo(width)
   }
 })
 

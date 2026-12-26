@@ -165,6 +165,16 @@ export function reasons(automatic: Automatic, game: Game, data: UserGameData | u
 export const isInByHand = (name: string, data: UserGameData | undefined): boolean =>
   data?.collections?.some((other) => sameName(other, name)) ?? false
 
+export const isExcluded = (name: string, data: UserGameData | undefined): boolean =>
+  data?.excludedFrom?.some((other) => sameName(other, name)) ?? false
+
+/** Whether Play turns on HDR: what was chosen for the game, or else what its collections say. */
+export function wantsHdr(game: Game, collections: Collection[], data: UserGameData | undefined, now: number): boolean {
+  if (data?.hdr !== undefined) return data.hdr
+  const members = collectionMembers(collections.filter(({ hdr }) => hdr), [game], data ? { [game.id]: data } : {}, now)
+  return [...members.values()].some((ids) => ids.size > 0)
+}
+
 /** The ids in each collection, by collection name. Hidden games are in none. */
 export function collectionMembers(
   collections: Collection[],
@@ -174,12 +184,12 @@ export function collectionMembers(
 ): Map<string, Set<string>> {
   const members = new Map(collections.map(({ name }) => [name, new Set<string>()]))
   const byKey = new Map([...members].map(([name, ids]) => [name.toLowerCase(), ids]))
-  const automatic = collections.flatMap(({ name, automatic: rules }) => (rules ? [{ ids: members.get(name)!, matcher: createMatcher(rules, now) }] : []))
+  const automatic = collections.flatMap(({ name, automatic: rules }) => (rules ? [{ name, ids: members.get(name)!, matcher: createMatcher(rules, now) }] : []))
   for (const game of games) {
     const data = userData[game.id]
     if (data?.hidden) continue
     for (const name of data?.collections ?? []) byKey.get(name.toLowerCase())?.add(game.id)
-    for (const { ids, matcher } of automatic) if (matcher.check(game, data) === 'in') ids.add(game.id)
+    for (const { name, ids, matcher } of automatic) if (!isExcluded(name, data) && matcher.check(game, data) === 'in') ids.add(game.id)
   }
   return members
 }
@@ -266,10 +276,13 @@ export function parseCollectionName(value: unknown): string | undefined {
 }
 
 export function parseCollection(value: unknown): Collection | undefined {
-  const fields = withKeys(value, ['name', 'automatic']) ?? withKeys(value, ['name'])
-  const name = parseCollectionName(fields?.name)
-  if (!fields || name === undefined) return undefined
-  if (fields.automatic === undefined) return { name }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  if (!Object.keys(value).every((key) => ['name', 'automatic', 'hdr'].includes(key))) return undefined
+  const fields = value as Fields
+  const name = parseCollectionName(fields.name)
+  if (name === undefined || (fields.hdr !== undefined && typeof fields.hdr !== 'boolean')) return undefined
+  const options = fields.hdr ? { hdr: true } : {}
+  if (fields.automatic === undefined) return { name, ...options }
   const automatic = parseAutomatic(fields.automatic)
-  return automatic && { name, automatic }
+  return automatic && { name, automatic, ...options }
 }

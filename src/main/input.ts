@@ -32,7 +32,7 @@ export function readCollectionName(value: unknown): string {
 }
 
 export function readCollection(value: unknown): Collection {
-  const { name } = readFields(value, ['name', 'automatic'])
+  const { name } = readFields(value, ['name', 'automatic', 'hdr'])
   readCollectionName(name)
   const collection = parseCollection(value)
   if (!collection) throw new InvalidInput('One of the rules is not valid.')
@@ -46,12 +46,13 @@ export function readGameIds(value: unknown): string[] {
 }
 
 export function readUserDataChange(value: unknown): UserDataChange {
-  const flags = ['favourite', 'hidden', 'finished', 'hdr'] as const
-  const lists = ['addToCollections', 'removeFromCollections'] as const
-  const fields = readFields(value, [...flags, ...lists])
+  const flags = ['favourite', 'hidden', 'finished'] as const
+  const lists = ['addToCollections', 'removeFromCollections', 'excludeFrom', 'includeIn'] as const
+  const fields = readFields(value, [...flags, ...lists, 'hdr'])
   const change: UserDataChange = {}
   for (const key of flags) if (fields[key] !== undefined) change[key] = readBoolean(fields[key])
   for (const key of lists) if (fields[key] !== undefined) change[key] = readNames(fields[key])
+  if (fields.hdr !== undefined) change.hdr = fields.hdr === null ? null : readBoolean(fields.hdr)
   if (Object.keys(change).length === 0) throw new InvalidInput('That change is not valid.')
   return change
 }

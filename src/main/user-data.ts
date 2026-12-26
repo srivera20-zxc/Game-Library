@@ -22,15 +22,21 @@ function compact(entry: UserGameData): UserGameData | undefined {
   if (entry.favourite) next.favourite = true
   if (entry.hidden) next.hidden = true
   if (entry.finished) next.finished = true
-  if (entry.hdr) next.hdr = true
+  // Off is kept too, because it can differ from the game's collections.
+  if (entry.hdr !== undefined) next.hdr = entry.hdr
   if (entry.collections?.length) next.collections = [...new Set(entry.collections)]
+  if (entry.excludedFrom?.length) next.excludedFrom = [...new Set(entry.excludedFrom)]
   return Object.keys(next).length > 0 ? next : undefined
 }
 
-function mapNames(games: UserData['games'], change: (names: string[]) => string[]): UserData['games'] {
+/** `changeExcluded`: for the names a game is excluded from, when they need something else. */
+function mapNames(games: UserData['games'], change: (names: string[]) => string[], changeExcluded = change): UserData['games'] {
   const next: UserData['games'] = {}
   for (const [id, entry] of Object.entries(games)) {
-    const kept = entry.collections ? compact({ ...entry, collections: change(entry.collections) }) : entry
+    const { collections, excludedFrom } = entry
+    const kept = collections || excludedFrom
+      ? compact({ ...entry, collections: collections && change(collections), excludedFrom: excludedFrom && changeExcluded(excludedFrom) })
+      : entry
     if (kept) next[id] = kept
   }
   return next
@@ -39,14 +45,21 @@ function mapNames(games: UserData['games'], change: (names: string[]) => string[
 const find = (data: UserData, name: string): Collection | undefined => data.collections.find((collection) => sameName(collection.name, name))
 
 export function changeGames(data: UserData, ids: string[], change: UserDataChange): Change {
-  const { addToCollections = [], removeFromCollections = [], ...flags } = change
+  const { addToCollections = [], removeFromCollections = [], excludeFrom = [], includeIn = [], hdr, ...flags } = change
   const added = addToCollections.map((name) => find(data, name)?.name)
-  if (!added.every((name) => name !== undefined)) return GONE
+  const excluded = excludeFrom.map((name) => find(data, name)?.name)
+  if (!added.every((name) => name !== undefined) || !excluded.every((name) => name !== undefined)) return GONE
+  const without = (names: string[] = [], gone: string[]) => names.filter((name) => !gone.some((other) => sameName(other, name)))
   const games = { ...data.games }
   for (const id of ids) {
     const entry = games[id] ?? {}
-    const kept = (entry.collections ?? []).filter((name) => !removeFromCollections.some((removed) => sameName(removed, name)))
-    const next = compact({ ...entry, ...flags, collections: [...kept, ...added] })
+    const next = compact({
+      ...entry,
+      ...flags,
+      hdr: hdr === undefined ? entry.hdr : (hdr ?? undefined),
+      collections: [...without(entry.collections, removeFromCollections), ...added],
+      excludedFrom: [...without(entry.excludedFrom, includeIn), ...excluded]
+    })
     if (next) games[id] = next
     else delete games[id]
   }
@@ -92,12 +105,12 @@ function parseGames(raw: unknown): UserData['games'] | undefined {
       isObject(entry) &&
       [entry.favourite, entry.hidden, entry.finished].every((flag) => flag === undefined || typeof flag === 'boolean') &&
       [undefined, true, false, 'always', 'never'].includes(entry.hdr as string | boolean | undefined) &&
-      (entry.collections === undefined || (Array.isArray(entry.collections) && entry.collections.every((name) => typeof name === 'string')))
+      [entry.collections, entry.excludedFrom].every((names) => names === undefined || (Array.isArray(names) && names.every((name) => typeof name === 'string')))
   )
   if (!ok) return undefined
   // Version 0.1.3 had a setting for all games, and saved exceptions to it as words.
   for (const [id, { hdr, ...entry }] of Object.entries(raw as Record<string, Fields>)) {
-    games[id] = { ...entry, ...((hdr === true || hdr === 'always') && { hdr: true }) }
+    games[id] = { ...entry, ...(hdr !== undefined && { hdr: hdr === true || hdr === 'always' }) }
   }
   return games
 }
@@ -106,7 +119,7 @@ function parseGames(raw: unknown): UserData['games'] | undefined {
 function withUsedNames(games: UserData['games'], collections: Collection[]): UserData {
   const spelling = new Map(collections.map(({ name }) => [name.toLowerCase(), name]))
   const all = [...collections]
-  const settled = mapNames(games, (names) =>
+  const settle = (names: string[]) =>
     names.map((name) => {
       const known = spelling.get(name.toLowerCase())
       if (known !== undefined) return known
@@ -114,7 +127,8 @@ function withUsedNames(games: UserData['games'], collections: Collection[]): Use
       all.push({ name })
       return name
     })
-  )
+  // Being left out of a collection that is gone means nothing, so that does not bring it back.
+  const settled = mapNames(games, settle, (names) => names.flatMap((name) => spelling.get(name.toLowerCase()) ?? []))
   return { games: settled, collections: all }
 }
 

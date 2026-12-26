@@ -110,11 +110,21 @@ const HDR_TEXT: Record<HdrState['mainDisplay'], string> = {
 
 function Hdr({ api, snapshot, pending, run }: Omit<Props, 'now'>) {
   const { games, settings, hdr, userData } = snapshot
-  const chosen = games.filter(({ id }) => userData[id]?.hdr).map(({ title }) => title).sort((a, b) => a.localeCompare(b))
+  const chosen = (on: boolean) => games.filter(({ id }) => userData[id]?.hdr === on).map(({ title }) => title).sort((a, b) => a.localeCompare(b)).join(', ')
+  const lists = [
+    ['Collections', snapshot.collections.filter((collection) => collection.hdr).map(({ name }) => name).join(', ')],
+    ['Games', chosen(true)],
+    ['Never for', chosen(false)]
+  ].filter(([, names]) => names)
   return (
     <section className="card" aria-labelledby="hdr-title">
-      <p>{chosen.length > 0 ? `Play turns on HDR for: ${chosen.join(', ')}.` : 'No games use HDR yet.'}</p>
-      <p className="card-text">To change this, right-click an installed game or open its details. HDR turns on only on your main monitor. The screen can go black for a moment.</p>
+      {lists.length === 0 ? <p>No games use HDR yet.</p> : (
+        <>
+          <p>Play turns on HDR for these:</p>
+          <dl className="hdr-lists">{lists.map(([label, names]) => <div key={label}><dt>{label}</dt><dd>{names}</dd></div>)}</dl>
+        </>
+      )}
+      <p className="card-text">To change this, right-click an installed game, open its details, or use the switch at the top of a collection. HDR turns on only on your main monitor. The screen can go black for a moment.</p>
       <div className="switch-row">
         <div>
           <label htmlFor="hdrOffAfter">Turn HDR off after the game closes</label>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { collectionMembers, createMatcher, parseCollection, parseRule, reasons, type Outcome } from './collections'
+import { collectionMembers, createMatcher, parseCollection, parseRule, reasons, wantsHdr, type Outcome } from './collections'
 import type { CollectionRule, Game, UserGameData } from './types'
 
 // Local time, because days are counted by the user's calendar.
@@ -138,6 +138,27 @@ describe('collections', () => {
     expect([...members.get('On this PC')!]).toEqual(['steam:1', 'steam:2'])
     expect([...members.get('Mine')!]).toEqual(['steam:2', 'xbox:1'])
     expect(members.get('Empty')!.size).toBe(0)
+  })
+  it('skip excluded games, unless they were added by hand', () => {
+    const data = { 'steam:1': { excludedFrom: ['on THIS pc'] }, 'steam:3': { excludedFrom: ['On this PC'], collections: ['On this PC'] } }
+    expect([...collectionMembers([installed], games, data, NOW).get('On this PC')!]).toEqual(['steam:3'])
+  })
+  it('turn HDR on for the games in them, unless the game says otherwise', () => {
+    const [on, other] = [[{ ...installed, hdr: true }, { name: 'Mine', hdr: true }], [installed, { name: 'Mine' }]]
+    expect(wantsHdr(games[0]!, on, undefined, NOW)).toBe(true)
+    expect(wantsHdr(games[0]!, on, { hdr: false }, NOW)).toBe(false)
+    expect(wantsHdr(games[0]!, on, { excludedFrom: ['On this PC'] }, NOW)).toBe(false)
+    expect(wantsHdr(games[1]!, on, undefined, NOW)).toBe(false)
+    expect(wantsHdr(games[1]!, on, { collections: ['Mine'] }, NOW)).toBe(true)
+    expect(wantsHdr(games[0]!, other, undefined, NOW)).toBe(false)
+    expect(wantsHdr(games[0]!, other, { hdr: true }, NOW)).toBe(true)
+  })
+  it('keep their options when read from outside', () => {
+    expect(parseCollection({ name: 'Mine', hdr: true })).toEqual({ name: 'Mine', hdr: true })
+    expect(parseCollection({ ...installed, hdr: true })).toEqual({ ...installed, hdr: true })
+    expect(parseCollection({ name: 'Mine', hdr: false })).toEqual({ name: 'Mine' })
+    expect(parseCollection({ name: 'Mine', hdr: 'yes' })).toBeUndefined()
+    expect(parseCollection({ name: 'Mine', colour: 'red' })).toBeUndefined()
   })
   it('name the rules that put a game in', () => {
     const automatic = { match: 'any' as const, rules: [...installed.automatic.rules, { field: 'finished' as const, is: true }] }

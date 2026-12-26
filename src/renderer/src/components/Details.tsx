@@ -14,18 +14,21 @@ interface Props {
   memberships: { collection: Collection; because: CollectionRule[] }[]
   /** For adding it to one it is not in. */
   addTo: MenuItem[]
+  /** `from`: the collections that turn it on. `own`: this game goes against them. */
+  hdr: { on: boolean; from: string[]; own: boolean }
   now: number
   busy: boolean
   onAction: (action: GameAction) => void
   onUninstall: () => void
   onFlag: (flag: Flag, on: boolean) => void
+  onHdr: (on: boolean) => void
   onRemove: (collection: Collection) => void
   onEdit: (collection: Collection) => void
   onClose: () => void
 }
 
 export function Details(props: Props) {
-  const { game, data, status, now, onAction, onFlag } = props
+  const { game, data, status, hdr, now, onAction, onFlag } = props
   const store = STORES[game.store]
   const genres = (game.genres ?? []).filter(isGenre)
 
@@ -77,8 +80,11 @@ export function Details(props: Props) {
           {genres.length > 0 && <div><dt>Genre</dt><dd>{genres.join(', ')}</dd></div>}
           {game.installed && (
             <div>
-              <dt><label htmlFor="details-hdr">Turn on HDR to play</label></dt>
-              <dd><input type="checkbox" role="switch" id="details-hdr" checked={data.hdr === true} onChange={(event) => onFlag('hdr', event.target.checked)} /></dd>
+              <dt>
+                <label htmlFor="details-hdr">Turn on HDR to play</label>
+                {hdr.from.length > 0 && <small id="details-hdr-from">{hdr.own && !hdr.on ? 'Off for this game only. ' : ''}On for {hdr.from.map((name) => `“${name}”`).join(', ')}</small>}
+              </dt>
+              <dd><input type="checkbox" role="switch" id="details-hdr" aria-describedby={hdr.from.length > 0 ? 'details-hdr-from' : undefined} checked={hdr.on} onChange={(event) => props.onHdr(event.target.checked)} /></dd>
             </div>
           )}
         </dl>
@@ -96,11 +102,8 @@ export function Details(props: Props) {
                   <span title={name}>{name}</span>
                   {automatic && <small>{because.length > 0 ? because.map(describeRule).join(' · ') : 'Added by hand'}</small>}
                 </span>
-                {because.length > 0 ? (
-                  <button type="button" className="link" aria-label={`Edit rules of ${name}`} onClick={() => props.onEdit(collection)}>Edit rules</button>
-                ) : (
-                  <button type="button" className="icon-button" aria-label={`Remove from ${name}`} title="Remove" onClick={() => props.onRemove(collection)}><Icon name="close" /></button>
-                )}
+                {because.length > 0 && <button type="button" className="link" aria-label={`Edit rules of ${name}`} onClick={() => props.onEdit(collection)}>Edit rules</button>}
+                <button type="button" className="icon-button" aria-label={`Remove from ${name}`} title="Remove" onClick={() => props.onRemove(collection)}><Icon name="close" /></button>
               </li>
             )
           })}

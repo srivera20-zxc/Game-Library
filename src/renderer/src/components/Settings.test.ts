@@ -37,7 +37,9 @@ describe('HDR', () => {
   it('lists the games that use it, and only those', () => {
     const games = ['B', 'A', 'C'].map((title, i): Game => ({ id: `steam:${i}`, store: 'steam', storeGameId: String(i), title, installed: true, access: 'owned', addedAt: '2026-01-01T00:00:00Z' }))
     expect(renderWith({ games })).toContain('No games use HDR yet.')
-    expect(renderWith({ games, userData: { 'steam:0': { hdr: true }, 'steam:1': { hdr: true }, 'steam:2': { favourite: true } } })).toContain('HDR for: A, B.')
+    expect(renderWith({ games, userData: { 'steam:0': { hdr: true }, 'steam:1': { hdr: true }, 'steam:2': { favourite: true } } })).toMatch(/<dt>Games<\/dt><dd>A, B<\/dd>/)
+    const html = renderWith({ games, userData: { 'steam:2': { hdr: false } }, collections: [{ name: 'Couch', hdr: true }, { name: 'Other' }] })
+    expect(html).toMatch(/<dt>Collections<\/dt><dd>Couch<\/dd>.*<dt>Never for<\/dt><dd>C<\/dd>/)
   })
   it('says what is known about the main display, and nothing about support before that', () => {
     expect(renderWith({ hdr: { mainDisplay: 'off', turnedOn: false } })).toMatch(/HDR is off for your main monitor\.<\/p>/)

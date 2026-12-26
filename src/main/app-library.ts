@@ -1,5 +1,7 @@
+import { startOfDay, wantsHdr } from '../shared/collections'
 import type {
   Collection,
+  Game,
   GameAction,
   LibraryApi,
   LibrarySnapshot,
@@ -159,7 +161,7 @@ export class AppLibrary implements LibraryApi {
     const { hdr } = this.options
     return runAction(game, action, {
       ...this.options.system,
-      beforePlay: hdr && ((played) => hdr.beforeLaunch(played, this.userData.games[played.id]?.hdr === true)),
+      beforePlay: hdr && ((played) => hdr.beforeLaunch(played, this.wantsHdr(played))),
       isLauncherInstalled: async (store) => {
         const provider = this.options.providers.find((candidate) => candidate.store === store)
         return provider ? provider.isLauncherInstalled() : false
@@ -194,6 +196,12 @@ export class AppLibrary implements LibraryApi {
     this.options.lookup?.close()
     await this.options.hdr?.close()
     await Promise.all([this.options.store.flush(), this.options.steamKey.close()])
+  }
+
+  private wantsHdr(game: Game): boolean {
+    const [filled = game] = this.options.lookup?.fill([game]) ?? []
+    const today = startOfDay((this.options.now?.() ?? new Date()).getTime())
+    return wantsHdr(filled, this.userData.collections, this.userData.games[game.id], today)
   }
 
   private snapshot(): LibrarySnapshot {

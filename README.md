@@ -27,7 +27,7 @@ Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm st
 
 | File | Contents |
 | --- | --- |
-| `user-data.json` | Favourites, hidden and finished games, collections, games that use HDR |
+| `user-data.json` | Favourites, hidden and finished games, collections and the games excluded from them, HDR choices |
 | `settings.json` | Game Pass region and language, HDR switch |
 | `sign-in-steam.bin` | Your Steam key, encrypted for your Windows account |
 | `library-*.json`, `gamepass-catalogue.json`, `steam-lookups.json`, `xbox-sizes.json` | Copies of the last sync |
@@ -41,6 +41,10 @@ To move to another PC, copy `user-data.json` and `settings.json`. The Steam key 
 - **Steam.** Installed games come from Steam's files on this PC. For your whole library, add a free Steam Web API key in Settings. The app sends it only to `api.steampowered.com`. Anyone with the key can use it in your name, so do not share it. You can revoke it on Steam's key page.
 - **Epic.** Epic has no official way to read a library. The app reads the list that the Epic Games Launcher keeps on this PC, for the account that used the launcher last. It does not sign in to Epic or read the launcher's sign-in files. Open the launcher to update the list.
 - **PC Game Pass.** The app shows the public PC Game Pass catalogue for your region, and Xbox games installed on this PC. It does not sign in to Microsoft.
+
+### Leaving a game out of a collection
+
+Removing a game that the rules added also excludes it, so the rules do not add it again. Edit the rules of the collection to see its excluded games and let them back in. Adding an excluded game by hand puts it back too. **Move to another collection** adds a game to one collection and removes it from the one on screen in a single step.
 
 ### Player modes and indie
 
@@ -66,7 +70,7 @@ These can change or stop without notice. If a sync fails, the app keeps the last
 
 ## HDR
 
-HDR is off for every game until you choose it. Right-click an installed game or open its details to turn it on; Select does this for many games at once. Settings lists the games you chose.
+HDR is off for every game until you choose it. Right-click an installed game or open its details to turn it on; Select does this for many games at once. The switch at the top of a collection turns it on for every installed game in it, including games that join later. A choice for a single game always wins over its collections. Settings lists what you chose.
 
 When you press Play on one of them, the app turns on HDR on your main monitor, waits up to 3 seconds for Windows to confirm, and then opens the store's app. A problem with HDR never stops the game. After the last game you started here closes, the app turns HDR off again.
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { collectionMembers, createMatcher, reasons, startOfDay, type Automatic } from '../../shared/collections'
-import type { Collection, Game, GameAction, LibraryApi, LibrarySnapshot } from '../../shared/types'
+import { collectionMembers, createMatcher, isExcluded, reasons, startOfDay, type Automatic } from '../../shared/collections'
+import type { Collection, Game, GameAction, LibraryApi, LibrarySnapshot, Result } from '../../shared/types'
 import { CollectionEditor } from './components/CollectionEditor'
 import { Details } from './components/Details'
 import { Dialog, NameDialog } from './components/Dialog'
@@ -14,7 +14,7 @@ import { FirstRun, Loading, Notices, State, Toasts, type Notice } from './compon
 import { Toolbar } from './components/Toolbar'
 import { gameCount, STORES } from './format'
 import {
-  checkCollectionName, compareNames, countChoices, countGames, countGenres, filterGames, filterRules, filtersFor, gamesInView, NO_FILTERS, NOTHING_SELECTED, planFlag, planMembership,
+  checkCollectionName, compareNames, countChoices, countGames, countGenres, filterGames, filterRules, filtersFor, gamesInView, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove,
   RECENT_DAYS, rulesForView, sortGames, type Edit, type Filters, type Flag, type Selection, type Sort, type View
 } from './library'
 import { loadPrefs, savePrefs, type Prefs } from './prefs'
@@ -40,21 +40,21 @@ export function App({ api }: { api: LibraryApi }) {
 }
 
 type OpenDialog =
-  | { kind: 'create'; automatic?: Automatic }
+  /** `excluded`: games that the rules should skip. */
+  | { kind: 'create'; automatic?: Automatic; excluded?: string[] }
   | { kind: 'edit'; collection: Collection }
-  /** `ids`: games to put in the new collection. */
-  | { kind: 'createWith'; ids: string[] }
-  | { kind: 'saveView'; automatic: Automatic }
+  /** `ids`: games to put in the new collection. `from`: the one they leave. */
+  | { kind: 'createWith'; ids: string[]; from?: Collection }
+  | { kind: 'saveView'; automatic: Automatic; excluded: string[] }
   | { kind: 'saveCopy'; ids: string[] }
   | { kind: 'rename'; collection: Collection }
   | { kind: 'delete'; collection: Collection }
-  | { kind: 'heldByRules'; collection: Collection; automatic: Automatic; ids: string[] }
   | { kind: 'uninstall'; game: Game }
 
 interface GameMenu {
   game: Game
   anchor: Anchor
-  step: 'actions' | 'collections'
+  step: 'actions' | 'collections' | 'move'
 }
 
 const STEAM_HINT = 'steam-hint'
@@ -65,7 +65,6 @@ const ALL_SET: Filters = { ...NO_FILTERS, store: 'steam', install: 'installed', 
 const FLAG_TEXT: Record<Flag, [on: string, off: string]> = {
   finished: ['marked as finished', 'marked as not finished'],
   favourite: ['added to favourites', 'removed from favourites'],
-  hdr: ['set to turn on HDR', 'set to start without HDR'],
   hidden: ['hidden. Find hidden games under Hidden', 'put back in the library']
 }
 
@@ -100,6 +99,9 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const collections = useMemo(() => [...snapshot.collections].sort((a, b) => compareNames(a.name, b.name)), [snapshot.collections])
   const names = useMemo(() => collections.map(({ name }) => name), [collections])
   const members = useMemo(() => collectionMembers(collections, games, userData, today), [collections, games, userData, today])
+  /** The games whose collections turn HDR on. */
+  const hdrDefaults = useMemo(() => new Set(collections.flatMap(({ name, hdr }) => (hdr ? [...members.get(name)!] : []))), [collections, members])
+  const usesHdr = (id: string) => userData[id]?.hdr ?? hdrDefaults.has(id)
   const counts = useMemo(() => countGames(games, userData, today), [games, userData, today])
   const byId = useMemo(() => new Map(games.map((game) => [game.id, game])), [games])
 
@@ -187,35 +189,55 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const nameGames = (ids: string[]) => (ids.length === 1 ? (byId.get(ids[0]!)?.title ?? 'The game') : gameCount(ids.length))
   /** One save for all games. `outcome` completes a sentence such as "Hades was …". */
   const apply = (edit: Edit, outcome: string, more: { note?: string; actions?: ToastAction[] } = {}) => {
-    const { ids } = edit
-    const key = (change: object) => `games:${JSON.stringify(change)}:${ids[0]}`
-    const undo = () => void run(key(edit.undo), () => api.updateGames(ids, edit.undo), 'Undone.')
+    const { ids, steps } = edit
+    const key = (which: 'change' | 'undo') => `games:${JSON.stringify(steps[0]?.[which])}:${ids[0]}`
+    const save = async (which: 'change' | 'undo'): Promise<Result> => {
+      for (const step of steps) {
+        const result = await api.updateGames(step.ids, step[which])
+        if (!result.ok) return result
+      }
+      return { ok: true }
+    }
+    const undo = () => void run(key('undo'), () => save('undo'), 'Undone.')
     const text = `${nameGames(ids)} ${ids.length === 1 ? 'was' : 'were'} ${outcome}.${more.note ? ` ${more.note}` : ''}`
-    return run(key(edit.change), () => api.updateGames(ids, edit.change), { text, actions: [...(more.actions ?? []), { label: UNDO, onSelect: undo }] })
+    return run(key('change'), () => save('change'), { text, actions: [...(more.actions ?? []), { label: UNDO, onSelect: undo }] })
   }
   const setFlag = (ids: string[], flag: Flag, on: boolean) => {
     const edit = planFlag(userData, ids, flag, on)
     if (edit.ids.length > 0) void apply(edit, FLAG_TEXT[flag][on ? 0 : 1])
   }
+  const setHdr = (ids: string[], on: boolean) => {
+    const edit = planHdr(userData, ids, hdrDefaults, on)
+    if (edit.ids.length > 0) void apply(edit, on ? 'set to turn on HDR' : 'set to start without HDR')
+  }
+  /** Whether the rules of a collection match a game, leaving aside exclusions. */
+  const matching = (automatic: Collection['automatic']) => {
+    const matcher = automatic && createMatcher(automatic, today)
+    return (id: string) => matcher?.check(byId.get(id)!, userData[id]) === 'in'
+  }
   const addToCollection = (ids: string[], name: string) => {
-    const edit = planMembership(userData, ids, name, true)
+    const edit = planMembership(userData, ids, name, true, matching(collections.find((other) => other.name === name)?.automatic))
     if (edit.ids.length > 0) return apply(edit, `added to ${name}`)
     return run('already-there', async () => ({ ok: true }), `Already added to ${name}.`)
   }
   const removeFromCollection = (ids: string[], from: Collection) => {
     const { name, automatic } = from
-    const edit = planMembership(userData, ids, name, false)
-    if (edit.ids.length === 0) {
-      if (automatic) setDialog({ kind: 'heldByRules', collection: from, automatic, ids })
-      return
-    }
-    const matcher = automatic && createMatcher(automatic, today)
-    const held = ids.filter((id) => matcher?.check(byId.get(id)!, userData[id]) === 'in').length
-    void apply(edit, held === 0 ? `removed from ${name}` : `removed from the games added to ${name} by hand`, held === 0 ? {} : {
-      note: `${ids.length === 1 ? 'It is' : `${gameCount(held)} ${held === 1 ? 'is' : 'are'}`} still there because of the rules.`,
-      actions: [{ label: 'Edit rules', onSelect: () => setDialog({ kind: 'edit', collection: from }) }]
-    })
+    const byRules = matching(automatic)
+    const edit = planMembership(userData, ids, name, false, byRules)
+    if (edit.ids.length === 0) return
+    void apply(edit, `removed from ${name}`, edit.ids.some(byRules) ? { note: `The rules will skip ${edit.ids.length === 1 ? 'it' : 'them'} from now on.` } : {})
   }
+  const moveToCollection = (ids: string[], from: Collection, to: Collection) => {
+    const byRules = matching(from.automatic)
+    const edit = planMove(userData, ids, { name: from.name, byRules }, { name: to.name, byRules: matching(to.automatic) })
+    if (edit.ids.length === 0) return
+    void apply(edit, `moved from ${from.name} to ${to.name}`, edit.ids.some(byRules) ? { note: `The rules of ${from.name} will skip ${edit.ids.length === 1 ? 'it' : 'them'} from now on.` } : {})
+  }
+  const moveItems = (ids: string[], from: Collection): MenuItem[] => [
+    { label: 'New collection…', icon: 'plus', onSelect: () => setDialog({ kind: 'createWith', ids, from }) },
+    ...collections.filter((other) => other !== from).map((to): MenuItem => ({ label: to.name, icon: to.automatic ? 'automatic' : 'folder', onSelect: () => moveToCollection(ids, from, to) }))
+  ]
+  const excludedFrom = (name: string) => games.filter(({ id }) => isExcluded(name, userData[id])).map(({ id }) => id)
   const collectionItems = (ids: string[], offered: Collection[]): MenuItem[] => [
     { label: 'New collection…', icon: 'plus', onSelect: () => setDialog({ kind: 'createWith', ids }) },
     ...offered.map(({ name, automatic }): MenuItem => ({ label: name, icon: automatic ? 'automatic' : 'folder', onSelect: () => void addToCollection(ids, name) }))
@@ -234,25 +256,29 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
 
   const checkName = (input: string) => checkCollectionName(input, names)
   const closeDialog = () => setDialog(undefined)
-  /** `ids`: games to add by hand. */
-  const createCollection = async (next: Collection, ids: string[] = []) => {
-    if (!(await run('collections', () => api.createCollection(next)))) return
+  /** `ids`: games to add by hand. Gives whether they were. */
+  const createCollection = async (next: Collection, ids: string[] = [], excluded: string[] = []) => {
+    if (!(await run('collections', () => api.createCollection(next)))) return false
     closeDialog()
-    if (ids.length > 0) await run('collections', () => api.updateGames(ids, { addToCollections: [next.name] }))
+    const added = ids.length === 0 || (await run('collections', () => api.updateGames(ids, { addToCollections: [next.name] })))
+    if (excluded.length > 0) await run('collections', () => api.updateGames(excluded, { excludeFrom: [next.name] }))
     goTo({ kind: 'collection', name: next.name })
     // The button that opened the dialog is often gone in the new view.
     requestAnimationFrame(focusGames)
+    return added
   }
-  const updateCollection = async (from: Collection, next: Collection, keep: string[] = []) => {
+  /** `include`: games to stop excluding. */
+  const updateCollection = async (from: Collection, next: Collection, keep: string[] = [], include: string[] = []) => {
     // First, so that no game is missing in between.
     if (keep.length > 0 && !(await run('collections', () => api.updateGames(keep, { addToCollections: [from.name] })))) return
+    if (include.length > 0 && !(await run('collections', () => api.updateGames(include, { includeIn: [from.name] })))) return
     if (!(await run('collections', () => api.updateCollection(from.name, next)))) return
     closeDialog()
     setPrefs((old) => (old.view.kind === 'collection' && old.view.name === from.name ? { ...old, view: { kind: 'collection', name: next.name } } : old))
   }
   const saveView = () => {
     const automatic = rulesForView(view, collections, filters)
-    setDialog(automatic ? { kind: 'saveView', automatic } : { kind: 'saveCopy', ids: shown.map(({ id }) => id) })
+    setDialog(automatic ? { kind: 'saveView', automatic, excluded: collection ? excludedFrom(collection.name) : [] } : { kind: 'saveCopy', ids: shown.map(({ id }) => id) })
   }
 
   const steam = statuses.find(({ store }) => store === 'steam')
@@ -323,8 +349,9 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     const many = selecting && selectedIds.includes(game.id) && selectedIds.length > 1
     const ids = many ? selectedIds : [game.id]
     if (step === 'collections') return collectionItems(ids, collections)
+    if (step === 'move' && collection) return moveItems(ids, collection)
     const installed = ids.filter((id) => byId.get(id)?.installed)
-    const allHdr = installed.every((id) => userData[id]?.hdr === true)
+    const allHdr = installed.every(usesHdr)
     const all = (flag: Flag) => ids.every((id) => userData[id]?.[flag] === true)
     const what = many ? `${gameCount(ids.length)} ` : ''
     const forOne: MenuItem[] = [
@@ -337,12 +364,12 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       { label: `Mark ${what}as ${all('finished') ? 'not finished' : 'finished'}`, icon: 'flag', onSelect: () => setFlag(ids, 'finished', !all('finished')) },
       { label: all('favourite') ? `Remove ${what}from favourites` : `Add ${what}to favourites`, icon: 'star', onSelect: () => setFlag(ids, 'favourite', !all('favourite')) },
       ...(installed.length > 0
-        ? [{ label: `Turn ${allHdr ? 'off' : 'on'} HDR${many ? ` for ${gameCount(installed.length)}` : ' for this game'}`, icon: 'screen' as const, onSelect: () => setFlag(installed, 'hdr', !allHdr) }]
+        ? [{ label: `Turn ${allHdr ? 'off' : 'on'} HDR${many ? ` for ${gameCount(installed.length)}` : ' for this game'}`, icon: 'screen' as const, onSelect: () => setHdr(installed, !allHdr) }]
         : []),
       { label: `Add ${what}to collection…`, icon: 'plus', onSelect: () => setMenu({ game, anchor, step: 'collections' }) },
       { label: all('hidden') ? `Show ${what}in library` : `Hide ${what}`.trim(), icon: 'hidden', onSelect: () => setFlag(ids, 'hidden', !all('hidden')) }
     ]
-    if (collection) shared.splice(-1, 0, { label: `Remove ${what}from this collection`, icon: 'close', onSelect: () => removeFromCollection(ids, collection) })
+    if (collection) shared.splice(-1, 0, { label: `Move ${what}to another collection…`, icon: 'move', onSelect: () => setMenu({ game, anchor, step: 'move' }) }, { label: `Remove ${what}from this collection`, icon: 'close', onSelect: () => removeFromCollection(ids, collection) })
     if (many) return shared
     return [...forOne, ...shared, { label: 'Select', icon: 'check', onSelect: () => select({ ids: new Set([...(selected?.ids ?? []), game.id]) }) }]
   }
@@ -382,6 +409,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
             genres={genres}
             sort={sort}
             layout={prefs.layout}
+            coverSize={prefs.coverSize}
+            onCoverSize={(coverSize) => patchPrefs({ coverSize })}
             selecting={selecting}
             onSaveView={filtered && view.kind !== 'hidden' ? saveView : undefined}
             searchRef={searchRef}
@@ -396,6 +425,10 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
               <Icon name={collection.automatic ? 'automatic' : 'folder'} />
               <span title={collection.automatic && describeRules(collection.automatic)}>{collection.automatic ? describeRules(collection.automatic) : 'Filled by hand'}</span>
               <button type="button" className="link" onClick={() => setDialog({ kind: 'edit', collection })}>{collection.automatic ? 'Edit rules' : 'Add rules'}</button>
+              <label title="Play turns on HDR for the installed games in this collection. You can choose otherwise for a single game.">
+                HDR for these games
+                <input type="checkbox" role="switch" checked={collection.hdr === true} disabled={pending.has('collections')} onChange={(event) => void updateCollection(collection, { ...collection, hdr: event.target.checked })} />
+              </label>
             </div>
           )}
           <Notices
@@ -413,6 +446,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
                 games={shown}
                 userData={userData}
                 layout={prefs.layout}
+                coverSize={prefs.coverSize}
                 sort={sort}
                 now={now}
                 openId={open?.id}
@@ -432,13 +466,19 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
                 status={statuses.find((status) => status.store === open.store)}
                 memberships={collections
                   .filter(({ name }) => members.get(name)?.has(open.id))
-                  .map((target) => ({ collection: target, because: target.automatic ? reasons(target.automatic, open, userData[open.id], today) : [] }))}
+                  .map((target) => ({ collection: target, because: target.automatic && !isExcluded(target.name, userData[open.id]) ? reasons(target.automatic, open, userData[open.id], today) : [] }))}
                 addTo={collectionItems([open.id], collections.filter(({ name }) => !members.get(name)?.has(open.id)))}
+                hdr={{
+                  on: usesHdr(open.id),
+                  from: collections.filter(({ name, hdr }) => hdr && members.get(name)?.has(open.id)).map(({ name }) => name),
+                  own: userData[open.id]?.hdr !== undefined
+                }}
                 now={now}
                 busy={pending.has(`action:${open.id}`)}
                 onAction={(action) => act(open, action)}
                 onUninstall={() => setDialog({ kind: 'uninstall', game: open })}
                 onFlag={(flag, on) => setFlag([open.id], flag, on)}
+                onHdr={(on) => setHdr([open.id], on)}
                 onRemove={(target) => removeFromCollection([open.id], target)}
                 onEdit={(target) => setDialog({ kind: 'edit', collection: target })}
                 onClose={() => { setOpenId(undefined); requestAnimationFrame(focusGames) }}
@@ -449,10 +489,11 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
             <SelectionBar
               count={selectedIds.length}
               total={shown.length}
-              all={{ favourite: allSelected('favourite'), finished: allSelected('finished'), hidden: allSelected('hidden'), hdr: selectedInstalled.every((id) => userData[id]?.hdr === true) }}
+              all={{ favourite: allSelected('favourite'), finished: allSelected('finished'), hidden: allSelected('hidden'), hdr: selectedInstalled.every(usesHdr) }}
               installed={selectedInstalled.length > 0}
               collections={collectionItems(selectedIds, collections)}
-              onFlag={(flag, on) => setFlag(flag === 'hdr' ? selectedInstalled : selectedIds, flag, on)}
+              onFlag={(flag, on) => (flag === 'hdr' ? setHdr(selectedInstalled, on) : setFlag(selectedIds, flag, on))}
+              moveTo={collection && moveItems(selectedIds, collection)}
               onRemove={collection && (() => removeFromCollection(selectedIds, collection))}
               onSelectAll={selectAll}
               onClear={stopSelecting}
@@ -464,7 +505,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       {menu && (
         <MenuList
           key={menu.step}
-          label={menu.step === 'actions' ? `Actions for ${menu.game.title}` : 'Add to collection'}
+          label={{ actions: `Actions for ${menu.game.title}`, collections: 'Add to collection', move: 'Move to collection' }[menu.step]}
           items={gameMenuItems(menu)}
           anchor={menu.anchor}
           onClose={(refocus) => {
@@ -477,18 +518,22 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       {(dialog?.kind === 'create' || dialog?.kind === 'edit') && (
         <CollectionEditor
           {...(dialog.kind === 'edit' ? { current: dialog.collection } : { automatic: dialog.automatic })}
+          excluded={dialog.kind === 'edit' ? excludedFrom(dialog.collection.name) : (dialog.excluded ?? [])}
           games={games}
           userData={userData}
           names={names}
           now={today}
           checkName={(input) => checkCollectionName(input, names, dialog.kind === 'edit' ? dialog.collection.name : undefined)}
-          onSave={(next, keep) => void (dialog.kind === 'edit' ? updateCollection(dialog.collection, next, keep) : createCollection(next))}
+          onSave={(next, keep, excluded) => void (dialog.kind === 'edit'
+            ? updateCollection(dialog.collection, next, keep, excludedFrom(dialog.collection.name).filter((id) => !excluded.includes(id)))
+            : createCollection(next, [], excluded))}
           onClose={closeDialog}
         />
       )}
       {dialog?.kind === 'createWith' && (
-        <NameDialog title="New collection" confirm="Create and add" check={checkName} onClose={closeDialog} onSubmit={(name) => void createCollection({ name }, dialog.ids)}>
-          <p>{nameGames(dialog.ids)} will be in it. You can add rules later so that it fills itself.</p>
+        <NameDialog title="New collection" confirm={dialog.from ? 'Create and move' : 'Create and add'} check={checkName} onClose={closeDialog}
+          onSubmit={(name) => void createCollection({ name }, dialog.ids).then((made) => { if (made && dialog.from) removeFromCollection(dialog.ids, dialog.from) })}>
+          <p>{nameGames(dialog.ids)} will be in it{dialog.from && `, and no longer in ${dialog.from.name}`}. You can add rules later so that it fills itself.</p>
         </NameDialog>
       )}
       {dialog?.kind === 'saveView' && (
@@ -497,9 +542,9 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
           confirm="Save collection"
           initial={suggestName(dialog.automatic, names)}
           check={checkName}
-          aside={<button type="button" className="link" onClick={() => setDialog({ kind: 'create', automatic: dialog.automatic })}>Edit rules first</button>}
+          aside={<button type="button" className="link" onClick={() => setDialog({ kind: 'create', automatic: dialog.automatic, excluded: dialog.excluded })}>Edit rules first</button>}
           onClose={closeDialog}
-          onSubmit={(name) => void createCollection({ name, automatic: dialog.automatic })}
+          onSubmit={(name) => void createCollection({ name, automatic: dialog.automatic }, [], dialog.excluded)}
         >
           <p>It holds the games that match these rules, and updates by itself.</p>
           <ul className="rule-list">{dialog.automatic.rules.map((rule) => <li key={JSON.stringify(rule)}>{describeRule(rule)}</li>)}</ul>
@@ -517,16 +562,6 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       {dialog?.kind === 'delete' && (
         <Dialog title={`Delete “${dialog.collection.name}”?`} confirm="Delete collection" danger onClose={closeDialog} onConfirm={() => { closeDialog(); void run('collections', () => api.deleteCollection(dialog.collection.name)) }}>
           <p>Only the collection is deleted. Its games stay in your library.</p>
-        </Dialog>
-      )}
-      {dialog?.kind === 'heldByRules' && (
-        <Dialog title={`${nameGames(dialog.ids)} can’t be removed by hand`} confirm="Edit rules" onClose={closeDialog} onConfirm={() => setDialog({ kind: 'edit', collection: dialog.collection })}>
-          <p>{dialog.ids.length === 1 ? 'It is' : 'They are'} in {dialog.collection.name} because of {dialog.automatic.match === 'any' && dialog.ids.length > 1 ? 'one or more of these rules' : 'these rules'}:</p>
-          <ul className="rule-list">
-            {(dialog.ids.length === 1 ? reasons(dialog.automatic, byId.get(dialog.ids[0]!)!, userData[dialog.ids[0]!], today) : dialog.automatic.rules)
-              .map((rule) => <li key={JSON.stringify(rule)}>{describeRule(rule)}</li>)}
-          </ul>
-          <p>Change the rules to leave {dialog.ids.length === 1 ? 'it' : 'them'} out.</p>
         </Dialog>
       )}
       {dialog?.kind === 'uninstall' && (

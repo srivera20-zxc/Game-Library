@@ -21,6 +21,7 @@ interface Props {
   games: Game[]
   userData: UserData
   layout: 'grid' | 'list'
+  coverSize: number
   sort: Sort
   now: number
   openId: string | undefined
@@ -33,7 +34,7 @@ interface Props {
   onFavourite: (game: Game) => void
 }
 
-export function Games({ label, resetKey, games, userData, layout, sort, now, openId, selection, onSelection, onMenu, onSort, onOpen, onFavourite }: Props) {
+export function Games({ label, resetKey, games, userData, layout, coverSize, sort, now, openId, selection, onSelection, onMenu, onSort, onOpen, onFavourite }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState({ width: 0, height: 0 })
@@ -42,7 +43,7 @@ export function Games({ label, resetKey, games, userData, layout, sort, now, ope
   const moveFocus = useRef(false)
 
   const list = layout === 'list'
-  const { columns, tileWidth, rowHeight } = list ? listLayout(box.width) : gridLayout(box.width)
+  const { columns, tileWidth, rowHeight } = list ? listLayout(box.width) : gridLayout(box.width, coverSize)
   const rowCount = Math.ceil(games.length / columns)
   const active = Math.max(0, games.findIndex((game) => game.id === activeId))
   const activeRow = Math.floor(active / columns)
@@ -228,6 +229,7 @@ export function Games({ label, resetKey, games, userData, layout, sort, now, ope
       role="grid"
       aria-label={`${label}, ${gameCount(games.length)}`}
       aria-multiselectable={selection !== undefined}
+      data-small={(!list && tileWidth < 132) || undefined}
       data-selecting={selection !== undefined || undefined}
       aria-rowcount={rowCount + (list ? 1 : 0)}
       onScroll={onScroll}

@@ -1,4 +1,4 @@
-import { asksForCatalogue, createMatcher, isCatalogueOnly, isInByHand, LIMITS, normalise, parseAutomatic, PLAYERS, sameName, startOfDay, type Players } from '../../shared/collections'
+import { asksForCatalogue, createMatcher, isCatalogueOnly, isExcluded, isInByHand, LIMITS, normalise, parseAutomatic, PLAYERS, sameName, startOfDay, type Players } from '../../shared/collections'
 import type { Collection, CollectionRule, Game, StoreId, UserDataChange, UserGameData } from '../../shared/types'
 
 export type UserData = Record<string, UserGameData>
@@ -230,26 +230,66 @@ export function checkCollectionName(input: string, existing: string[], current?:
 export interface Edit {
   /** Only the games that really change, so that undoing leaves the others as they were. */
   ids: string[]
-  change: UserDataChange
-  undo: UserDataChange
+  /** One step for the games that need the same change and the same undo. */
+  steps: { ids: string[]; change: UserDataChange; undo: UserDataChange }[]
 }
 
-export type Flag = 'favourite' | 'hidden' | 'finished' | 'hdr'
+export type Flag = 'favourite' | 'hidden' | 'finished'
 
-export const planFlag = (userData: UserData, ids: string[], flag: Flag, on: boolean): Edit => ({
-  ids: ids.filter((id) => (userData[id]?.[flag] === true) !== on),
-  change: { [flag]: on },
-  undo: { [flag]: !on }
-})
-
-export function planMembership(userData: UserData, ids: string[], name: string, member: boolean): Edit {
-  const add: UserDataChange = { addToCollections: [name] }
-  const remove: UserDataChange = { removeFromCollections: [name] }
-  return {
-    ids: ids.filter((id) => isInByHand(name, userData[id]) !== member),
-    change: member ? add : remove,
-    undo: member ? remove : add
+/** `plan` gives undefined for a game that is already as wanted. */
+function planEach(ids: string[], plan: (id: string) => [change: UserDataChange, undo: UserDataChange] | undefined): Edit {
+  const steps = new Map<string, Edit['steps'][number]>()
+  const changed: string[] = []
+  for (const id of ids) {
+    const planned = plan(id)
+    if (!planned) continue
+    changed.push(id)
+    const key = JSON.stringify(planned)
+    const step = steps.get(key)
+    if (step) step.ids.push(id)
+    else steps.set(key, { ids: [id], change: planned[0], undo: planned[1] })
   }
+  return { ids: changed, steps: [...steps.values()] }
+}
+
+export const planFlag = (userData: UserData, ids: string[], flag: Flag, on: boolean): Edit =>
+  planEach(ids, (id) => ((userData[id]?.[flag] === true) === on ? undefined : [{ [flag]: on }, { [flag]: !on }]))
+
+/** `fromCollections`: the games whose collections turn HDR on. A game that ends up the same as them follows them again. */
+export const planHdr = (userData: UserData, ids: string[], fromCollections: ReadonlySet<string>, on: boolean): Edit =>
+  planEach(ids, (id) => {
+    const before = userData[id]?.hdr
+    const byDefault = fromCollections.has(id)
+    return (before ?? byDefault) === on ? undefined : [{ hdr: on === byDefault ? null : on }, { hdr: before ?? null }]
+  })
+
+/**
+ * Games that the rules would add are excluded when they are removed, because they would come straight back.
+ * `byRules`: whether the rules match a game, leaving aside exclusions.
+ */
+export const planMembership = (userData: UserData, ids: string[], name: string, member: boolean, byRules: (id: string) => boolean): Edit =>
+  planEach(ids, (id) => {
+    const [hand, excluded] = [isInByHand(name, userData[id]), isExcluded(name, userData[id])]
+    const nextExcluded = member ? false : excluded || byRules(id)
+    // Lifting the exclusion is enough when the rules then add the game.
+    const nextHand = member && (hand || !(excluded && byRules(id)))
+    if (hand === nextHand && excluded === nextExcluded) return undefined
+    const step = (toHand: boolean, toExcluded: boolean): UserDataChange => ({
+      ...(hand !== nextHand && { [toHand ? 'addToCollections' : 'removeFromCollections']: [name] }),
+      ...(excluded !== nextExcluded && { [toExcluded ? 'excludeFrom' : 'includeIn']: [name] })
+    })
+    return [step(nextHand, nextExcluded), step(hand, excluded)]
+  })
+
+/** Adds to one collection and removes from the other as one change, with one undo. */
+export function planMove(userData: UserData, ids: string[], from: { name: string; byRules: (id: string) => boolean }, to: { name: string; byRules: (id: string) => boolean }): Edit {
+  if (sameName(from.name, to.name)) return { ids: [], steps: [] }
+  return planEach(ids, (id) => {
+    const [added] = planMembership(userData, [id], to.name, true, to.byRules).steps
+    const [removed] = planMembership(userData, [id], from.name, false, from.byRules).steps
+    // The two never use the same field, because adding and removing are each other's opposite.
+    return added || removed ? [{ ...added?.change, ...removed?.change }, { ...added?.undo, ...removed?.undo }] : undefined
+  })
 }
 
 export interface Selection {

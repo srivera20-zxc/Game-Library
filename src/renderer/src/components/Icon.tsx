@@ -17,6 +17,7 @@ const PATHS = {
   plus: <path d="M12 5v14M5 12h14" />,
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   automatic: <path d="M13 3.5 5.5 13.5h5.8L10.5 20.5 18.5 10h-6z" />,
+  move: <path d="M4 12h15m-5-5 5 5-5 5" />,
   screen: <path d="M3.5 5h17v11.5h-17zM8.5 20h7M12 16.5V20" />,
   flag: <path d="M6 21V4m0 .5h12.5l-3 4.2 3 4.3H6" />,
   filter: <path d="M4 7h16M7 12h10M10 17h4" />,

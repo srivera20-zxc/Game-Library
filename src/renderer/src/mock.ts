@@ -91,7 +91,7 @@ const OK: Result = { ok: true }
 
 const all = (...rules: CollectionRule[]): Collection['automatic'] => ({ match: 'all', rules })
 const SAMPLE: Collection[] = [
-  { name: 'Co-op' },
+  { name: 'Co-op', hdr: true },
   { name: 'Backlog', automatic: all({ field: 'playtime', is: 'atMost', minutes: 120 }, { field: 'finished', is: false }) },
   { name: 'Quick puzzles', automatic: { match: 'any', rules: [{ field: 'genre', anyOf: ['Puzzle', 'Platformer'] }, { field: 'title', contains: 'balatro' }] } }
 ]
@@ -126,6 +126,7 @@ export function createMock(): LibraryApi {
     for (const i of [1, 7, 9, 16]) userData[games[i]!.id] = { favourite: true }
     for (const i of [2, 6, 23, 24]) userData[games[i]!.id] = { ...userData[games[i]!.id], collections: ['Co-op'] }
     userData[games[33]!.id] = { hidden: true }
+    for (const i of [4, 10]) userData[games[i]!.id] = { ...userData[games[i]!.id], excludedFrom: ['Backlog'] }
     for (const i of [0, 1]) userData[games[i]!.id] = { ...userData[games[i]!.id], hdr: true }
     for (const i of [2, 3, 7, 15, 34]) userData[games[i]!.id] = { ...userData[games[i]!.id], finished: true }
   }

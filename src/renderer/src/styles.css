@@ -153,6 +153,7 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var
 .save-view { color: var(--accent); }
 @container (max-width: 700px) { .toolbar .direction { display: none; } .toolbar .button.compact:has(.direction) { padding: 0 var(--space-2); } }
 .view-rules { display: flex; align-items: center; gap: var(--space-2); margin: 0 var(--space-5) var(--space-3); color: var(--muted); }
+.view-rules > label { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; white-space: nowrap; }
 .view-rules > .icon { width: 16px; height: 16px; }
 .view-rules > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .selection-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-5); background: var(--surface); border-top: 1px solid var(--line); }
@@ -180,6 +181,15 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var
 .canvas { position: relative; }
 .row { position: absolute; inset: 0 0 auto; }
 .grid-row { display: flex; }
+.cover-size { width: 92px; margin: 0 var(--space-1); accent-color: var(--accent); cursor: pointer; }
+@container (max-width: 560px) { .cover-size { display: none; } }
+/* Small covers have no room for words next to the store. */
+[data-small] .tile-title { font-size: var(--small); }
+[data-small] .tile-meta { gap: var(--space-1); }
+[data-small] .tile-meta .badge { overflow: hidden; text-overflow: ellipsis; }
+[data-small] .tile-meta .installed { font-size: 0; }
+[data-small] .tile-cover .finished { padding: 0 5px; font-size: 0; }
+[data-small] .cover-title { inset: var(--space-2); font-size: 12px; }
 .cover { position: relative; display: block; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--radius); background: hsl(var(--hue, 210) 14% 22%); }
 .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .cover-title { position: absolute; inset: var(--space-4) var(--space-3); font-size: 17px; font-weight: 600; line-height: 1.25; overflow: hidden; overflow-wrap: break-word; color: hsl(var(--hue) 20% 86%); }
@@ -268,6 +278,10 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var
 .facts dt { color: var(--muted); }
 .facts dd { text-align: right; }
 .facts input { display: block; }
+.facts small { display: block; font-size: var(--small); }
+.hdr-lists { margin-top: var(--space-2); }
+.hdr-lists > div { display: flex; gap: var(--space-3); padding: 2px 0; }
+.hdr-lists dt { flex: none; width: 90px; color: var(--muted); }
 .description { margin-top: var(--space-4); color: #c9ced2; white-space: pre-line; }
 .check { display: flex; align-items: center; gap: var(--space-3); min-height: 30px; }
 .check span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -358,6 +372,9 @@ input[type='radio'] { width: 16px; height: 16px; margin: 0; padding: 0; accent-c
 .preview-covers > span { width: 62px; flex: none; }
 .preview-covers .cover-title { inset: 6px 5px; font-size: 10px; }
 .preview-note { display: flex; gap: var(--space-2); margin-top: var(--space-3) !important; }
+.excluded { margin-top: var(--space-5); }
+.excluded .start-list { margin-top: var(--space-2); }
+.editor-options { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--line); }
 .preview-note .icon { width: 16px; height: 16px; margin-top: 2px; }
 .preview .check { margin-top: var(--space-2); }
 

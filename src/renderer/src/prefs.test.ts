@@ -2,14 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_PREFS, loadPrefs, moveEmptyCollections, parsePrefs, savePrefs } from './prefs'
 
 it('restores what was saved', () => {
-  const saved = { ...DEFAULT_PREFS, layout: 'list' as const, sort: { key: 'size' as const, descending: true }, view: { kind: 'collection' as const, name: 'RPG' } }
+  const saved = { ...DEFAULT_PREFS, layout: 'list' as const, coverSize: 0, sort: { key: 'size' as const, descending: true }, view: { kind: 'collection' as const, name: 'RPG' } }
   expect(parsePrefs(JSON.stringify(saved))).toEqual(saved)
   expect(parsePrefs('{"view":{"kind":"finished"},"sort":{"key":"added","descending":true}}')).toMatchObject({ view: { kind: 'finished' }, sort: { key: 'added' } })
 })
 it('falls back per field when the saved data is damaged', () => {
   expect(parsePrefs('{oops')).toEqual(DEFAULT_PREFS)
   expect(parsePrefs(null)).toEqual(DEFAULT_PREFS)
-  expect(parsePrefs('{"layout":"list","sort":{"key":"colour"},"view":{"kind":"x"}}')).toEqual({ ...DEFAULT_PREFS, layout: 'list' })
+  expect(parsePrefs('{"layout":"list","coverSize":9,"sort":{"key":"colour"},"view":{"kind":"x"}}')).toEqual({ ...DEFAULT_PREFS, layout: 'list' })
 })
 
 describe('collections that older versions kept in the browser storage', () => {

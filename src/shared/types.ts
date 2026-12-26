@@ -69,10 +69,12 @@ export interface UserGameData {
   favourite?: boolean
   hidden?: boolean
   finished?: boolean
-  /** Play turns on HDR on the main display first. */
+  /** Whether Play turns on HDR on the main display first. Missing when the game follows its collections. */
   hdr?: boolean
   /** Names of the collections this game was added to by hand. */
   collections?: string[]
+  /** Names of the automatic collections whose rules skip this game. */
+  excludedFrom?: string[]
 }
 
 /** One change applied to many games. Omitted fields stay as they are. */
@@ -80,9 +82,13 @@ export interface UserDataChange {
   favourite?: boolean
   hidden?: boolean
   finished?: boolean
-  hdr?: boolean
+  /** null: follow the collections again. */
+  hdr?: boolean | null
   addToCollections?: string[]
   removeFromCollections?: string[]
+  /** Keeps the rules of these collections from adding the games. Being added by hand still counts. */
+  excludeFrom?: string[]
+  includeIn?: string[]
 }
 
 /**
@@ -109,6 +115,8 @@ export interface Collection {
    * Games added by hand are in it too. Omitted for a collection filled only by hand.
    */
   automatic?: { match: 'all' | 'any'; rules: CollectionRule[] }
+  /** Play turns on HDR for the games in it, unless a game says otherwise. */
+  hdr?: boolean
 }
 
 export interface Settings {

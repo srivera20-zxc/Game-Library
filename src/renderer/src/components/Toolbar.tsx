@@ -4,6 +4,7 @@ import { CHIP_FILTERS, naturalSort, NO_FILTERS, PLAYTIMES, type ChipKey, type Ch
 import { GenrePicker } from './GenrePicker'
 import { Icon } from './Icon'
 import { Popover } from './Popup'
+import { TILE_SCALES } from '../windowing'
 
 const SORT_LABELS: Record<SortKey, string> = { name: 'Name', added: 'Recently added', playtime: 'Playtime', lastPlayed: 'Last played', size: 'Size' }
 
@@ -42,6 +43,7 @@ interface Props {
   genres: GenreCount[]
   sort: Sort
   layout: 'grid' | 'list'
+  coverSize: number
   selecting: boolean
   /** Undefined where the games shown cannot become a collection. */
   onSaveView: (() => void) | undefined
@@ -49,6 +51,7 @@ interface Props {
   onFilters: (patch: Partial<Filters>) => void
   onSort: (sort: Sort) => void
   onLayout: (layout: 'grid' | 'list') => void
+  onCoverSize: (size: number) => void
   onSelecting: () => void
   onLeaveSearch: () => void
 }
@@ -135,6 +138,9 @@ export function Toolbar(props: Props) {
           <Icon name="arrow" className={sort.descending ? '' : 'flipped'} />
           <span className="direction">{direction}</span>
         </button>
+        {layout === 'grid' && (
+          <input type="range" className="cover-size" aria-label="Cover size" title="Cover size. Smaller covers show more games at once" min={0} max={TILE_SCALES.length - 1} step={1} value={props.coverSize} onChange={(event) => props.onCoverSize(Number(event.target.value))} />
+        )}
         <div className="segmented" role="group" aria-label="Layout">
           <button type="button" aria-label="Grid" title="Grid" aria-pressed={layout === 'grid'} onClick={() => onLayout('grid')}><Icon name="catalogue" /></button>
           <button type="button" aria-label="List" title="List" aria-pressed={layout === 'list'} onClick={() => onLayout('list')}><Icon name="list" /></button>

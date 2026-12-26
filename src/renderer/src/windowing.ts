@@ -8,8 +8,13 @@ export const GAP = 20
 const CAPTION = 52
 const LIST_ROW = 56
 
-export function gridLayout(width: number): GridLayout {
-  const target = width >= 1700 ? 200 : width >= 1000 ? 172 : 148
+/** How large the covers are compared to the usual size, from the most games in view to the fewest. */
+export const TILE_SCALES = [0.55, 0.75, 1, 1.35, 1.8] as const
+export const USUAL_SCALE = 2
+
+/** `scale`: a place in TILE_SCALES. */
+export function gridLayout(width: number, scale = USUAL_SCALE): GridLayout {
+  const target = (width >= 1700 ? 200 : width >= 1000 ? 172 : 148) * (TILE_SCALES[scale] ?? 1)
   const columns = Math.max(1, Math.floor((width + GAP) / (target + GAP)))
   const tileWidth = Math.max(0, (width - GAP * (columns - 1)) / columns)
   return { columns, tileWidth, rowHeight: Math.round(tileWidth * 1.5) + CAPTION + GAP }

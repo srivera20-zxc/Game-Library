@@ -3,7 +3,7 @@ import { changeGames, type UserData as SavedData } from '../../main/user-data'
 import { collectionMembers } from '../../shared/collections'
 import type { Collection, Game, UserDataChange } from '../../shared/types'
 import {
-  checkCollectionName, countChoices, countGames, countGenres, filterGames, filtersFor, gamesInView, NO_FILTERS, NOTHING_SELECTED, planFlag, planMembership,
+  checkCollectionName, countChoices, countGames, countGenres, filterGames, filtersFor, gamesInView, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove,
   rulesForView, selectRange, sortGames, toggleGame, type Edit, type Filters, type Sort, type UserData, type View
 } from './library'
 
@@ -171,27 +171,59 @@ describe('saving a view as a collection', () => {
 
 describe('changing many games', () => {
   const saved: SavedData = {
-    games: { 'steam:1': { finished: true, collections: ['RPG'] }, 'steam:2': { favourite: true } },
-    collections: [{ name: 'RPG' }]
+    games: {
+      'steam:1': { finished: true, collections: ['RPG'] },
+      'steam:2': { favourite: true, hdr: false },
+      'steam:4': { excludedFrom: ['RPG'], hdr: true }
+    },
+    collections: [{ name: 'RPG' }, { name: 'Next' }]
   }
   const all = ['steam:1', 'steam:2', 'steam:3']
-  const apply = (data: SavedData, edit: Edit, change: UserDataChange): SavedData => {
-    const result = changeGames(data, edit.ids, change)
-    if (!result.ok) throw new Error(result.error)
-    return result.data
-  }
+  const more = [...all, 'steam:4']
+  const byRules = (id: string) => id === 'steam:3' || id === 'steam:4'
+  const never = () => false
+  const apply = (data: SavedData, edit: Edit, which: 'change' | 'undo'): SavedData =>
+    edit.steps.reduce((before, step) => {
+      const result = changeGames(before, step.ids, step[which])
+      if (!result.ok) throw new Error(result.error)
+      return result.data
+    }, data)
   it.each<[string, Edit, number]>([
     ['finished', planFlag(saved.games, all, 'finished', true), 2],
     ['not finished', planFlag(saved.games, all, 'finished', false), 1],
     ['favourite', planFlag(saved.games, all, 'favourite', true), 2],
     ['hidden', planFlag(saved.games, all, 'hidden', true), 3],
-    ['added to a collection', planMembership(saved.games, all, 'rpg', true), 2],
-    ['removed from a collection', planMembership(saved.games, all, 'RPG', false), 1]
+    ['added to a collection', planMembership(saved.games, all, 'rpg', true, never), 2],
+    ['removed from a collection', planMembership(saved.games, all, 'RPG', false, never), 1],
+    ['added where the rules skip one', planMembership(saved.games, more, 'RPG', true, byRules), 3],
+    ['removed where the rules add one', planMembership(saved.games, more, 'RPG', false, byRules), 2],
+    ['moved', planMove(saved.games, more, { name: 'RPG', byRules }, { name: 'Next', byRules: never }), 4],
+    ['HDR on', planHdr(saved.games, more, new Set(['steam:2']), true), 3],
+    ['HDR off', planHdr(saved.games, more, new Set(['steam:3']), false), 2]
   ])('undoes %s exactly, also for games that already had it', (_name, edit, changed) => {
     expect(edit.ids).toHaveLength(changed)
-    const after = apply(saved, edit, edit.change)
+    const after = apply(saved, edit, 'change')
     expect(after).not.toEqual(saved)
-    expect(apply(after, edit, edit.undo)).toEqual(saved)
+    expect(apply(after, edit, 'undo')).toEqual(saved)
+  })
+  it('excludes a removed game only when the rules would add it again', () => {
+    const { games } = apply(saved, planMembership(saved.games, all, 'RPG', false, byRules), 'change')
+    expect(games['steam:1']).toEqual({ finished: true })
+    expect(games['steam:3']).toEqual({ excludedFrom: ['RPG'] })
+  })
+  it('lets an excluded game back in through the rules, or by hand when they do not match', () => {
+    expect(apply(saved, planMembership(saved.games, ['steam:4'], 'RPG', true, byRules), 'change').games['steam:4']).toEqual({ hdr: true })
+    expect(apply(saved, planMembership(saved.games, ['steam:4'], 'RPG', true, never), 'change').games['steam:4']).toEqual({ hdr: true, collections: ['RPG'] })
+  })
+  it('moves a game out of one collection and into the other', () => {
+    const { games } = apply(saved, planMove(saved.games, ['steam:1', 'steam:3'], { name: 'RPG', byRules }, { name: 'Next', byRules: never }), 'change')
+    expect(games['steam:1']).toEqual({ finished: true, collections: ['Next'] })
+    expect(games['steam:3']).toEqual({ collections: ['Next'], excludedFrom: ['RPG'] })
+    expect(planMove(saved.games, all, { name: 'RPG', byRules }, { name: 'rpg', byRules }).ids).toEqual([])
+  })
+  it('lets a game follow its collections again when it no longer differs from them', () => {
+    const { games } = apply(saved, planHdr(saved.games, ['steam:2'], new Set(['steam:2']), true), 'change')
+    expect(games['steam:2']).toEqual({ favourite: true })
   })
 })
 

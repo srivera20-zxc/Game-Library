@@ -14,9 +14,11 @@ describe('input from the interface', () => {
     expect(readCollection({ name: ' RPG ', automatic: { match: 'all', rules: [{ field: 'genre', anyOf: ['RPG'] }] } })).toEqual({
       name: 'RPG', automatic: { match: 'all', rules: [{ field: 'genre', anyOf: ['RPG'] }] }
     })
+    expect(readCollection({ name: 'Mine', hdr: true })).toEqual({ name: 'Mine', hdr: true })
     expect(readSettingsPatch({ market: 'se', language: 'sv-SE' })).toEqual({ market: 'SE', language: 'sv-se' })
     expect(readSettingsPatch({ hdrOffAfter: false })).toEqual({ hdrOffAfter: false })
     expect(readUserDataChange({ hdr: true })).toEqual({ hdr: true })
+    expect(readUserDataChange({ hdr: null, excludeFrom: [' RPG '], includeIn: ['Next'] })).toEqual({ hdr: null, excludeFrom: ['RPG'], includeIn: ['Next'] })
     expect(readSteamApiKey(` ${'aB'.repeat(16)} `)).toBe('aB'.repeat(16))
   })
 
@@ -37,6 +39,7 @@ describe('input from the interface', () => {
     ['one bad id among many', () => readGameIds(['steam:1', 'gog:2'])],
     ['selection above 5,000', () => readGameIds(Array(5001).fill('steam:1'))],
     ['collection field', () => readCollection({ name: 'x', games: [] })],
+    ['collection option', () => readCollection({ name: 'x', hdr: 'yes' })],
     ['collection list', () => readCollection([])],
     ['rule', () => readCollection({ name: 'x', automatic: { match: 'all', rules: [{ field: 'installed', is: 1 }] } })],
     ['number of rules', () => readCollection({ name: 'x', automatic: { match: 'all', rules: Array(21).fill({ field: 'installed', is: true }) } })],
