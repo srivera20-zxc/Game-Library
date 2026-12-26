@@ -10,6 +10,8 @@ export interface Prefs {
   recentSort: Sort
   view: View
   steamHintDismissed: boolean
+  /** Whether the user has seen that things were moved to Tools and extras. */
+  extrasHintDismissed: boolean
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -18,7 +20,8 @@ export const DEFAULT_PREFS: Prefs = {
   sort: naturalSort('name'),
   recentSort: naturalSort('lastPlayed'),
   view: { kind: 'library' },
-  steamHintDismissed: false
+  steamHintDismissed: false,
+  extrasHintDismissed: false
 }
 
 const KEY = 'game-library.view'
@@ -56,7 +59,8 @@ export function parsePrefs(text: string | null): Prefs {
     sort: parseSort(saved.sort, DEFAULT_PREFS.sort),
     recentSort: parseSort(saved.recentSort, DEFAULT_PREFS.recentSort),
     view: parseView(saved.view),
-    steamHintDismissed: saved.steamHintDismissed === true
+    steamHintDismissed: saved.steamHintDismissed === true,
+    extrasHintDismissed: saved.extrasHintDismissed === true
   }
 }
 

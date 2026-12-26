@@ -22,6 +22,7 @@ function compact(entry: UserGameData): UserGameData | undefined {
   if (entry.favourite) next.favourite = true
   if (entry.hidden) next.hidden = true
   if (entry.finished) next.finished = true
+  if (entry.isGame !== undefined) next.isGame = entry.isGame
   // Off is kept too, because it can differ from the game's collections.
   if (entry.hdr !== undefined) next.hdr = entry.hdr
   if (entry.collections?.length) next.collections = [...new Set(entry.collections)]
@@ -45,17 +46,20 @@ function mapNames(games: UserData['games'], change: (names: string[]) => string[
 const find = (data: UserData, name: string): Collection | undefined => data.collections.find((collection) => sameName(collection.name, name))
 
 export function changeGames(data: UserData, ids: string[], change: UserDataChange): Change {
-  const { addToCollections = [], removeFromCollections = [], excludeFrom = [], includeIn = [], hdr, ...flags } = change
+  const { addToCollections = [], removeFromCollections = [], excludeFrom = [], includeIn = [], hdr, isGame, ...flags } = change
   const added = addToCollections.map((name) => find(data, name)?.name)
   const excluded = excludeFrom.map((name) => find(data, name)?.name)
   if (!added.every((name) => name !== undefined) || !excluded.every((name) => name !== undefined)) return GONE
   const without = (names: string[] = [], gone: string[]) => names.filter((name) => !gone.some((other) => sameName(other, name)))
+  const claimsGame = flags.favourite || flags.finished || added.length > 0
   const games = { ...data.games }
   for (const id of ids) {
     const entry = games[id] ?? {}
     const next = compact({
       ...entry,
       ...flags,
+      // Otherwise "Not a game" would keep it out of the place that it was just put in.
+      isGame: isGame === undefined ? (claimsGame && entry.isGame === false ? undefined : entry.isGame) : (isGame ?? undefined),
       hdr: hdr === undefined ? entry.hdr : (hdr ?? undefined),
       collections: [...without(entry.collections, removeFromCollections), ...added],
       excludedFrom: [...without(entry.excludedFrom, includeIn), ...excluded]
@@ -103,7 +107,7 @@ function parseGames(raw: unknown): UserData['games'] | undefined {
     ([id, entry]) =>
       isGameId(id) &&
       isObject(entry) &&
-      [entry.favourite, entry.hidden, entry.finished].every((flag) => flag === undefined || typeof flag === 'boolean') &&
+      [entry.favourite, entry.hidden, entry.finished, entry.isGame].every((flag) => flag === undefined || typeof flag === 'boolean') &&
       [undefined, true, false, 'always', 'never'].includes(entry.hdr as string | boolean | undefined) &&
       [entry.collections, entry.excludedFrom].every((names) => names === undefined || (Array.isArray(names) && names.every((name) => typeof name === 'string')))
   )

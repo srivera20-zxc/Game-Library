@@ -1,5 +1,6 @@
 /** Rules in words, and ready-made ones. */
 import { createMatcher, isCatalogueOnly, isNeverPlayed, LIMITS, sameName, type Automatic, type RuleField } from '../../shared/collections'
+import { isSetAside } from '../../shared/extras'
 import type { CollectionRule, Game } from '../../shared/types'
 import { capitalise, formatPlaytime, formatSize, PLAYERS_TEXT, STORES } from './format'
 import { countGenres, type UserData } from './library'
@@ -110,7 +111,7 @@ export function startingPoints(games: Game[], userData: UserData, now: number): 
   const ready = STARTING_POINTS.map(({ works, ...point }) => ({ ...point, works, count: count(point.automatic) }))
     .filter(({ works, count }) => (works ? games.some(works) : count > 0))
     .map(({ name, automatic, count }) => ({ name, automatic, count }))
-  const genres = countGenres(games.filter((game) => !isCatalogueOnly(game) && !userData[game.id]?.hidden))
+  const genres = countGenres(games.filter((game) => !isCatalogueOnly(game) && !isSetAside(game, userData[game.id])))
     .slice(0, 12)
     .map(({ name, count }) => ({ name, automatic: all({ field: 'genre', anyOf: [name] }), count }))
   return { ready, genres }
@@ -231,7 +232,7 @@ export function previewRules(automatic: Automatic, games: Game[], userData: User
     const outcome = matcher.check(game, data)
     if (outcome === 'in') found.push(game)
     else if (outcome === 'unknown') for (const field of matcher.missing(game, data)) missing.set(field, (missing.get(field) ?? 0) + 1)
-    else if (isCatalogueOnly(game) && !data?.hidden && matcher.matches(game, data)) catalogue++
+    else if (isCatalogueOnly(game) && !isSetAside(game, data) && matcher.matches(game, data)) catalogue++
   }
   return { games: found, unknown: EXPLAINED.flatMap((field) => (missing.has(field) ? [{ field, count: missing.get(field)! }] : [])), catalogue }
 }

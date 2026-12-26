@@ -1,6 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { join, normalize } from 'node:path'
-import type { InstalledGame, LibraryGame, PlayMode, Provider } from '../../shared/types'
+import type { Game, InstalledGame, LibraryGame, PlayMode, Provider } from '../../shared/types'
 import {
   asArray,
   asCount,
@@ -25,6 +25,9 @@ const ART = 'https://shared.steamstatic.com/store_item_assets/'
 const STATE_INSTALLED = 4
 const STORE_TYPE_SOFTWARE = 6
 const STORE_TYPE_MUSIC = 11
+/** Games, demos and mods are played. Films, extra content, software, betas and tools are not games. */
+const PLAYED_TYPES = [0, 1, 2]
+const EXTRA_TYPES = [3, 4, 5, STORE_TYPE_SOFTWARE, 7, 8, 9, 10, 12, 13, 14]
 const TAG_LIST = 'https://api.steampowered.com/IStoreService/GetTagList/v1/?language=english'
 const NOT_GAMES = new Set(['228980', '250820'])
 const NOT_GAME_NAME =
@@ -195,11 +198,17 @@ export function mapSteamOwnedGames(
         access: 'owned',
         playtimeMinutes: asCount(game.playtime_forever),
         lastPlayedAt: steamTime(game.rtime_last_played),
+        kind: kindOf(item?.type),
         ...detailsOf(item, tagNames),
         ...art(appId, item)
       }
     ]
   })
+}
+
+function kindOf(type: number | undefined): Game['kind'] {
+  if (type === undefined) return undefined
+  return PLAYED_TYPES.includes(type) ? 'game' : EXTRA_TYPES.includes(type) ? 'extra' : undefined
 }
 
 function detailsOf(item: SteamStoreItem | undefined, tagNames: ReadonlyMap<number, string>): Pick<LibraryGame, 'genres' | 'modes' | 'indie'> {
@@ -309,6 +318,7 @@ export function createSteamProvider({ system = realSystem, steamPath, fetchOwned
               sizeBytes: entry.sizeBytes,
               lastPlayedAt: entry.lastPlayedAt,
               neverPlayed: entry.neverPlayed,
+              kind: kindOf(item?.type),
               ...detailsOf(item, tagNames),
               ...art(entry.appId, item)
             }

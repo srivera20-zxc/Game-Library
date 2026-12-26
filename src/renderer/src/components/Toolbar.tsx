@@ -35,7 +35,8 @@ const labelOf = (key: ControlKey, value: string): string | undefined =>
 
 interface Props {
   title: string
-  count: number
+  /** For example `5 games`. */
+  count: string
   /** Already without the filters that have no control in this view. */
   filters: Filters
   controls: ControlKey[]
@@ -73,7 +74,7 @@ export function Toolbar(props: Props) {
     <header className="toolbar">
       <div className="toolbar-row">
         <h1 title={title}>{title}</h1>
-        <span className="toolbar-count" role="status">{gameCount(count)}</span>
+        <span className="toolbar-count" role="status">{count}</span>
         <div className="search">
           <Icon name="search" />
           <input

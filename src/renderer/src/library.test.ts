@@ -3,7 +3,7 @@ import { changeGames, type UserData as SavedData } from '../../main/user-data'
 import { collectionMembers } from '../../shared/collections'
 import type { Collection, Game, UserDataChange } from '../../shared/types'
 import {
-  checkCollectionName, countChoices, countGames, countGenres, filterGames, filtersFor, gamesInView, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove,
+  checkCollectionName, countChoices, FIXED_VIEWS, countGames, countGenres, filterGames, filtersFor, gamesInView, movesOf, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planIsGame, planMembership, planMove,
   rulesForView, selectRange, sortGames, toggleGame, type Edit, type Filters, type Sort, type UserData, type View
 } from './library'
 
@@ -36,6 +36,16 @@ describe('views', () => {
     expect(ids(games, { kind: 'favourites' }, {}, byName, data)).toEqual([])
     expect(ids(games, { kind: 'hidden' }, {}, byName, data)).toEqual(['owned'])
     expect(countGames(games, data, NOW)).toMatchObject({ library: 2, installed: 2, favourites: 0, finished: 0, gamepass: 2, hidden: 1 })
+  })
+  it('shows tools and extras in one place, and counts them that way', () => {
+    const played = new Date(NOW).toISOString()
+    const all = [...games, game('tool', { kind: 'extra', installed: true, lastPlayedAt: played }), game('kept', { kind: 'extra' }), game('hiddenTool', { kind: 'extra' })]
+    const data: UserData = { local: { isGame: false, favourite: true }, passOnly: { isGame: false }, kept: { favourite: true }, hiddenTool: { hidden: true } }
+    expect(ids(all, { kind: 'extras' }, {}, byName, data)).toEqual(['local', 'passOnly', 'tool'])
+    expect(ids(all, { kind: 'extras' }, { search: 'too' }, byName, data)).toEqual(['tool'])
+    expect(ids(all, { kind: 'library' }, {}, byName, data)).toEqual(['kept', 'owned', 'passInstalled'])
+    expect(countGames(all, data, NOW)).toEqual({ library: 3, installed: 1, favourites: 1, recent: 0, finished: 0, gamepass: 1, hidden: 1, extras: 3 })
+    for (const kind of FIXED_VIEWS) expect(ids(all, { kind }, {}, byName, data)).toHaveLength(countGames(all, data, NOW)[kind])
   })
   it('keeps finished games in Finished, installed or not', () => {
     const data = { passOnly: { finished: true }, local: { finished: true } }
@@ -167,6 +177,7 @@ describe('saving a view as a collection', () => {
   it('has no rules for views that rules cannot describe', () => {
     const search = { ...NO_FILTERS, search: 'x' }
     expect(rulesForView({ kind: 'hidden' }, existing, search)).toBeUndefined()
+    expect(rulesForView({ kind: 'extras' }, existing, search)).toBeUndefined()
     expect(rulesForView({ kind: 'collection', name: 'By hand' }, existing, search)).toBeUndefined()
     expect(rulesForView({ kind: 'collection', name: 'Either' }, existing, search)).toBeUndefined()
   })
@@ -177,12 +188,15 @@ describe('changing many games', () => {
     games: {
       'steam:1': { finished: true, collections: ['RPG'] },
       'steam:2': { favourite: true, hdr: false },
-      'steam:4': { excludedFrom: ['RPG'], hdr: true }
+      'steam:4': { excludedFrom: ['RPG'], hdr: true },
+      'steam:5': { isGame: false, collections: ['Next'] },
+      'steam:6': { isGame: false, favourite: true }
     },
     collections: [{ name: 'RPG' }, { name: 'Next' }]
   }
   const all = ['steam:1', 'steam:2', 'steam:3']
   const more = [...all, 'steam:4']
+  const byId = new Map([...more, 'steam:5', 'steam:6', 'steam:7'].map((id) => [id, game(id, id === 'steam:7' ? { kind: 'extra' } : {})]))
   const byRules = (id: string) => id === 'steam:3' || id === 'steam:4'
   const never = () => false
   const apply = (data: SavedData, edit: Edit, which: 'change' | 'undo'): SavedData =>
@@ -201,6 +215,12 @@ describe('changing many games', () => {
     ['added where the rules skip one', planMembership(saved.games, more, 'RPG', true, byRules), 3],
     ['removed where the rules add one', planMembership(saved.games, more, 'RPG', false, byRules), 2],
     ['moved', planMove(saved.games, more, { name: 'RPG', byRules }, { name: 'Next', byRules: never }), 4],
+    ['a favourite again', planFlag(saved.games, ['steam:5', 'steam:6'], 'favourite', true), 1],
+    ['no favourite, though not a game', planFlag(saved.games, ['steam:5', 'steam:6'], 'favourite', false), 1],
+    ['added to a collection, though not a game', planMembership(saved.games, [...all, 'steam:5', 'steam:6'], 'Next', true, never), 5],
+    ['moved, though not a game', planMove(saved.games, ['steam:5'], { name: 'Next', byRules: never }, { name: 'RPG', byRules: never }), 1],
+    ['this is a game', planIsGame(byId, saved.games, [...more, 'steam:5', 'steam:6', 'steam:7'], true), 3],
+    ['not a game', planIsGame(byId, saved.games, [...more, 'steam:5', 'steam:6', 'steam:7'], false), 4],
     ['HDR on', planHdr(saved.games, more, new Set(['steam:2']), true), 3],
     ['HDR off', planHdr(saved.games, more, new Set(['steam:3']), false), 2]
   ])('undoes %s exactly, also for games that already had it', (_name, edit, changed) => {
@@ -208,6 +228,17 @@ describe('changing many games', () => {
     const after = apply(saved, edit, 'change')
     expect(after).not.toEqual(saved)
     expect(apply(after, edit, 'undo')).toEqual(saved)
+  })
+  it('says which way a change moves things between the games and Tools and extras', () => {
+    const tools = new Map(['a', 'b', 'c'].map((id) => [id, game(id, { kind: 'extra' })]))
+    const data: UserData = { b: { favourite: true }, c: { collections: ['RPG'], isGame: false } }
+    const favourite = (on: boolean) => movesOf(planFlag(data, ['a', 'b', 'c'], 'favourite', on), tools, data)
+    expect(favourite(true)).toEqual({ toGames: 2, toExtras: 0 })
+    expect(favourite(false)).toEqual({ toGames: 0, toExtras: 1 })
+    const held: UserData = { a: { collections: ['RPG'] }, b: { collections: ['RPG'], finished: true }, c: { collections: ['RPG'], hidden: true } }
+    expect(movesOf(planMembership(held, ['a', 'b', 'c'], 'rpg', false, never), tools, held)).toEqual({ toGames: 0, toExtras: 1 })
+    // Moving on to another collection leaves it a game.
+    expect(movesOf(planMove(held, ['a'], { name: 'RPG', byRules: never }, { name: 'Next', byRules: never }), tools, held)).toEqual({ toGames: 0, toExtras: 0 })
   })
   it('excludes a removed game only when the rules would add it again', () => {
     const { games } = apply(saved, planMembership(saved.games, all, 'RPG', false, byRules), 'change')

@@ -19,6 +19,7 @@ describe('input from the interface', () => {
     expect(readSettingsPatch({ hdrOffAfter: false })).toEqual({ hdrOffAfter: false })
     expect(readUserDataChange({ hdr: true })).toEqual({ hdr: true })
     expect(readUserDataChange({ hdr: null, excludeFrom: [' RPG '], includeIn: ['Next'] })).toEqual({ hdr: null, excludeFrom: ['RPG'], includeIn: ['Next'] })
+    expect([true, false, null].map((isGame) => readUserDataChange({ isGame }))).toEqual([{ isGame: true }, { isGame: false }, { isGame: null }])
     expect(readSteamApiKey(` ${'aB'.repeat(16)} `)).toBe('aB'.repeat(16))
   })
 
@@ -47,6 +48,7 @@ describe('input from the interface', () => {
     ['HDR switch', () => readSettingsPatch({ hdrOffAfter: 'yes' })],
     ['setting that is gone', () => readSettingsPatch({ hdrOnPlay: true })],
     ['HDR choice', () => readUserDataChange({ hdr: 'sometimes' })],
+    ['word on whether it is a game', () => readUserDataChange({ isGame: 'yes' })],
     ['key', () => readSteamApiKey('short')]
   ])('rejects a bad %s', (_name, read) => {
     expect(read).toThrow(InvalidInput)

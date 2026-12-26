@@ -116,6 +116,19 @@ test('leaves out runtimes, SteamVR and soundtracks, but keeps similar names', as
   expect(games.map((game) => game.title)).toEqual(['Proton Pulse', 'Desktop Software'])
 })
 
+test('passes on whether the store calls it a game', async () => {
+  const types = { 10: 0, 11: 1, 12: 2, 20: 4, 21: 6, 22: 12, 23: 13, 30: 99 }
+  const ids = Object.keys(types).map(Number)
+  const items = Object.entries(types).map(([id, type]) => storeItem(Number(id), `App ${id}`, type))
+  // An app without a public page has an entry without details.
+  const system = fakeSystem({ fetch: answer({ response: { store_items: [...items, { id: 31, success: 15 }] } }) })
+  const manifests = Object.fromEntries([...ids, 31].map((id) => [id, manifest(id, `App ${id}`)]))
+  const expected = ['game', 'game', 'game', 'extra', 'extra', 'extra', 'extra', undefined, undefined]
+  expect((await scan(manifests, system)).games.map(({ kind }) => kind)).toEqual(expected)
+  const owned = { response: { games: [...ids, 31].map((appid) => ({ appid, name: `App ${appid}` })) } }
+  expect(mapSteamOwnedGames(owned, mapSteamStoreItems({ response: { store_items: items } })).map(({ kind }) => kind)).toEqual(expected)
+})
+
 test('takes genres from store tags, and does without them when the store fails', async () => {
   const item = (id: number, type = 0) => ({ ...storeItem(id, 'Game', type), tags: [{ tagid: 1, weight: 9 }, { tagid: 2, weight: 8 }, { tagid: 3, weight: 7 }] })
   const names = { response: { tags: [{ tagid: 1, name: 'Singleplayer' }, { tagid: 2, name: 'RPG' }, { tagid: 3, name: 'Stealth' }] } }

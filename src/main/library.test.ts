@@ -60,6 +60,11 @@ describe('merging library and installed games', () => {
     expect(isNeverPlayed(mergeGames([owned('1')], [found('1')])[0]!)).toBe(false)
   })
 
+  it('takes what the store calls it from either side, the online library first', () => {
+    const kind = (online?: Game['kind'], local?: Game['kind']) => mergeGames([owned('1', { kind: online })], [found('1', { kind: local })])[0]?.kind
+    expect([kind('game', 'extra'), kind(undefined, 'extra'), kind()]).toEqual(['game', 'extra', undefined])
+  })
+
   it('keeps installed games that the library does not list as local', () => {
     expect(mergeGames([], [found('9')])).toEqual([{ ...found('9'), access: 'local', installed: true }])
   })

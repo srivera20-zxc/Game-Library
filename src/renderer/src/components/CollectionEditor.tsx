@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { isCatalogueOnly, isInByHand, LIMITS, parseRule, type Automatic, type RuleField } from '../../../shared/collections'
+import { isSetAside } from '../../../shared/extras'
 import type { Collection, CollectionRule, Game, StoreId } from '../../../shared/types'
 import { gameCount, STORE_IDS, STORES } from '../format'
 import { countGenres, type GenreCount, type NameCheck, type UserData } from '../library'
@@ -71,7 +72,7 @@ export function CollectionEditor({ current, automatic: given, excluded: before, 
     [starts, picked, rulesKey, games, userData, now]
   )
   const byHand = useMemo(
-    () => (current ? games.filter((game) => isInByHand(current.name, userData[game.id]) && !userData[game.id]?.hidden) : []),
+    () => (current ? games.filter((game) => isInByHand(current.name, userData[game.id]) && !isSetAside(game, userData[game.id])) : []),
     [current, games, userData]
   )
   const inRules = useMemo(() => new Set(preview.games), [preview])
@@ -109,7 +110,7 @@ export function CollectionEditor({ current, automatic: given, excluded: before, 
     const others = match === 'all' ? drafts.filter((other) => other.key !== key).flatMap(({ rule }) => parseRule(rule) ?? []) : []
     const candidates = others.length > 0
       ? previewRules({ match, rules: others }, games, userData, now).games
-      : games.filter((game) => !isCatalogueOnly(game) && !userData[game.id]?.hidden)
+      : games.filter((game) => !isCatalogueOnly(game) && !isSetAside(game, userData[game.id]))
     return countGenres(candidates)
   }
 

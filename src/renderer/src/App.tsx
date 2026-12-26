@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { collectionMembers, createMatcher, isExcluded, reasons, startOfDay, type Automatic } from '../../shared/collections'
+import { collectionMembers, createMatcher, isExcluded, reasons, sameName, startOfDay, type Automatic } from '../../shared/collections'
+import { isExtra } from '../../shared/extras'
 import type { Collection, Game, GameAction, LibraryApi, LibrarySnapshot, Result } from '../../shared/types'
 import { CollectionEditor } from './components/CollectionEditor'
 import { Details } from './components/Details'
@@ -12,9 +13,9 @@ import { Settings } from './components/Settings'
 import { Sidebar, viewTitle } from './components/Sidebar'
 import { FirstRun, Loading, Notices, State, Toasts, type Notice } from './components/States'
 import { Toolbar } from './components/Toolbar'
-import { gameCount, STORES } from './format'
+import { gameCount, itemCount, STORES } from './format'
 import {
-  checkCollectionName, compareNames, countChoices, countGames, countGenres, filterGames, filterRules, filtersFor, gamesInView, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove,
+  checkCollectionName, compareNames, countChoices, countGames, countGenres, filterGames, filterRules, filtersFor, gamesInView, movesOf, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planIsGame, planMembership, planMove,
   RECENT_DAYS, rulesForView, sortGames, type Edit, type Filters, type Flag, type Selection, type Sort, type View
 } from './library'
 import { loadPrefs, savePrefs, type Prefs } from './prefs'
@@ -58,6 +59,7 @@ interface GameMenu {
 }
 
 const STEAM_HINT = 'steam-hint'
+const EXTRAS_HINT = 'extras-hint'
 const UNDO = 'Undo'
 const CONTROLS = ['players', 'indie', 'finished', 'store', 'install', 'playtime'] as const
 /** Every filter set to something, to see which ones a view turns off. */
@@ -202,22 +204,36 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     const text = `${nameGames(ids)} ${ids.length === 1 ? 'was' : 'were'} ${outcome}.${more.note ? ` ${more.note}` : ''}`
     return run(key('change'), () => save('change'), { text, actions: [...(more.actions ?? []), { label: UNDO, onSelect: undo }] })
   }
+  /** Favourites, finished games and games added by hand are never in Tools and extras, so a change to those can move something. */
+  const moveNote = (edit: Edit): string | undefined => {
+    const { toGames, toExtras } = movesOf(edit, byId, userData)
+    const what = edit.ids.length === 1 ? 'It is' : toGames + toExtras === 1 ? 'One is' : `${toGames + toExtras} are`
+    return toGames > 0 ? `${what} with your games again.` : toExtras > 0 ? `${what} in Tools and extras now.` : undefined
+  }
   const setFlag = (ids: string[], flag: Flag, on: boolean) => {
     const edit = planFlag(userData, ids, flag, on)
-    if (edit.ids.length > 0) void apply(edit, FLAG_TEXT[flag][on ? 0 : 1])
+    if (edit.ids.length > 0) void apply(edit, FLAG_TEXT[flag][on ? 0 : 1], { note: moveNote(edit) })
+  }
+  const setIsGame = (ids: string[], on: boolean) => {
+    const edit = planIsGame(byId, userData, ids, on)
+    if (edit.ids.length > 0) void apply(edit, on ? 'moved back to your games' : 'moved to Tools and extras')
   }
   const setHdr = (ids: string[], on: boolean) => {
     const edit = planHdr(userData, ids, hdrDefaults, on)
     if (edit.ids.length > 0) void apply(edit, on ? 'set to turn on HDR' : 'set to start without HDR')
   }
-  /** Whether the rules of a collection match a game, leaving aside exclusions. */
-  const matching = (automatic: Collection['automatic']) => {
+  /** Whether the rules of a collection match a game, leaving aside exclusions. `leaving`: once it is out of that collection, which can be all that makes it a game. */
+  const matching = (automatic: Collection['automatic'], leaving?: string) => {
     const matcher = automatic && createMatcher(automatic, today)
-    return (id: string) => matcher?.check(byId.get(id)!, userData[id]) === 'in'
+    return (id: string) => {
+      const data = userData[id]
+      const after = leaving === undefined ? data : { ...data, collections: data?.collections?.filter((name) => !sameName(name, leaving)) }
+      return matcher?.check(byId.get(id)!, after) === 'in'
+    }
   }
   const addToCollection = (ids: string[], name: string) => {
     const edit = planMembership(userData, ids, name, true, matching(collections.find((other) => other.name === name)?.automatic))
-    if (edit.ids.length > 0) return apply(edit, `added to ${name}`)
+    if (edit.ids.length > 0) return apply(edit, `added to ${name}`, { note: moveNote(edit) })
     return run('already-there', async () => ({ ok: true }), `Already added to ${name}.`)
   }
   const removeFromCollection = (ids: string[], from: Collection) => {
@@ -225,11 +241,11 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     const byRules = matching(automatic)
     const edit = planMembership(userData, ids, name, false, byRules)
     if (edit.ids.length === 0) return
-    void apply(edit, `removed from ${name}`, edit.ids.some(byRules) ? { note: `The rules will skip ${edit.ids.length === 1 ? 'it' : 'them'} from now on.` } : {})
+    void apply(edit, `removed from ${name}`, { note: moveNote(edit) ?? (edit.ids.some(byRules) ? `The rules will skip ${edit.ids.length === 1 ? 'it' : 'them'} from now on.` : undefined) })
   }
   const moveToCollection = (ids: string[], from: Collection, to: Collection) => {
     const byRules = matching(from.automatic)
-    const edit = planMove(userData, ids, { name: from.name, byRules }, { name: to.name, byRules: matching(to.automatic) })
+    const edit = planMove(userData, ids, { name: from.name, byRules }, { name: to.name, byRules: matching(to.automatic, from.name) })
     if (edit.ids.length === 0) return
     void apply(edit, `moved from ${from.name} to ${to.name}`, edit.ids.some(byRules) ? { note: `The rules of ${from.name} will skip ${edit.ids.length === 1 ? 'it' : 'them'} from now on.` } : {})
   }
@@ -298,6 +314,16 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     notices.push({ key: STEAM_HINT, problem: false, settings: true, text: 'Steam shows only the games installed on this PC. Add a free Steam Web API key in Settings to see the rest.' })
   }
 
+  /** Moved by the app. What the user called "not a game" is no news to them. */
+  const moved = counts.extras === 0 ? 0 : games.filter((game) => isExtra(game, userData[game.id]) && userData[game.id]?.isGame === undefined && !userData[game.id]?.hidden).length
+  if (view.kind === 'library' && moved > 0 && !prefs.extrasHintDismissed) {
+    const showExtras = () => {
+      goTo({ kind: 'extras' })
+      patchPrefs({ extrasHintDismissed: true })
+    }
+    const text = `${itemCount(moved)} ${moved === 1 ? 'was' : 'were'} moved to Tools and extras, such as programs, test versions and bonus content.`
+    notices.push({ key: EXTRAS_HINT, problem: false, settings: false, text, link: { label: moved === 1 ? 'Show it' : 'Show them', onSelect: showExtras } })
+  }
   const syncing = statuses.some((status) => status.syncing)
   const connected = steam?.connection === 'connected'
 
@@ -336,6 +362,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         return <State title="The catalogue is empty" text="Sync to download it, or check the region in settings."><button type="button" className="button" onClick={syncAll}>Sync now</button></State>
       case 'hidden':
         return <State title="No hidden games" text="Games you hide are kept here, out of every other view." />
+      case 'extras':
+        return <State title="Nothing here" text="Programs, test versions and bonus content are kept here, out of every other view. To move something here, right-click it and choose Not a game." />
       case 'collection':
         return collection?.automatic ? (
           <State title="No games match right now" text="Games appear here by themselves when they match the rules above." />
@@ -356,10 +384,16 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     const what = many ? `${gameCount(ids.length)} ` : ''
     const forOne: MenuItem[] = [
       game.installed
-        ? { label: 'Play', icon: 'play', onSelect: () => act(game, 'play') }
+        ? { label: view.kind === 'extras' ? 'Open' : 'Play', icon: 'play', onSelect: () => act(game, 'play') }
         : { label: 'Install', icon: 'installed', onSelect: () => act(game, 'install') },
       { label: 'Show details', icon: 'list', onSelect: () => { setSelected(undefined); setOpenId(game.id) } }
     ]
+    const hide: MenuItem = { label: all('hidden') ? `Show ${what}in library` : `Hide ${what}`.trim(), icon: 'hidden', onSelect: () => setFlag(ids, 'hidden', !all('hidden')) }
+    const selectOne: MenuItem = { label: 'Select', icon: 'check', onSelect: () => select({ ids: new Set([...(selected?.ids ?? []), game.id]) }) }
+    if (view.kind === 'extras') {
+      const back: MenuItem = { label: many ? `These ${itemCount(ids.length)} are games` : 'This is a game', icon: 'library', onSelect: () => setIsGame(ids, true) }
+      return many ? [back, hide] : [...forOne, back, hide, selectOne]
+    }
     const shared: MenuItem[] = [
       { label: `Mark ${what}as ${all('finished') ? 'not finished' : 'finished'}`, icon: 'flag', onSelect: () => setFlag(ids, 'finished', !all('finished')) },
       { label: all('favourite') ? `Remove ${what}from favourites` : `Add ${what}to favourites`, icon: 'star', onSelect: () => setFlag(ids, 'favourite', !all('favourite')) },
@@ -367,11 +401,12 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         ? [{ label: `Turn ${allHdr ? 'off' : 'on'} HDR${many ? ` for ${gameCount(installed.length)}` : ' for this game'}`, icon: 'screen' as const, onSelect: () => setHdr(installed, !allHdr) }]
         : []),
       { label: `Add ${what}to collection…`, icon: 'plus', onSelect: () => setMenu({ game, anchor, step: 'collections' }) },
-      { label: all('hidden') ? `Show ${what}in library` : `Hide ${what}`.trim(), icon: 'hidden', onSelect: () => setFlag(ids, 'hidden', !all('hidden')) }
+      ...(view.kind === 'hidden' ? [] : [{ label: many ? `Not games: move ${itemCount(ids.length)}` : 'Not a game', icon: 'extras' as const, onSelect: () => setIsGame(ids, false) }]),
+      hide
     ]
-    if (collection) shared.splice(-1, 0, { label: `Move ${what}to another collection…`, icon: 'move', onSelect: () => setMenu({ game, anchor, step: 'move' }) }, { label: `Remove ${what}from this collection`, icon: 'close', onSelect: () => removeFromCollection(ids, collection) })
+    if (collection) shared.splice(-2, 0, { label: `Move ${what}to another collection…`, icon: 'move', onSelect: () => setMenu({ game, anchor, step: 'move' }) }, { label: `Remove ${what}from this collection`, icon: 'close', onSelect: () => removeFromCollection(ids, collection) })
     if (many) return shared
-    return [...forOne, ...shared, { label: 'Select', icon: 'check', onSelect: () => select({ ids: new Set([...(selected?.ids ?? []), game.id]) }) }]
+    return [...forOne, ...shared, selectOne]
   }
 
   const selectedInstalled = selectedIds.filter((id) => byId.get(id)?.installed)
@@ -401,7 +436,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         <main className="main">
           <Toolbar
             title={viewTitle(view)}
-            count={shown.length}
+            count={(view.kind === 'extras' ? itemCount : gameCount)(shown.length)}
             filters={applied}
             // filtersFor turns off the ones that this view already decides.
             controls={CONTROLS.filter((key) => filtersFor(view, ALL_SET)[key] !== 'any')}
@@ -412,7 +447,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
             coverSize={prefs.coverSize}
             onCoverSize={(coverSize) => patchPrefs({ coverSize })}
             selecting={selecting}
-            onSaveView={filtered && view.kind !== 'hidden' ? saveView : undefined}
+            onSaveView={filtered && view.kind !== 'hidden' && view.kind !== 'extras' ? saveView : undefined}
             searchRef={searchRef}
             onFilters={(patch: Partial<Filters>) => setFilters((old) => ({ ...old, ...patch }))}
             onSort={setSort}
@@ -420,6 +455,12 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
             onSelecting={() => (selecting ? setSelected(undefined) : select(NOTHING_SELECTED))}
             onLeaveSearch={focusGames}
           />
+          {view.kind === 'extras' && (
+            <div className="view-rules">
+              <Icon name="extras" />
+              <span>Kept out of the other views and of collections, because of what their store calls them or because of their name.</span>
+            </div>
+          )}
           {collection && (
             <div className="view-rules">
               <Icon name={collection.automatic ? 'automatic' : 'folder'} />
@@ -434,7 +475,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
           <Notices
             notices={notices.filter(({ key }) => !dismissed.includes(key))}
             onSettings={() => setInSettings(true)}
-            onDismiss={(key) => (key === STEAM_HINT ? patchPrefs({ steamHintDismissed: true }) : setDismissed((all) => [...all, key]))}
+            onDismiss={(key) => (key === STEAM_HINT ? patchPrefs({ steamHintDismissed: true }) : key === EXTRAS_HINT ? patchPrefs({ extrasHintDismissed: true }) : setDismissed((all) => [...all, key]))}
           />
           <div className="content">
             {shown.length === 0 ? (

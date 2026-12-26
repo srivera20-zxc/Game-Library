@@ -118,6 +118,16 @@ describe('looking up', () => {
     ])
   })
 
+  it('knows from answers saved by an earlier version that they are games, without asking again', async () => {
+    const { system, asked } = fakeSteam({})
+    const saved = { matches: { 'epic:A Beta': { at: 1e12, title: 'A Beta', match: { appId: '1', share: 1, companies: [] } }, 'epic:B Beta': { at: 1e12, title: 'B Beta' } }, declared: {} }
+    const lookup = await SteamLookup.open({ system, now: () => 1e12, cache: { load: async () => saved, save: async () => undefined } })
+    const games = [epic('A Beta'), epic('B Beta')]
+    await lookup.lookUp(games)
+    expect(asked).toEqual([])
+    expect(lookup.fill(games).map(({ kind }) => kind)).toEqual(['game', undefined])
+  })
+
   it('never sends titles of Xbox games outside the public catalogue', async () => {
     const { system, asked } = fakeSteam({})
     const lookup = await SteamLookup.open({ system })

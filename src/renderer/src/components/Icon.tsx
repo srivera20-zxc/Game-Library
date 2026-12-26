@@ -8,6 +8,7 @@ const PATHS = {
   catalogue: <><rect x="4" y="4" width="6.5" height="6.5" rx="1" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1" /></>,
   folder: <path d="M3.5 6h6l2 2.5h9V19h-17z" />,
   hidden: <path d="M4 4l16 16M9.9 5.7A9.6 9.6 0 0 1 21 12a13 13 0 0 1-2.7 3.4M6.3 7.5A13 13 0 0 0 3 12a9.8 9.8 0 0 0 12.6 5.5M10 10a2.8 2.8 0 0 0 4 4" />,
+  extras: <path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8" />,
   settings: <><path d="M4 7h9m5 0h2M4 17h2m5 0h9" /><circle cx="15.5" cy="7" r="2.5" /><circle cx="8.5" cy="17" r="2.5" /></>,
   search: <><circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 5 5" /></>,
   sync: <path d="M19.5 12a7.5 7.5 0 0 1-13.4 4.6M4.5 12a7.5 7.5 0 0 1 13.4-4.6M18 3.5v4h-4M6 20.5v-4h4" />,

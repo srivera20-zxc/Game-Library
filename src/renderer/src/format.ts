@@ -35,6 +35,7 @@ export function formatModes(modes: PlayMode[]): string {
 
 const plural = (n: number, unit: string) => `${n.toLocaleString('en')} ${unit}${n === 1 ? '' : 's'}`
 export const gameCount = (n: number): string => plural(n, 'game')
+export const itemCount = (n: number): string => plural(n, 'item')
 
 export function formatPlaytime(minutes: number | undefined): string {
   if (minutes === undefined) return NOT_AVAILABLE

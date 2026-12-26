@@ -14,8 +14,13 @@ const MAIN: { kind: FixedView; label: string; icon: IconName }[] = [
   { kind: 'gamepass', label: 'Game Pass catalogue', icon: 'catalogue' }
 ]
 
+const ASIDE: typeof MAIN = [
+  { kind: 'hidden', label: 'Hidden', icon: 'hidden' },
+  { kind: 'extras', label: 'Tools and extras', icon: 'extras' }
+]
+
 export const viewTitle = (view: View): string =>
-  view.kind === 'collection' ? view.name : (MAIN.find((item) => item.kind === view.kind)?.label ?? 'Hidden')
+  view.kind === 'collection' ? view.name : [...MAIN, ...ASIDE].find((item) => item.kind === view.kind)!.label
 
 interface Props {
   view: View | 'settings'
@@ -73,7 +78,7 @@ export function Sidebar({ view, counts, collections, members, statuses, now, ver
             )
           })}
         </ul>
-        <ul className="nav-hidden"><li>{item({ kind: 'hidden' }, 'Hidden', 'hidden', counts.hidden)}</li></ul>
+        <ul className="nav-hidden">{ASIDE.map(({ kind, label, icon }) => <li key={kind}>{item({ kind }, label, icon, counts[kind])}</li>)}</ul>
       </div>
       <div className="sidebar-footer">
         <button type="button" className="nav-item" onClick={onSync} disabled={syncing}>

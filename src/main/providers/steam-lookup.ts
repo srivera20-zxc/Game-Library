@@ -139,6 +139,8 @@ export class SteamLookup {
       const { appId, modes = [], share, companies } = match
       return {
         ...game,
+        // Only Steam's games are matched, so answers saved by earlier versions say this too.
+        kind: game.kind ?? 'game',
         modes: tidyModes([...(game.modes ?? []), ...modes]),
         indie: judgeIndie({ share, companies: [...companies, ...(game.companies ?? [])], declared: this.saved.declared[appId]?.indie }) ?? game.indie
       }

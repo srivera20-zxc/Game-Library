@@ -1,3 +1,4 @@
+import { isSetAside } from './extras'
 import type { Collection, CollectionRule, Game, PlayMode, StoreId, UserGameData } from './types'
 
 export type Automatic = NonNullable<Collection['automatic']>
@@ -131,7 +132,7 @@ export interface Matcher {
   check(game: Game, data: UserGameData | undefined): Outcome
   /** The fields whose missing values keep an `unknown` game out. */
   missing(game: Game, data: UserGameData | undefined): RuleField[]
-  /** Whether the rules match, leaving aside hidden and catalogue-only games. */
+  /** Whether the rules match, leaving aside catalogue-only games, hidden games, and tools and extras. */
   matches(game: Game, data: UserGameData | undefined): boolean
 }
 
@@ -151,7 +152,7 @@ export function createMatcher({ match, rules }: Automatic, now: number): Matcher
   return {
     matches: (game, data) => run(game, data) === 'in',
     check(game, data) {
-      if (data?.hidden) return 'out'
+      if (isSetAside(game, data)) return 'out'
       if (isCatalogueOnly(game) && !tests.some(({ asks, test }) => asks && test(game, data) === true)) return 'out'
       return run(game, data)
     },
@@ -178,7 +179,7 @@ export function wantsHdr(game: Game, collections: Collection[], data: UserGameDa
   return [...members.values()].some((ids) => ids.size > 0)
 }
 
-/** The ids in each collection, by collection name. Hidden games are in none. */
+/** The ids in each collection, by collection name. Hidden games, and tools and extras, are in none. */
 export function collectionMembers(
   collections: Collection[],
   games: Game[],
@@ -190,7 +191,7 @@ export function collectionMembers(
   const automatic = collections.flatMap(({ name, automatic: rules }) => (rules ? [{ name, ids: members.get(name)!, matcher: createMatcher(rules, now) }] : []))
   for (const game of games) {
     const data = userData[game.id]
-    if (data?.hidden) continue
+    if (isSetAside(game, data)) continue
     for (const name of data?.collections ?? []) byKey.get(name.toLowerCase())?.add(game.id)
     for (const { name, ids, matcher } of automatic) if (!isExcluded(name, data) && matcher.check(game, data) === 'in') ids.add(game.id)
   }
