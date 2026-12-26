@@ -177,8 +177,19 @@ export function countGames(games: Game[], userData: UserData, now: number): Coun
 }
 
 /** The filters shown as buttons, with every choice in view. */
-export const CHIP_FILTERS = { players: PLAYERS, indie: ['indie', 'notIndie'], finished: ['notFinished', 'finished'] } as const
+export const CHIP_FILTERS = {
+  players: PLAYERS,
+  indie: ['indie', 'notIndie'],
+  finished: ['notFinished', 'finished'],
+  playtime: Object.keys(PLAYTIMES) as (keyof typeof PLAYTIMES)[]
+} as const
 export type ChipKey = keyof typeof CHIP_FILTERS
+/** Whether a game lacks the value, for the filters where it can be missing. */
+const LACKS: { [K in ChipKey]?: (game: Game) => boolean } = {
+  players: ({ modes }) => modes === undefined,
+  indie: ({ indie }) => indie === undefined,
+  playtime: ({ playtimeMinutes }) => playtimeMinutes === undefined
+}
 /** Games per choice, and how many are left out of every choice because the value is unknown. */
 export interface ChoiceCounts {
   choices: Record<string, number>
@@ -190,10 +201,10 @@ export function countChoices(games: Game[], userData: UserData, filters: Filters
   const count = (key: ChipKey): ChoiceCounts => {
     const left = filterGames(games, userData, { ...filters, [key]: 'any' }, now)
     const choices = CHIP_FILTERS[key].map((value) => [value, filterGames(left, userData, { ...NO_FILTERS, [key]: value }, now).length])
-    const unknown = key === 'finished' ? 0 : left.filter((game) => game[key === 'players' ? 'modes' : 'indie'] === undefined).length
-    return { choices: Object.fromEntries(choices), unknown }
+    const lacks = LACKS[key]
+    return { choices: Object.fromEntries(choices), unknown: lacks ? left.filter(lacks).length : 0 }
   }
-  return { players: count('players'), indie: count('indie'), finished: count('finished') }
+  return Object.fromEntries((Object.keys(CHIP_FILTERS) as ChipKey[]).map((key) => [key, count(key)])) as Record<ChipKey, ChoiceCounts>
 }
 
 export interface GenreCount {
@@ -201,10 +212,12 @@ export interface GenreCount {
   count: number
 }
 
-/** Genres on these games, most common first. */
 /** Stores also give Indie as a genre. The indie status covers it, so it is not offered twice. Saved rules for it still work. */
 export const isGenre = (name: string): boolean => name.toLowerCase() !== 'indie'
 
+export const hasGenre = ({ genres }: Game): boolean => genres?.some(isGenre) ?? false
+
+/** Genres on these games, most common first. */
 export function countGenres(games: Game[]): GenreCount[] {
   const byKey = new Map<string, GenreCount>()
   for (const { genres } of games) {
@@ -215,6 +228,17 @@ export function countGenres(games: Game[]): GenreCount[] {
     }
   }
   return [...byKey.values()].sort((a, b) => b.count - a.count || collator.compare(a.name, b.name))
+}
+
+export interface GenreChoices {
+  options: GenreCount[]
+  /** Games that the other filters leave, but that no genre shows. */
+  unknown: number
+}
+
+export function countGenreChoices(games: Game[], userData: UserData, filters: Filters, now: number): GenreChoices {
+  const left = filterGames(games, userData, { ...filters, genres: [] }, now)
+  return { options: countGenres(left), unknown: left.filter((game) => !hasGenre(game)).length }
 }
 
 export type NameCheck = { ok: true; name: string } | { ok: false; error: string }

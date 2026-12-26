@@ -1,6 +1,6 @@
 import type { RefObject } from 'react'
 import { gameCount, PLAYERS_TEXT, STORE_IDS, STORES } from '../format'
-import { CHIP_FILTERS, naturalSort, NO_FILTERS, PLAYTIMES, type ChipKey, type ChoiceCounts, type Filters, type GenreCount, type Sort, type SortKey } from '../library'
+import { CHIP_FILTERS, naturalSort, NO_FILTERS, PLAYTIMES, type ChipKey, type ChoiceCounts, type Filters, type GenreChoices, type Sort, type SortKey } from '../library'
 import { GenrePicker } from './GenrePicker'
 import { Icon } from './Icon'
 import { Popover } from './Popup'
@@ -16,17 +16,23 @@ const DIRECTIONS: Record<SortKey, [ascending: string, descending: string]> = {
   size: ['Smallest first', 'Largest first']
 }
 
-type SelectKey = 'store' | 'install' | 'playtime'
+type SelectKey = 'store' | 'install'
 const SELECTS: Record<SelectKey, { label: string; options: [value: string, label: string][] }> = {
   store: { label: 'Store', options: [['any', 'All stores'], ...STORE_IDS.map((store): [string, string] => [store, STORES[store].name])] },
-  install: { label: 'Installed', options: [['any', 'Installed or not'], ['installed', 'Installed'], ['notInstalled', 'Not installed']] },
-  playtime: { label: 'Playtime', options: [['any', 'Any playtime'], ...Object.entries(PLAYTIMES).map(([key, { label }]): [string, string] => [key, label])] }
+  install: { label: 'Installed', options: [['any', 'Installed or not'], ['installed', 'Installed'], ['notInstalled', 'Not installed']] }
 }
 
-const CHIPS: Record<ChipKey, { label: string; text: Record<string, string>; unknown?: string }> = {
+/** `heading`: shows the label, for choices that do not say what they are about. `unknown`: why a game can lack the value. */
+const CHIPS: Record<ChipKey, { label: string; heading?: boolean; text: Record<string, string>; unknown?: string }> = {
   players: { label: 'Players', text: PLAYERS_TEXT, unknown: 'Their store does not list player modes' },
   indie: { label: 'Indie', text: { indie: 'Indie', notIndie: 'Not indie' }, unknown: 'Nothing shows whether they are indie' },
-  finished: { label: 'Finished', text: { finished: 'Finished', notFinished: 'Not finished' } }
+  finished: { label: 'Finished', text: { finished: 'Finished', notFinished: 'Not finished' } },
+  playtime: {
+    label: 'Playtime',
+    heading: true,
+    text: Object.fromEntries(Object.entries(PLAYTIMES).map(([key, { label }]) => [key, label])),
+    unknown: 'Their store gave no playtime'
+  }
 }
 type ControlKey = SelectKey | ChipKey
 const isChip = (key: ControlKey): key is ChipKey => key in CHIPS
@@ -40,7 +46,11 @@ interface Props {
   filters: Filters
   controls: ControlKey[]
   choices: Record<ChipKey, ChoiceCounts>
-  genres: GenreCount[]
+  genres: GenreChoices
+  /** Whether any game in the library has a genre. */
+  genresKnown: boolean
+  /** Without a Steam key, the playtime of Steam games is missing. */
+  steamKey: boolean
   sort: Sort
   layout: 'grid' | 'list'
   coverSize: number
@@ -109,7 +119,7 @@ export function Toolbar(props: Props) {
           wide
           content={
             <>
-              {controls.filter(isChip).map((key) => <ChipChoice key={key} choice={key} counts={props.choices[key]} value={filters[key]} onChange={(value) => onFilters({ [key]: value })} />)}
+              {controls.filter(isChip).map((key) => <ChipChoice key={key} choice={key} counts={props.choices[key]} hint={key === 'playtime' && !props.steamKey ? 'A Steam key, added in Settings, brings in the playtime of Steam games.' : undefined} value={filters[key]} onChange={(value) => onFilters({ [key]: value })} />)}
               <div className="filter-choices">
                 {controls.filter((key) => !isChip(key)).map((key) => (
                   <label key={key} className="field">
@@ -120,8 +130,11 @@ export function Toolbar(props: Props) {
                   </label>
                 ))}
               </div>
-              <h3>Genre</h3>
-              <GenrePicker options={props.genres} selected={filters.genres} onChange={(genres) => onFilters({ genres })} />
+              <div className="genre-head">
+                <h3>Genre</h3>
+                <Unknown count={props.genres.unknown} why="Their store lists no genre, so no genre here shows them." />
+              </div>
+              <GenrePicker options={props.genres.options} known={props.genresKnown} selected={filters.genres} onChange={(genres) => onFilters({ genres })} />
             </>
           }
         >
@@ -162,11 +175,16 @@ export function Toolbar(props: Props) {
   )
 }
 
-/** One click to choose, and another to take it back. */
-function ChipChoice({ choice, counts, value, onChange }: { choice: ChipKey; counts: ChoiceCounts; value: string; onChange: (value: string) => void }) {
-  const { label, text, unknown } = CHIPS[choice]
+function Unknown({ count, why }: { count: number; why: string }) {
+  return count > 0 && <span className="muted unknown" title={why}>{count.toLocaleString('en')} not known</span>
+}
+
+/** One click to choose, and another to take it back. `hint`: what would make more values known. */
+function ChipChoice({ choice, counts, hint, value, onChange }: { choice: ChipKey; counts: ChoiceCounts; hint: string | undefined; value: string; onChange: (value: string) => void }) {
+  const { label, heading, text, unknown } = CHIPS[choice]
   return (
     <div className="chip-choice" role="group" aria-label={label}>
+      {heading && <span className="muted chip-heading" aria-hidden="true">{label}</span>}
       {CHIP_FILTERS[choice].map((option) => {
         const count = counts.choices[option] ?? 0
         const isOn = option === value
@@ -177,7 +195,7 @@ function ChipChoice({ choice, counts, value, onChange }: { choice: ChipKey; coun
           </button>
         )
       })}
-      {unknown && counts.unknown > 0 && <span className="muted" title={`${unknown}, so no choice here shows them`}>{counts.unknown.toLocaleString('en')} not known</span>}
+      {unknown && <Unknown count={counts.unknown} why={`${unknown}, so no choice here shows them.${hint ? ` ${hint}` : ''}`} />}
     </div>
   )
 }

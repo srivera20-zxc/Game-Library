@@ -8,12 +8,14 @@ const ALSO: Record<string, string> = { 'role-playing': 'rpg', fps: 'first person
 
 interface Props {
   options: GenreCount[]
+  /** Whether any game in the library has a genre. */
+  known: boolean
   selected: string[]
   onChange: (genres: string[]) => void
   autoFocus?: boolean
 }
 
-export function GenrePicker({ options, selected, onChange, autoFocus }: Props) {
+export function GenrePicker({ options, known, selected, onChange, autoFocus }: Props) {
   const [query, setQuery] = useState('')
   const gone = selected.filter((name) => !options.some((option) => sameName(option.name, name))).map((name) => ({ name, count: 0 }))
   const words = normalise(query)
@@ -21,7 +23,7 @@ export function GenrePicker({ options, selected, onChange, autoFocus }: Props) {
   const isOn = (name: string) => selected.some((other) => sameName(other, name))
   const toggle = (name: string) => onChange(isOn(name) ? selected.filter((other) => !sameName(other, name)) : [...selected, name])
 
-  if (options.length === 0 && gone.length === 0) return <p className="muted">No genres are known yet. They arrive when your stores sync.</p>
+  if (options.length === 0 && gone.length === 0) return <p className="muted">{known ? 'No games are left to choose genres from.' : 'No genres are known yet. They arrive when your stores sync.'}</p>
   return (
     <div className="genre-picker">
       <div className="search">

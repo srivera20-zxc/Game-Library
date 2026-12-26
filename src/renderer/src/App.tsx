@@ -14,7 +14,7 @@ import { FirstRun, Loading, Notices, State, Toasts, type Notice } from './compon
 import { Toolbar } from './components/Toolbar'
 import { gameCount, STORES } from './format'
 import {
-  checkCollectionName, compareNames, countChoices, countGames, countGenres, filterGames, filterRules, filtersFor, gamesInView, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove,
+  checkCollectionName, compareNames, countChoices, countGames, countGenreChoices, filterGames, filterRules, filtersFor, gamesInView, hasGenre, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove,
   RECENT_DAYS, rulesForView, sortGames, type Edit, type Filters, type Flag, type Selection, type Sort, type View
 } from './library'
 import { loadPrefs, savePrefs, type Prefs } from './prefs'
@@ -59,7 +59,7 @@ interface GameMenu {
 
 const STEAM_HINT = 'steam-hint'
 const UNDO = 'Undo'
-const CONTROLS = ['players', 'indie', 'finished', 'store', 'install', 'playtime'] as const
+const CONTROLS = ['players', 'indie', 'finished', 'playtime', 'store', 'install'] as const
 /** Every filter set to something, to see which ones a view turns off. */
 const ALL_SET: Filters = { ...NO_FILTERS, store: 'steam', install: 'installed', finished: 'finished', playtime: 'none', players: 'single', indie: 'indie' }
 const FLAG_TEXT: Record<Flag, [on: string, off: string]> = {
@@ -117,7 +117,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
 
   const viewed = useMemo(() => gamesInView(games, userData, view, members, today), [games, userData, viewKey, members, today])
   const shown = useMemo(() => sortGames(filterGames(viewed, userData, applied, today), sort), [viewed, userData, applied, sort, today])
-  const genres = useMemo(() => countGenres(filterGames(viewed, userData, { ...applied, genres: [] }, today)), [viewed, userData, applied, today])
+  const genres = useMemo(() => countGenreChoices(viewed, userData, applied, today), [viewed, userData, applied, today])
+  const genresKnown = useMemo(() => games.some(hasGenre), [games])
   const choices = useMemo(() => countChoices(viewed, userData, applied, today), [viewed, userData, applied, today])
   const open = openId === undefined ? undefined : byId.get(openId)
 
@@ -407,6 +408,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
             controls={CONTROLS.filter((key) => filtersFor(view, ALL_SET)[key] !== 'any')}
             choices={choices}
             genres={genres}
+            genresKnown={genresKnown}
+            steamKey={steam?.connection !== 'disconnected'}
             sort={sort}
             layout={prefs.layout}
             coverSize={prefs.coverSize}

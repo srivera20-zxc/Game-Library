@@ -3,7 +3,7 @@ import { changeGames, type UserData as SavedData } from '../../main/user-data'
 import { collectionMembers } from '../../shared/collections'
 import type { Collection, Game, UserDataChange } from '../../shared/types'
 import {
-  checkCollectionName, countChoices, countGames, countGenres, filterGames, filtersFor, gamesInView, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove,
+  checkCollectionName, countChoices, countGames, countGenreChoices, countGenres, filterGames, filtersFor, gamesInView, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove,
   rulesForView, selectRange, sortGames, toggleGame, type Edit, type Filters, type Sort, type UserData, type View
 } from './library'
 
@@ -157,6 +157,15 @@ describe('saving a view as a collection', () => {
     expect(counts.players).toEqual({ choices: { single: 3, singleOnly: 2, multiplayer: 2, coop: 1, couch: 0 }, unknown: 2 })
     expect(counts.indie).toEqual({ choices: { indie: 2, notIndie: 1 }, unknown: 0 })
     expect(counts.finished).toEqual({ choices: { notFinished: 3, finished: 0 }, unknown: 0 })
+  })
+  it('counts each playtime, and the games without one', () => {
+    const { playtime } = countChoices(games, data, { ...NO_FILTERS, playtime: 'huge', genres: ['Role-playing'] }, NOW)
+    expect(playtime).toEqual({ choices: { none: 1, short: 2, medium: 0, long: 1, huge: 0 }, unknown: 3 })
+  })
+  it('counts genres and the games without one among the games that the other filters leave', () => {
+    const some = [game('a', { genres: ['Puzzle'], playtimeMinutes: 5 }), game('b', { genres: ['Indie'], playtimeMinutes: 5 }), game('c', { playtimeMinutes: 5 }), game('d')]
+    expect(countGenreChoices(some, {}, { ...NO_FILTERS, playtime: 'short', genres: ['Puzzle'] }, NOW)).toEqual({ options: [{ name: 'Puzzle', count: 1 }], unknown: 2 })
+    expect(countGenreChoices(some, {}, { ...NO_FILTERS, playtime: 'huge' }, NOW)).toEqual({ options: [], unknown: 0 })
   })
   it('gives short rules for the common case', () => {
     expect(rulesForView({ kind: 'library' }, [], { ...NO_FILTERS, genres: ['Role-playing'] })).toEqual({ match: 'all', rules: [{ field: 'genre', anyOf: ['Role-playing'] }] })

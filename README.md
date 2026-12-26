@@ -21,6 +21,10 @@ The first `npm run dist` downloads Electron and the installer tools. The install
 
 `node scripts/make-icon.mjs` draws `build/icon.ico` again.
 
+## Filters
+
+Each choice under Filters shows how many games it would leave. Games that a choice cannot place, because the value is missing, are counted as "not known". Without a Steam key, that includes the playtime of most Steam games.
+
 ## Where your data is
 
 Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm start`. Uninstalling keeps it. Delete the folder to remove it.

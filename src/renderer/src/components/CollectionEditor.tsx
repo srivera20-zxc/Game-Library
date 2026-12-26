@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { isCatalogueOnly, isInByHand, LIMITS, parseRule, type Automatic, type RuleField } from '../../../shared/collections'
 import type { Collection, CollectionRule, Game, StoreId } from '../../../shared/types'
 import { gameCount, STORE_IDS, STORES } from '../format'
-import { countGenres, type GenreCount, type NameCheck, type UserData } from '../library'
+import { countGenres, hasGenre, type GenreCount, type NameCheck, type UserData } from '../library'
 import { amountOf, conditionOf, describeRule, freeName, narrowings, previewRules, RULE_FIELDS, sameRule, startingPoints, suggestName, withAmount, withCondition, type AmountRule, type StartingPoint } from '../rules'
 import { Cover } from './Cover'
 import { Dialog } from './Dialog'
@@ -61,6 +61,7 @@ export function CollectionEditor({ current, automatic: given, excluded: before, 
   const starts = useMemo(() => (current ? undefined : startingPoints(games, userData, now)), [current, games, userData, now])
 
   const rulesKey = JSON.stringify(automatic)
+  const genresKnown = useMemo(() => games.some(hasGenre), [games])
   const leftOut = useMemo(() => games.filter(({ id }) => excluded.includes(id)), [games, excluded])
   const offered = useMemo(() => (leftOut.length > 0 ? games.filter((game) => !leftOut.includes(game)) : games), [games, leftOut])
   const preview = useMemo(() => previewRules(automatic, offered, userData, now), [rulesKey, offered, userData, now])
@@ -174,7 +175,7 @@ export function CollectionEditor({ current, automatic: given, excluded: before, 
             </div>
             <ul>
               {drafts.map(({ key, rule }) => (
-                <RuleRow key={key} isNew={key === added} rule={rule} genres={rule.field === 'genre' ? genresFor(key) : []} invalid={error !== '' && !parseRule(rule)} onChange={(next) => setRule(key, next)} onRemove={() => change(drafts.filter((other) => other.key !== key))} />
+                <RuleRow key={key} isNew={key === added} rule={rule} genres={rule.field === 'genre' ? genresFor(key) : []} genresKnown={genresKnown} invalid={error !== '' && !parseRule(rule)} onChange={(next) => setRule(key, next)} onRemove={() => change(drafts.filter((other) => other.key !== key))} />
               ))}
             </ul>
             {drafts.length < LIMITS.rules && (
@@ -268,12 +269,14 @@ interface RowProps {
   isNew: boolean
   rule: CollectionRule
   genres: GenreCount[]
+  /** Whether any game in the library has a genre. */
+  genresKnown: boolean
   invalid: boolean
   onChange: (rule: CollectionRule) => void
   onRemove: () => void
 }
 
-function RuleRow({ isNew, rule, genres, invalid, onChange, onRemove }: RowProps) {
+function RuleRow({ isNew, rule, genres, genresKnown, invalid, onChange, onRemove }: RowProps) {
   const { label, conditions } = RULE_FIELDS[rule.field]
   const row = useRef<HTMLLIElement>(null)
   const waiting = useRef(isNew)
@@ -297,17 +300,17 @@ function RuleRow({ isNew, rule, genres, invalid, onChange, onRemove }: RowProps)
       ) : (
         <span className="rule-word">{conditions[0]![1]}</span>
       )}
-      <span className="rule-value"><RuleValue key={rule.field} rule={rule} genres={genres} onChange={onChange} /></span>
+      <span className="rule-value"><RuleValue key={rule.field} rule={rule} genres={genres} genresKnown={genresKnown} onChange={onChange} /></span>
       <button type="button" className="icon-button" aria-label={`Remove ${label} rule`} title="Remove" onClick={onRemove}><Icon name="close" /></button>
     </li>
   )
 }
 
-function RuleValue({ rule, genres, onChange }: Pick<RowProps, 'rule' | 'genres' | 'onChange'>) {
+function RuleValue({ rule, genres, genresKnown, onChange }: Pick<RowProps, 'rule' | 'genres' | 'genresKnown' | 'onChange'>) {
   switch (rule.field) {
     case 'genre':
       return (
-        <Popover label="Genres" className="button value-button" content={<GenrePicker autoFocus options={genres} selected={rule.anyOf} onChange={(anyOf) => onChange({ ...rule, anyOf })} />}>
+        <Popover label="Genres" className="button value-button" content={<GenrePicker autoFocus options={genres} known={genresKnown} selected={rule.anyOf} onChange={(anyOf) => onChange({ ...rule, anyOf })} />}>
           <span>{rule.anyOf.join(', ') || 'Choose genres'}</span>
           <Icon name="arrow" />
         </Popover>
