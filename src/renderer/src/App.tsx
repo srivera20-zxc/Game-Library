@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { collectionMembers, createMatcher, isExcluded, reasons, sameName, startOfDay, type Automatic } from '../../shared/collections'
-import { isExtra, isSetAside } from '../../shared/extras'
+import { isExtra } from '../../shared/extras'
 import type { Collection, Game, GameAction, LibraryApi, LibrarySnapshot, Result } from '../../shared/types'
 import { CollectionEditor } from './components/CollectionEditor'
-import { Exceptions } from './components/Exceptions'
+import { ExcludedGames } from './components/ExcludedGames'
 import { Details } from './components/Details'
 import { Dialog, NameDialog } from './components/Dialog'
 import { Games } from './components/Games'
@@ -18,7 +18,7 @@ import { gameCount, itemCount, STORES } from './format'
 import {
   checkCollectionName, compareNames, countChoices, countGames, countGenreChoices, filterGames, filtersFor, gamesInView, gamesWithHdr, hasGenre, isFiltering, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove, movesOf, planIsGame,
   RECENT_DAYS, rulesForView, sortGames, type Edit, type Filters, type Flag, type Selection, type Sort, type View,
-  exceptionOf, planExceptions, type Exception
+  notInCollection, planExceptions
 } from './library'
 import { loadPrefs, savePrefs, type Prefs } from './prefs'
 import { describeRule, describeRules, freeName, suggestName } from './rules'
@@ -47,7 +47,7 @@ type OpenDialog =
   /** `excluded`: games that the rules should skip. */
   | { kind: 'create'; automatic?: Automatic; excluded?: string[] }
   | { kind: 'edit'; collection: Collection }
-  | { kind: 'exceptions'; collection: Collection }
+  | { kind: 'excluded'; collection: Collection }
   /** `ids`: games to put in the new collection. `from`: the one they leave. */
   | { kind: 'createWith'; ids: string[]; from?: Collection }
   | { kind: 'saveView'; automatic: Automatic; excluded: string[] }
@@ -261,9 +261,6 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     { label: 'New collection…', icon: 'plus', onSelect: () => setDialog({ kind: 'createWith', ids, from }) },
     ...collections.filter((other) => other !== from).map((to): MenuItem => ({ label: to.name, icon: to.automatic ? 'automatic' : 'folder', onSelect: () => moveToCollection(ids, from, to) }))
   ]
-  /** Tools, extras and hidden games are in no collection, so they are not listed as always in. */
-  const exceptionsIn = (name: string, kind: Exception) =>
-    games.filter((game) => exceptionOf(name, userData[game.id]) === kind && (kind === 'out' || !isSetAside(game, userData[game.id]))).sort((a, b) => compareNames(a.title, b.title))
   const excludedFrom = (name: string) => games.filter(({ id }) => isExcluded(name, userData[id])).map(({ id }) => id)
   const collectionItems = (ids: string[], offered: Collection[]): MenuItem[] => [
     { label: 'New collection…', icon: 'plus', onSelect: () => setDialog({ kind: 'createWith', ids }) },
@@ -312,9 +309,6 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       : 'the filters need more rules than a collection can have'
     setDialog({ kind: 'saveCopy', ids: shown.map(({ id }) => id), why })
   }
-
-  const [alwaysIn, alwaysOut] = collection?.automatic ? [exceptionsIn(collection.name, 'in').length, exceptionsIn(collection.name, 'out').length] : [0, 0]
-  const exceptions = [alwaysIn > 0 && `${alwaysIn} always in`, alwaysOut > 0 && `${alwaysOut} excluded`].filter(Boolean).join(', ')
 
   const steam = statuses.find(({ store }) => store === 'steam')
   const syncNotices: Notice[] = statuses
@@ -488,7 +482,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
               <Icon name={collection.automatic ? 'automatic' : 'folder'} />
               <span title={collection.automatic && describeRules(collection.automatic)}>{collection.automatic ? describeRules(collection.automatic) : 'Filled by hand'}</span>
               <button type="button" className="link" onClick={() => setDialog({ kind: 'edit', collection })}>{collection.automatic ? 'Edit rules' : 'Add rules'}</button>
-              {exceptions && <button type="button" className="link" title="See these games, and change which ones follow the rules" onClick={() => setDialog({ kind: 'exceptions', collection })}>{exceptions}</button>}
+              {collection.automatic && <button type="button" className="link" onClick={() => setDialog({ kind: 'excluded', collection })}>Excluded games</button>}
               <label title="Play turns on HDR for the installed games in this collection. You can choose otherwise for a single game.">
                 HDR for these games
                 <input type="checkbox" role="switch" checked={collection.hdr === true} disabled={pending.has('collections')} onChange={(event) => void updateCollection(collection, { ...collection, hdr: event.target.checked })} />
@@ -596,15 +590,16 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
           onClose={closeDialog}
         />
       )}
-      {dialog?.kind === 'exceptions' && (
-        <Exceptions
+      {dialog?.kind === 'excluded' && (
+        <ExcludedGames
           name={dialog.collection.name}
-          included={exceptionsIn(dialog.collection.name, 'in')}
-          excluded={exceptionsIn(dialog.collection.name, 'out')}
+          games={notInCollection(dialog.collection.name, members.get(dialog.collection.name) ?? new Set(), games, userData)}
           onSave={(choices) => {
             closeDialog()
             const edit = planExceptions(userData, dialog.collection.name, choices)
-            if (edit.ids.length > 0) void apply(edit, `changed in ${dialog.collection.name}`, { note: moveNote(edit) })
+            const kinds = new Set(choices.values())
+            const outcome = kinds.size > 1 ? 'changed in' : kinds.has('in') ? 'forced into' : 'left to the rules of'
+            if (edit.ids.length > 0) void apply(edit, `${outcome} ${dialog.collection.name}`, { note: moveNote(edit) })
           }}
           onClose={closeDialog}
         />

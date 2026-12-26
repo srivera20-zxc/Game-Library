@@ -33,11 +33,11 @@ describe('what an action opens', () => {
     ['Steam play', steam, 'play', 'steam://rungameid/570'],
     ['Steam install', absent(steam), 'install', 'steam://install/570'],
     ['Steam uninstall', steam, 'uninstall', 'steam://uninstall/570'],
-    ['Steam page', steam, 'openStorePage', 'https://store.steampowered.com/app/570'],
+    ['Steam page', steam, 'openStorePage', 'steam://store/570'],
     ['Epic play', epic, 'play', 'com.epicgames.launcher://apps/ns1%3Acat1%3ARocket?action=launch&silent=true'],
     ['Epic install', absent(epic), 'install', 'com.epicgames.launcher://apps/ns1%3Acat1%3ARocket?action=install'],
     ['Epic uninstall', epic, 'uninstall', 'com.epicgames.launcher://store/library'],
-    ['Epic page', epic, 'openStorePage', 'https://store.epicgames.com/browse?q=Ratchet%20%26%20Clank'],
+    ['Epic page', epic, 'openStorePage', 'com.epicgames.launcher://store/browse?q=Ratchet%20%26%20Clank'],
     ['Xbox install', absent(xbox), 'install', 'ms-windows-store://pdp/?ProductId=9NBLGGH4R315'],
     ['Xbox page', xbox, 'openStorePage', 'ms-windows-store://pdp/?ProductId=9NBLGGH4R315'],
     ['Xbox uninstall', xbox, 'uninstall', 'ms-settings:appsfeatures'],
@@ -105,7 +105,13 @@ describe('running an action', () => {
       error: 'The Epic Games Launcher is not installed on this PC.'
     })
     expect(opened).toEqual([])
+  })
+
+  it('opens store pages on the website when the launcher is missing', async () => {
+    const { system, opened } = fakeSystem({ isLauncherInstalled: async () => false })
     expect(await runAction(steam, 'openStorePage', system)).toEqual({ ok: true })
+    expect(await runAction(epic, 'openStorePage', system)).toEqual({ ok: true })
+    expect(opened).toEqual(['https://store.steampowered.com/app/570', 'https://store.epicgames.com/browse?q=Ratchet%20%26%20Clank'])
   })
 
   it('opens only folders that exist', async () => {

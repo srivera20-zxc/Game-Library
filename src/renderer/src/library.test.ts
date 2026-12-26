@@ -3,7 +3,7 @@ import { changeGames, type UserData as SavedData } from '../../main/user-data'
 import { collectionMembers } from '../../shared/collections'
 import type { Collection, Game, UserDataChange } from '../../shared/types'
 import {
-  checkCollectionName, countChoices, countGames, countGenreChoices, countGenres, filterGames, filtersFor, gamesInView, gamesWithHdr, isFiltering, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove, FIXED_VIEWS, movesOf, planIsGame, planExceptions,
+  checkCollectionName, countChoices, countGames, countGenreChoices, countGenres, filterGames, filtersFor, gamesInView, gamesWithHdr, isFiltering, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove, FIXED_VIEWS, movesOf, planIsGame, planExceptions, notInCollection,
   rulesForView, selectRange, sortGames, toggleGame, type Edit, type Filters, type Sort, type UserData, type View
 } from './library'
 
@@ -316,6 +316,12 @@ describe('changing many games', () => {
     expect(inside(forced)).toEqual(['a', 'b'])
     expect(inside(apply(forced, planExceptions(forced.games, 'Here', new Map([['a', 'rules'], ['b', 'rules']])), 'change'))).toEqual(['a'])
     expect(planExceptions(forced.games, 'Here', new Map([['a', 'in']])).ids).toEqual([])
+  })
+  it('lists the games that are not in a collection, and the ones forced in', () => {
+    const list = [game('left', { title: 'B' }), game('left2', { title: 'A' }), game('in'), game('forced'), game('removed'), game('hidden'), game('tool', { kind: 'extra' }), game('pass', { store: 'xbox', access: 'gamepass', installed: false })]
+    const data: UserData = { forced: { collections: ['Here'] }, removed: { excludedFrom: ['here'] }, hidden: { hidden: true } }
+    const { removed, leftOut, forced } = notInCollection('Here', new Set(['in', 'forced']), list, data)
+    expect([removed, leftOut, forced].map((games) => games.map(({ id }) => id))).toEqual([['removed'], ['left2', 'left'], ['forced']])
   })
   it('moves a game out of one collection and into the other', () => {
     const { games } = apply(saved, planMove(saved.games, ['steam:1', 'steam:3'], { name: 'RPG', byRules }, { name: 'Next', byRules: never }), 'change')

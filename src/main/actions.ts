@@ -5,7 +5,7 @@ import { describeError } from './errors'
 
 export type ActionTarget =
   /** needsLauncher: only the store's own launcher can answer this link. */
-  | { kind: 'uri'; uri: string; needsLauncher: boolean }
+  | { kind: 'uri'; uri: string; needsLauncher: boolean; /** Opened when the launcher is not on this PC. */ website?: string }
   | { kind: 'xboxApp'; appId: string }
   | { kind: 'folder'; path: string }
 
@@ -22,6 +22,7 @@ const EPIC_LIBRARY = 'com.epicgames.launcher://store/library'
 
 const fail = (error: string): TargetResult => ({ ok: false, error })
 const launcherLink = (uri: string): TargetResult => ({ ok: true, target: { kind: 'uri', uri, needsLauncher: true } })
+const storePage = (uri: string, website: string): TargetResult => ({ ok: true, target: { kind: 'uri', uri, needsLauncher: true, website } })
 const link = (uri: string): TargetResult => ({ ok: true, target: { kind: 'uri', uri, needsLauncher: false } })
 
 type LinkAction = Exclude<GameAction, 'openFolder'>
@@ -54,7 +55,7 @@ const LINKS: Record<StoreId, (game: Game, action: LinkAction) => TargetResult> =
       case 'uninstall':
         return launcherLink(`steam://uninstall/${id}`)
       case 'openStorePage':
-        return link(`https://store.steampowered.com/app/${id}`)
+        return storePage(`steam://store/${id}`, `https://store.steampowered.com/app/${id}`)
     }
   },
 
@@ -62,7 +63,10 @@ const LINKS: Record<StoreId, (game: Game, action: LinkAction) => TargetResult> =
     // Epic has no uninstall link that works reliably, so its library is opened instead.
     if (action === 'uninstall') return launcherLink(EPIC_LIBRARY)
     // Epic's ids do not lead to a store page, so search for the title.
-    if (action === 'openStorePage') return link(`https://store.epicgames.com/browse?q=${encodeURIComponent(title)}`)
+    if (action === 'openStorePage') {
+      const search = `browse?q=${encodeURIComponent(title)}`
+      return storePage(`com.epicgames.launcher://store/${search}`, `https://store.epicgames.com/${search}`)
+    }
     const namespace = launch?.epicNamespace ?? ''
     const catalogItemId = launch?.epicCatalogItemId ?? ''
     if (!EPIC_ID.test(namespace) || !EPIC_ID.test(catalogItemId) || !EPIC_APP_NAME.test(appName)) {
@@ -122,6 +126,10 @@ export async function runAction(game: Game, action: GameAction, system: ActionSy
     switch (target.kind) {
       case 'uri':
         if (target.needsLauncher && !(await system.isLauncherInstalled(game.store))) {
+          if (target.website) {
+            await system.openUri(target.website)
+            break
+          }
           return { ok: false, error: `${LAUNCHER_NAME[game.store]} is not installed on this PC.` }
         }
         await prepare()

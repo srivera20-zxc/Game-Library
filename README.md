@@ -29,9 +29,9 @@ Next to Genre, **Any of these** shows games with at least one of the ticked genr
 
 **VR** shows every game that can be played in VR, **VR only** those that need a headset, and **Not VR** those without a VR mode. It comes from Steam. When Steam says that VR is optional, the same game from Epic or Game Pass stays "not known", because that version may lack it.
 
-## Exceptions in collections
+## Games excluded from a collection
 
-A collection with rules shows next to **Edit rules** how many games are always in it and how many you excluded. Select that to see both lists. For each game choose **Always in**, **By rules** or **Excluded**. To force in a game that the rules leave out, right-click it and choose **Add to collection**.
+A collection with rules has an **Excluded games** link next to **Edit rules**. It shows the games you removed and those that the rules leave out. Click a game and save to force it in, whatever the rules say. **Always included** shows the games you forced in; click one there to let the rules decide again. Game Pass games that are not on this PC are not listed: right-click one and choose **Add to collection**.
 
 ## Where your data is
 
