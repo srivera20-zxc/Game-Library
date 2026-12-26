@@ -1,5 +1,5 @@
 import type { RefObject } from 'react'
-import { gameCount, PLAYERS_TEXT, STORE_IDS, STORES } from '../format'
+import { gameCount, LENGTHS_TEXT, PLAYERS_TEXT, STORE_IDS, STORES } from '../format'
 import { CHIP_FILTERS, naturalSort, NO_FILTERS, PLAYTIMES, type ChipKey, type ChoiceCounts, type Filters, type GenreCount, type Sort, type SortKey } from '../library'
 import { GenrePicker } from './GenrePicker'
 import { Icon } from './Icon'
@@ -23,10 +23,11 @@ const SELECTS: Record<SelectKey, { label: string; options: [value: string, label
   playtime: { label: 'Playtime', options: [['any', 'Any playtime'], ...Object.entries(PLAYTIMES).map(([key, { label }]): [string, string] => [key, label])] }
 }
 
-const CHIPS: Record<ChipKey, { label: string; text: Record<string, string>; unknown?: string }> = {
+const CHIPS: Record<ChipKey, { label: string; text: Record<string, string>; unknown?: string; heading?: boolean }> = {
   players: { label: 'Players', text: PLAYERS_TEXT, unknown: 'Their store does not list player modes' },
   indie: { label: 'Indie', text: { indie: 'Indie', notIndie: 'Not indie' }, unknown: 'Nothing shows whether they are indie' },
-  finished: { label: 'Finished', text: { finished: 'Finished', notFinished: 'Not finished' } }
+  finished: { label: 'Finished', text: { finished: 'Finished', notFinished: 'Not finished' } },
+  length: { label: 'Length', text: LENGTHS_TEXT, unknown: 'Steam has too few reviews of them, or they have no single-player mode, or they were not looked up', heading: true }
 }
 type ControlKey = SelectKey | ChipKey
 const isChip = (key: ControlKey): key is ChipKey => key in CHIPS
@@ -164,9 +165,10 @@ export function Toolbar(props: Props) {
 
 /** One click to choose, and another to take it back. */
 function ChipChoice({ choice, counts, value, onChange }: { choice: ChipKey; counts: ChoiceCounts; value: string; onChange: (value: string) => void }) {
-  const { label, text, unknown } = CHIPS[choice]
+  const { label, text, unknown, heading } = CHIPS[choice]
   return (
     <div className="chip-choice" role="group" aria-label={label}>
+      {heading && <span className="chip-heading muted" aria-hidden="true">{label}</span>}
       {CHIP_FILTERS[choice].map((option) => {
         const count = counts.choices[option] ?? 0
         const isOn = option === value

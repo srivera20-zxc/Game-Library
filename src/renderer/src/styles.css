@@ -103,6 +103,7 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var
 .popover.wide .genre-list { height: 156px; }
 .chip-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: var(--space-3); }
 .chip-choice > .muted { margin-left: var(--space-1); font-size: var(--small); }
+.chip-choice > .chip-heading { flex-basis: 100%; margin-left: 0; }
 .chip:disabled { opacity: 0.45; }
 .filter-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); margin-top: var(--space-4); gap: var(--space-3); }
 .filter-choices select { width: 100%; min-width: 0; }

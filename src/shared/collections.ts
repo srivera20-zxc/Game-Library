@@ -1,4 +1,4 @@
-import type { Collection, CollectionRule, Game, PlayMode, StoreId, UserGameData } from './types'
+import type { Collection, CollectionRule, Game, LengthChoice, PlayMode, StoreId, UserGameData } from './types'
 
 export type Automatic = NonNullable<Collection['automatic']>
 export type RuleField = CollectionRule['field']
@@ -8,6 +8,15 @@ export const LIMITS = { rules: 20, name: 60, title: 100, genres: 50, minutes: 10
 export const PLAY_MODES = ['single', 'multiplayer', 'coop', 'couch'] as const satisfies PlayMode[]
 export const PLAYERS = ['single', 'singleOnly', 'multiplayer', 'coop', 'couch'] as const satisfies (PlayMode | 'singleOnly')[]
 export type Players = (typeof PLAYERS)[number]
+
+export const LENGTHS = ['short', 'medium', 'long', 'huge'] as const satisfies LengthChoice[]
+
+/** Every known length fits exactly one choice, so the choices and the unknown ones add up. */
+function lengthChoice({ length }: Game): LengthChoice | undefined {
+  if (!length) return undefined
+  const hours = length.middle / 60
+  return hours <= 5 ? 'short' : hours <= 15 ? 'medium' : hours < 40 ? 'long' : 'huge'
+}
 
 const STORE_IDS: readonly StoreId[] = ['steam', 'epic', 'xbox']
 
@@ -74,6 +83,11 @@ function compile(rule: CollectionRule, now: number): Test {
       const { is } = rule
       return ({ modes }) => modes && (is === 'singleOnly' ? modes.every((mode) => mode === 'single') : modes.includes(is))
     }
+    case 'length':
+      return (game) => {
+        const choice = lengthChoice(game)
+        return choice && choice === rule.is
+      }
     case 'store':
       return (game) => rule.anyOf.includes(game.store)
     case 'genre': {
@@ -231,6 +245,10 @@ export function parseRule(value: unknown): CollectionRule | undefined {
     }
     case 'players': {
       const is = PLAYERS.find((choice) => choice === withKeys(value, ['field', 'is'])?.is)
+      return is && { field, is }
+    }
+    case 'length': {
+      const is = LENGTHS.find((choice) => choice === withKeys(value, ['field', 'is'])?.is)
       return is && { field, is }
     }
     case 'store': {

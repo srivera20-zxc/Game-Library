@@ -1,5 +1,5 @@
-import { asksForCatalogue, createMatcher, isCatalogueOnly, isExcluded, isInByHand, LIMITS, normalise, parseAutomatic, PLAYERS, sameName, startOfDay, type Players } from '../../shared/collections'
-import type { Collection, CollectionRule, Game, StoreId, UserDataChange, UserGameData } from '../../shared/types'
+import { asksForCatalogue, createMatcher, isCatalogueOnly, isExcluded, isInByHand, LENGTHS, LIMITS, normalise, parseAutomatic, PLAYERS, sameName, startOfDay, type Players } from '../../shared/collections'
+import type { Collection, CollectionRule, Game, LengthChoice, StoreId, UserDataChange, UserGameData } from '../../shared/types'
 
 export type UserData = Record<string, UserGameData>
 
@@ -31,11 +31,12 @@ export interface Filters {
   playtime: keyof typeof PLAYTIMES | 'any'
   players: Players | 'any'
   indie: 'any' | 'indie' | 'notIndie'
+  length: LengthChoice | 'any'
   /** A game with any one of these matches. */
   genres: string[]
 }
 
-export const NO_FILTERS: Filters = { search: '', store: 'any', install: 'any', finished: 'any', playtime: 'any', players: 'any', indie: 'any', genres: [] }
+export const NO_FILTERS: Filters = { search: '', store: 'any', install: 'any', finished: 'any', playtime: 'any', players: 'any', indie: 'any', length: 'any', genres: [] }
 export const RECENT_DAYS = 90
 
 /** The direction people expect first: A to Z, but most played, latest and largest. */
@@ -70,6 +71,7 @@ export function filterRules(filters: Filters): CollectionRule[] {
   if (filters.genres.length > 0) rules.push({ field: 'genre', anyOf: filters.genres })
   if (filters.players !== 'any') rules.push({ field: 'players', is: filters.players })
   if (filters.indie !== 'any') rules.push({ field: 'indie', is: filters.indie === 'indie' })
+  if (filters.length !== 'any') rules.push({ field: 'length', is: filters.length })
   if (normalise(filters.search)) rules.push({ field: 'title', contains: filters.search.trim().slice(0, LIMITS.title) })
   if (filters.store !== 'any') rules.push({ field: 'store', anyOf: [filters.store] })
   if (filters.install !== 'any') rules.push({ field: 'installed', is: filters.install === 'installed' })
@@ -177,7 +179,7 @@ export function countGames(games: Game[], userData: UserData, now: number): Coun
 }
 
 /** The filters shown as buttons, with every choice in view. */
-export const CHIP_FILTERS = { players: PLAYERS, indie: ['indie', 'notIndie'], finished: ['notFinished', 'finished'] } as const
+export const CHIP_FILTERS = { players: PLAYERS, indie: ['indie', 'notIndie'], finished: ['notFinished', 'finished'], length: LENGTHS } as const
 export type ChipKey = keyof typeof CHIP_FILTERS
 /** Games per choice, and how many are left out of every choice because the value is unknown. */
 export interface ChoiceCounts {
@@ -190,10 +192,10 @@ export function countChoices(games: Game[], userData: UserData, filters: Filters
   const count = (key: ChipKey): ChoiceCounts => {
     const left = filterGames(games, userData, { ...filters, [key]: 'any' }, now)
     const choices = CHIP_FILTERS[key].map((value) => [value, filterGames(left, userData, { ...NO_FILTERS, [key]: value }, now).length])
-    const unknown = key === 'finished' ? 0 : left.filter((game) => game[key === 'players' ? 'modes' : 'indie'] === undefined).length
+    const unknown = key === 'finished' ? 0 : left.filter((game) => game[key === 'players' ? 'modes' : key] === undefined).length
     return { choices: Object.fromEntries(choices), unknown }
   }
-  return { players: count('players'), indie: count('indie'), finished: count('finished') }
+  return { players: count('players'), indie: count('indie'), finished: count('finished'), length: count('length') }
 }
 
 export interface GenreCount {

@@ -14,6 +14,8 @@ describe('rules in words', () => {
     [{ field: 'players', is: 'single' }, 'Single-player'],
     [{ field: 'players', is: 'singleOnly' }, 'Single-player only'],
     [{ field: 'indie', is: false }, 'Not indie'],
+    [{ field: 'length', is: 'medium' }, 'Length 5 to 15 hours'],
+    [{ field: 'length', is: 'short' }, 'Length up to 5 hours'],
     [{ field: 'store', anyOf: ['steam', 'epic', 'xbox'] }, 'Store is Steam, Epic or Xbox'],
     [{ field: 'genre', anyOf: ['Role-playing'] }, 'Genre is Role-playing'],
     [{ field: 'playtime', is: 'atMost', minutes: 0 }, 'Not played'],

@@ -7,6 +7,7 @@ import { isGameId } from './ids'
 import type { FirstSeen } from './library'
 import { parseSavedSizes, type SavedSizes } from './providers/folder-size'
 import { parseSavedLookups, type SavedLookups } from './providers/steam-lookup'
+import { parseSavedLengths, type SavedLengths } from './providers/steam-length'
 import type { XboxCatalogue } from './providers/xbox'
 import { emptyUserData, parseUserData, type UserData } from './user-data'
 import { parseWindowState, type WindowState } from './window-state'
@@ -26,7 +27,7 @@ export interface StoreData {
 
 const STORE_NAMES: Record<StoreId, string> = { steam: 'Steam', epic: 'Epic', xbox: 'Xbox and Game Pass' }
 
-export const DEFAULT_SETTINGS: Settings = { market: 'US', language: 'en-us', hdrOffAfter: true }
+export const DEFAULT_SETTINGS: Settings = { market: 'US', language: 'en-us', hdrOffAfter: true, gameLengths: true }
 
 export function emptyStoreData(): StoreData {
   return { library: null, installed: [], launcherInstalled: false }
@@ -149,6 +150,7 @@ export interface AppStore {
   gamePass: JsonFile<XboxCatalogue | null>
   xboxSizes: JsonFile<SavedSizes>
   steamLookups: JsonFile<SavedLookups>
+  steamLengths: JsonFile<SavedLengths>
   /** null unless this app has turned HDR on and not off again. */
   hdr: JsonFile<HdrRecord | null>
   /** null until the window has been open once. */
@@ -184,6 +186,7 @@ export function openStore(directory: string): AppStore {
     () => ({ matches: {}, declared: {} }),
     'details from Steam'
   )
+  const steamLengths = new JsonFile<SavedLengths>(join(directory, 'steam-lengths.json'), parseSavedLengths, () => ({}), 'game lengths')
   const hdr = new JsonFile<HdrRecord | null>(join(directory, 'hdr.json'), parseHdrRecord, () => null, 'the HDR state')
   const window = new JsonFile<WindowState | null>(join(directory, 'window.json'), parseWindowState, () => null, 'the window position')
   const userFiles = [...Object.values(library), userData, settings]
@@ -194,11 +197,12 @@ export function openStore(directory: string): AppStore {
     gamePass,
     xboxSizes,
     steamLookups,
+    steamLengths,
     hdr,
     window,
     isFirstRun: async () => !(await Promise.all(userFiles.map((file) => file.exists()))).includes(true),
     notices: () => userFiles.flatMap((file) => file.notice ?? []),
-    flush: async () => void (await Promise.all([...userFiles, gamePass, xboxSizes, steamLookups, hdr, window].map((file) => file.flush())))
+    flush: async () => void (await Promise.all([...userFiles, gamePass, xboxSizes, steamLookups, steamLengths, hdr, window].map((file) => file.flush())))
   }
 }
 
@@ -267,6 +271,6 @@ function parseSettings(raw: unknown): Settings | undefined {
   if (!isObject(raw)) return undefined
   const { market, language } = raw
   if (!isMarket(market) || !isLanguage(language)) return undefined
-  // Files from earlier versions do not have the switch.
-  return { market, language, hdrOffAfter: raw.hdrOffAfter !== false }
+  // Files from earlier versions do not have the switches.
+  return { market, language, hdrOffAfter: raw.hdrOffAfter !== false, gameLengths: raw.gameLengths !== false }
 }

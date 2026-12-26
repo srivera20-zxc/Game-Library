@@ -80,6 +80,7 @@ function makeGames(count: number): Game[] {
       genres,
       modes: modes.length > 0 ? modes : undefined,
       indie: play.includes('i') ? true : play.includes('n') ? false : undefined,
+      length: modes.includes('single') && n % 4 !== 0 ? { low: 60 * (1 + (i % 9) ** 2), middle: 90 * (1 + (i % 9) ** 2), high: 150 * (1 + (i % 9) ** 2) } : undefined,
       addedAt: new Date(Date.now() - Math.floor(next() ** 2 * 400) * DAY).toISOString(),
       description: n % 3 === 0 ? undefined : `Sample description for ${title}. The real text comes from the store and can run to a few sentences.`
     }
@@ -146,7 +147,7 @@ export function createMock(): LibraryApi {
           status('epic', { connection: 'not-required', launcherInstalled: false, lastSyncAt: ago(3000), lastError: state === 'notice' ? 'Could not read the launcher’s list.' : undefined }),
           status('xbox', { connection: 'not-required', lastSyncAt: ago(130) })
         ],
-    settings: { market: 'US', language: 'en-us', hdrOffAfter: true },
+    settings: { market: 'US', language: 'en-us', hdrOffAfter: true, gameLengths: true },
     version: '0.0.0',
     hdr: mockHdr(query.get('hdr')),
     notices: state === 'notice' ? ['Your saved settings were damaged, so the defaults are in use.'] : undefined

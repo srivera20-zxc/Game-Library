@@ -17,6 +17,8 @@ describe('input from the interface', () => {
     expect(readCollection({ name: 'Mine', hdr: true })).toEqual({ name: 'Mine', hdr: true })
     expect(readSettingsPatch({ market: 'se', language: 'sv-SE' })).toEqual({ market: 'SE', language: 'sv-se' })
     expect(readSettingsPatch({ hdrOffAfter: false })).toEqual({ hdrOffAfter: false })
+    expect(readSettingsPatch({ gameLengths: false })).toEqual({ gameLengths: false })
+    expect(readCollection({ name: 'Short', automatic: { match: 'all', rules: [{ field: 'length', is: 'short' }] } }).automatic?.rules).toEqual([{ field: 'length', is: 'short' }])
     expect(readUserDataChange({ hdr: true })).toEqual({ hdr: true })
     expect(readUserDataChange({ hdr: null, excludeFrom: [' RPG '], includeIn: ['Next'] })).toEqual({ hdr: null, excludeFrom: ['RPG'], includeIn: ['Next'] })
     expect(readSteamApiKey(` ${'aB'.repeat(16)} `)).toBe('aB'.repeat(16))
@@ -45,6 +47,8 @@ describe('input from the interface', () => {
     ['number of rules', () => readCollection({ name: 'x', automatic: { match: 'all', rules: Array(21).fill({ field: 'installed', is: true }) } })],
     ['market', () => readSettingsPatch({ market: 'US&x=1' })],
     ['HDR switch', () => readSettingsPatch({ hdrOffAfter: 'yes' })],
+    ['length switch', () => readSettingsPatch({ gameLengths: 1 })],
+    ['length rule', () => readCollection({ name: 'x', automatic: { match: 'all', rules: [{ field: 'length', is: 'tiny' }] } })],
     ['setting that is gone', () => readSettingsPatch({ hdrOnPlay: true })],
     ['HDR choice', () => readUserDataChange({ hdr: 'sometimes' })],
     ['key', () => readSteamApiKey('short')]

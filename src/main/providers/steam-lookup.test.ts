@@ -127,6 +127,8 @@ describe('looking up', () => {
     ]
     await lookup.lookUp(games)
     expect(asked).toEqual(['Public'])
+    expect(games.map((game) => lookup.appIdOf(game))).toEqual([undefined, undefined])
+    expect(lookup.appIdOf(steam('7'))).toBe('7')
     expect(lookup.fill(games)).toEqual(games)
   })
 

@@ -58,9 +58,10 @@ export function readUserDataChange(value: unknown): UserDataChange {
 }
 
 export function readSettingsPatch(value: unknown): Partial<Settings> {
-  const { market, language, hdrOffAfter } = readFields(value, ['market', 'language', 'hdrOffAfter'])
+  const { market, language, hdrOffAfter, gameLengths } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths'])
   const patch: Partial<Settings> = {}
   if (hdrOffAfter !== undefined) patch.hdrOffAfter = readBoolean(hdrOffAfter)
+  if (gameLengths !== undefined) patch.gameLengths = readBoolean(gameLengths)
   if (market !== undefined) {
     const upper = typeof market === 'string' ? market.toUpperCase() : market
     if (!isMarket(upper)) throw new InvalidInput('The region must be a two-letter code, for example US.')

@@ -5,7 +5,7 @@ import type { Game, LibraryApi, LibrarySnapshot, StoreStatus } from '../../../sh
 import { Settings } from './Settings'
 
 const status = (over: Partial<StoreStatus>): StoreStatus => ({ store: 'steam', connection: 'connected', launcherInstalled: true, syncing: false, ...over })
-const settings = { market: 'SE', language: 'en-us', hdrOffAfter: true }
+const settings = { market: 'SE', language: 'en-us', hdrOffAfter: true, gameLengths: true }
 const render = (...statuses: StoreStatus[]): string => renderWith({ statuses })
 function renderWith(over: Partial<LibrarySnapshot>): string {
   const snapshot: LibrarySnapshot = { games: [], userData: {}, collections: [], statuses: [], settings, ...over }
@@ -31,6 +31,13 @@ it('has no sign-in for Epic or Game Pass', () => {
 
 it('shows the version of the app', () => {
   expect(renderWith({ version: '1.2.3' })).toContain('version 1.2.3')
+})
+
+it('says what looking up lengths sends, and shows whether it is on', () => {
+  const input = (html: string) => /<input[^>]*id="gameLengths"[^>]*>/.exec(html)?.[0]
+  expect(renderWith({})).toContain('Steam gets only its own number for each game')
+  expect(input(renderWith({}))).toContain('checked')
+  expect(input(renderWith({ settings: { ...settings, gameLengths: false } }))).not.toContain('checked')
 })
 
 describe('HDR', () => {

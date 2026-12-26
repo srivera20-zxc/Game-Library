@@ -103,8 +103,8 @@ describe('sorting', () => {
 describe('saving a view as a collection', () => {
   const xbox = { store: 'xbox', access: 'gamepass' } as const
   const games = [
-    game('rpgInstalled', { modes: ['single'], indie: true, genres: ['Role-playing'], installed: true, playtimeMinutes: 30, lastPlayedAt: new Date(2026, 5, 1).toISOString() }),
-    game('rpgOwned', { modes: ['single', 'multiplayer'], indie: false, genres: ['Role-playing'], playtimeMinutes: 0 }),
+    game('rpgInstalled', { length: { low: 100, middle: 200, high: 400 }, modes: ['single'], indie: true, genres: ['Role-playing'], installed: true, playtimeMinutes: 30, lastPlayedAt: new Date(2026, 5, 1).toISOString() }),
+    game('rpgOwned', { length: { low: 1000, middle: 2400, high: 4000 }, modes: ['single', 'multiplayer'], indie: false, genres: ['Role-playing'], playtimeMinutes: 0 }),
     game('rpgFinished', { genres: ['Role-playing'], playtimeMinutes: 900 }),
     game('puzzle', { genres: ['Puzzle'], store: 'epic' }),
     game('unknown'),
@@ -133,7 +133,8 @@ describe('saving a view as a collection', () => {
     { players: 'single', indie: 'indie', finished: 'notFinished' },
     { players: 'singleOnly' },
     { players: 'multiplayer', store: 'xbox' },
-    { indie: 'notIndie' }
+    { indie: 'notIndie' },
+    { length: 'short' }
   ]
   it.each(views.flatMap((view) => filters.map((filter) => ({ view, filter }))))('holds what was on screen for $view with $filter', ({ view, filter }) => {
     const automatic = rulesForView(view, existing, { ...NO_FILTERS, ...filter })
@@ -157,6 +158,7 @@ describe('saving a view as a collection', () => {
     expect(counts.players).toEqual({ choices: { single: 3, singleOnly: 2, multiplayer: 2, coop: 1, couch: 0 }, unknown: 2 })
     expect(counts.indie).toEqual({ choices: { indie: 2, notIndie: 1 }, unknown: 0 })
     expect(counts.finished).toEqual({ choices: { notFinished: 3, finished: 0 }, unknown: 0 })
+    expect(counts.length).toEqual({ choices: { short: 1, medium: 0, long: 0, huge: 1 }, unknown: 1 })
   })
   it('gives short rules for the common case', () => {
     expect(rulesForView({ kind: 'library' }, [], { ...NO_FILTERS, genres: ['Role-playing'] })).toEqual({ match: 'all', rules: [{ field: 'genre', anyOf: ['Role-playing'] }] })
