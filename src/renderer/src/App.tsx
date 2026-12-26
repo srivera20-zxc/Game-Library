@@ -10,6 +10,7 @@ import { Dialog, NameDialog } from './components/Dialog'
 import { Games } from './components/Games'
 import { Icon } from './components/Icon'
 import { MenuList, type Anchor, type MenuItem } from './components/Popup'
+import { OverlayEditor } from './components/OverlayEditor'
 import { SelectionBar } from './components/SelectionBar'
 import { Settings } from './components/Settings'
 import { Sidebar, viewTitle } from './components/Sidebar'
@@ -94,7 +95,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const [openId, setOpenId] = useState<string>()
   const [selected, setSelected] = useState<Selection>()
   const [menu, setMenu] = useState<GameMenu>()
-  const [inSettings, setInSettings] = useState(false)
+  /** Shown in place of the games. */
+  const [page, setPage] = useState<'settings' | 'overlay'>()
   const [dialog, setDialog] = useState<OpenDialog>()
   const [dismissed, setDismissed] = useState<string[]>([])
   const searchRef = useRef<HTMLInputElement>(null)
@@ -139,7 +141,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const selecting = selected !== undefined && (selected.ids.size === 0 || selectedIds.length > 0)
 
   const goTo = (next: View) => {
-    setInSettings(false)
+    setPage(undefined)
     setOpenId(undefined)
     setSelected(undefined)
     // A filter left over from another view would contradict the count in the sidebar.
@@ -175,9 +177,9 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     const shortcut = event.ctrlKey || event.metaKey ? event.key.toLowerCase() : ''
     if (shortcut === 'f') {
       event.preventDefault()
-      setInSettings(false)
+      setPage(undefined)
       requestAnimationFrame(() => searchRef.current?.select())
-    } else if (shortcut === 'a' && !typing && !inSettings) {
+    } else if (shortcut === 'a' && !typing && !page) {
       event.preventDefault()
       if (shown.length > 0) selectAll()
     } else if (shortcut === 'z' && !typing) {
@@ -186,7 +188,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       // Focused before Windows delivers the letter, which then lands in the box. That also keeps accents working.
       searchRef.current?.select()
     } else if (event.key === 'Escape') {
-      if (inSettings) setInSettings(false)
+      if (page) setPage(undefined)
       else if (selecting) stopSelecting()
       else if (openId) {
         setOpenId(undefined)
@@ -371,7 +373,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         </State>
       )
     }
-    if (view.kind === 'library' && !connected) return <FirstRun statuses={statuses} pending={pending} onSettings={() => setInSettings(true)} onScan={syncAll} />
+    if (view.kind === 'library' && !connected) return <FirstRun statuses={statuses} pending={pending} onSettings={() => setPage('settings')} onScan={syncAll} />
     if (syncing && view.kind !== 'collection') return <State title="Looking for games" text="Games appear here as each store finishes." />
     switch (view.kind) {
       case 'library':
@@ -443,7 +445,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   return (
     <div className="app">
       <Sidebar
-        view={inSettings ? 'settings' : view}
+        view={page ?? view}
         version={snapshot.version}
         counts={counts}
         collections={collections}
@@ -451,7 +453,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         statuses={statuses}
         now={now}
         onView={goTo}
-        onSettings={() => setInSettings(true)}
+        onSettings={() => setPage('settings')}
+        onOverlay={() => setPage('overlay')}
         onVersion={() => setDialog({ kind: 'changelog' })}
         onSync={syncAll}
         onDlssManager={snapshot.dlssManager ? () => void run('dlssManager', () => api.openDlssManager()) : undefined}
@@ -460,7 +463,9 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         onRename={(target) => setDialog({ kind: 'rename', collection: target })}
         onDelete={(target) => setDialog({ kind: 'delete', collection: target })}
       />
-      {inSettings ? (
+      {page === 'overlay' ? (
+        <OverlayEditor api={api} snapshot={snapshot} run={run} />
+      ) : page === 'settings' ? (
         <Settings api={api} snapshot={snapshot} pending={pending} now={now} run={run} theme={theme} onChangelog={() => setDialog({ kind: 'changelog' })} />
       ) : (
         <main className="main">
@@ -507,7 +512,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
           )}
           <Notices
             notices={notices.filter(({ key }) => !dismissed.includes(key))}
-            onSettings={() => setInSettings(true)}
+            onSettings={() => setPage('settings')}
             onDismiss={(key) => (key === STEAM_HINT ? patchPrefs({ steamHintDismissed: true }) : key === EXTRAS_HINT ? patchPrefs({ extrasHintDismissed: true }) : setDismissed((all) => [...all, key]))}
           />
           <div className="content">

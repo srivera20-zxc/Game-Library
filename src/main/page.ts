@@ -10,6 +10,7 @@ const ROOT = join(__dirname, '../renderer')
 const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
 export const isDev = devUrl !== undefined
 export const PAGE_URL = devUrl ?? `${SCHEME}://library/index.html`
+export const OVERLAY_URL = new URL('overlay.html', PAGE_URL).href
 
 export function isAppUrl(url: string): boolean {
   const parsed = URL.parse(url)

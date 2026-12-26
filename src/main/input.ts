@@ -1,4 +1,5 @@
 import { parseCollection, parseCollectionName } from '../shared/collections'
+import { parseOverlay } from '../shared/overlay'
 import { isAccent, isThemeChoice } from '../shared/themes'
 import type { Collection, GameAction, Settings, StoreId, UserDataChange } from '../shared/types'
 import { isGameId, isStoreId } from './ids'
@@ -61,7 +62,7 @@ export function readUserDataChange(value: unknown): UserDataChange {
 const TRAY_SWITCHES = ['startInTray', 'closeToTray', 'minimiseToTray'] as const
 
 export function readSettingsPatch(value: unknown): Partial<Settings> {
-  const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, ...tray } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', ...TRAY_SWITCHES])
+  const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, overlay, ...tray } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', 'overlay', ...TRAY_SWITCHES])
   const patch: Partial<Settings> = {}
   if (hdrOffAfter !== undefined) patch.hdrOffAfter = readBoolean(hdrOffAfter)
   if (gameLengths !== undefined) patch.gameLengths = readBoolean(gameLengths)
@@ -84,6 +85,10 @@ export function readSettingsPatch(value: unknown): Partial<Settings> {
   if (accent !== undefined) {
     if (!isAccent(accent)) throw new InvalidInput('Unknown accent colour.')
     patch.accent = accent
+  }
+  if (overlay !== undefined) {
+    patch.overlay = parseOverlay(overlay)
+    if (!patch.overlay) throw new InvalidInput('That overlay is not valid.')
   }
   return patch
 }

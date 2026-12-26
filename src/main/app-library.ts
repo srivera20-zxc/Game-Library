@@ -24,6 +24,7 @@ import { SyncCoordinator, toResult } from './library'
 import type { SteamLength } from './providers/steam-length'
 import type { PlaytimeCounter } from './playtime/counter'
 import type { RunningGames } from './running'
+import type { Overlay } from './overlay/overlay'
 import type { SteamLookup } from './providers/steam-lookup'
 import type { AppStore, StoreData } from './store'
 import { changeGames, createCollection, deleteCollection, updateCollection, type Change, type UserData } from './user-data'
@@ -43,6 +44,7 @@ export interface AppLibraryOptions {
   playtime?: Pick<PlaytimeCounter, 'beforeLaunch' | 'fill' | 'count' | 'clear' | 'close'>
   /** Knows which games are open, whoever started them. */
   running?: Pick<RunningGames, 'ids'>
+  overlay?: Pick<Overlay, 'state' | 'show' | 'close'>
   /** Whether Windows starts the app at sign-in. Read each time, because Task Manager can change it too. */
   startup?: { isOn(): boolean; set(on: boolean): void }
   dlssManager?: Pick<DlssManager, 'installed' | 'show'>
@@ -201,6 +203,11 @@ export class AppLibrary implements LibraryApi {
     return startup?.isOn() === on ? { ok: true } : { ok: false, error: 'Windows did not accept the change. Look under Startup apps in Task Manager.' }
   }
 
+  async showOverlay(on: boolean): Promise<Result> {
+    this.options.overlay?.show(on)
+    return { ok: true }
+  }
+
   async openDlssManager(): Promise<Result> {
     return this.options.dlssManager?.show() ?? { ok: false, error: 'DLSS 5 Manager was not found on this PC.' }
   }
@@ -231,7 +238,7 @@ export class AppLibrary implements LibraryApi {
     this.watcher.close()
     this.options.lookup?.close()
     this.options.lengths?.close()
-    await Promise.all([this.options.hdr?.close(), this.options.playtime?.close()])
+    await Promise.all([this.options.hdr?.close(), this.options.playtime?.close(), this.options.overlay?.close()])
     await Promise.all([this.options.store.flush(), this.options.steamKey.close()])
   }
 
@@ -280,6 +287,7 @@ export class AppLibrary implements LibraryApi {
       ...(hdr && { hdr }),
       ...(running.length > 0 && { running }),
       ...(this.options.playtime && { countedGames: this.options.playtime.count }),
+      ...(this.options.overlay && { overlay: this.options.overlay.state }),
       ...(this.options.dlssManager?.installed && { dlssManager: true }),
       ...(this.options.startup && { startsWithWindows: this.options.startup.isOn() }),
       ...(notices.length > 0 && { notices })

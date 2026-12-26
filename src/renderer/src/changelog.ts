@@ -5,6 +5,13 @@ export interface Release {
 
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
+  {
+    version: '0.5.0',
+    changes: [
+      'New: a performance overlay above your games, with frame rate, 1% low, latency, graphics card, processor and memory. Ctrl + Shift + F9 turns it on and off.',
+      'Arrange it under Performance overlay: drag the boxes on a grid, drag it to a corner, and choose colours, see-through, shape and size.'
+    ]
+  },
   { version: '0.4.6', changes: ['Fixed: a middle click in a collection often did nothing, because the wheel moved a little.', 'Hold the middle button and drag to scroll in collections too.'] },
   {
     version: '0.4.5',

@@ -1,0 +1,198 @@
+import { DEFAULT_OVERLAY, type Metric, type OverlayConfig, type OverlayState, type Sample } from '../../shared/overlay'
+import { FrameReader } from './frames'
+import { findPresentMon, PcMeter, watchFrames, watchFront, watchGpu, type FrontWindow, type GpuReading, type Source } from './sources'
+
+export interface OverlayWindow {
+  /** `front`: where the game is. Missing: the main display. */
+  configure(config: OverlayConfig, front: FrontWindow | undefined): void
+  sample(sample: Sample): void
+  setVisible(on: boolean): void
+  close(): void
+}
+
+export interface OverlayOptions {
+  config(): OverlayConfig | undefined
+  openWindow(): OverlayWindow
+  shortcuts: { register(accelerator: string, run: () => void): boolean; unregister(accelerator: string): void }
+  sources?: {
+    findPresentMon: typeof findPresentMon
+    watchFrames: typeof watchFrames
+    watchGpu: typeof watchGpu
+    watchFront: typeof watchFront
+  }
+}
+
+const SAMPLE_EVERY_MS = 500
+
+/** They fill the screen or draw all the time, and are never the game. */
+const NOT_GAMES = /^(dwm|explorer|chrome|msedge|msedgewebview2|firefox|opera|brave|vivaldi|wallpaper(32|64)|vlc|obs(32|64)|searchhost|startmenuexperiencehost|shellexperiencehost|applicationframehost|lockapp|claude|discord|steamwebhelper|game library|electron)(\.exe)?$/i
+
+const TROUBLE = {
+  missing: 'The frame rate needs PresentMon, which comes with RivaTuner Statistics Server and MSI Afterburner. Install one of them, then turn the overlay off and on.',
+  ended: 'PresentMon stopped, so there is no frame rate. Your Windows account may need to be in the group Performance Log Users.'
+}
+
+/** Turns the overlay on and off, and brings the numbers to it. Nothing here runs while it is off. */
+export class Overlay {
+  onChange: () => void = () => {}
+  private readonly sources: NonNullable<OverlayOptions['sources']>
+  private window?: OverlayWindow
+  private running: Source[] = []
+  private timer?: NodeJS.Timeout
+  private frames = new FrameReader()
+  private pc = new PcMeter()
+  private gpu?: GpuReading
+  private front?: FrontWindow
+  /** The game that is measured, and where it was when last in front. */
+  private target?: { pid: number; program: string; place: FrontWindow }
+  private trouble?: string
+  private taken?: string
+  private shortcut?: string
+  /** Ending the programs takes a moment. The next start waits for it. */
+  private stopping: Promise<unknown> = Promise.resolve()
+  /** Changes with every start and stop. */
+  private round = 0
+  private applied = ''
+  private told = ''
+
+  constructor(private readonly options: OverlayOptions) {
+    this.sources = options.sources ?? { findPresentMon, watchFrames, watchGpu, watchFront }
+  }
+
+  get state(): OverlayState {
+    const problem = this.taken ?? this.trouble
+    return { on: this.timer !== undefined, ...(this.target && { program: this.target.program }), ...(problem && { problem }) }
+  }
+
+  private get config(): OverlayConfig {
+    return this.options.config() ?? DEFAULT_OVERLAY
+  }
+
+  /** Call when the settings may have changed. */
+  update(): void {
+    this.bind()
+    if (this.window) this.configure()
+  }
+
+  toggle(): void {
+    this.show(this.timer === undefined)
+  }
+
+  show(on: boolean): void {
+    if (on === (this.timer !== undefined)) return
+    if (on) this.start()
+    else this.stop()
+    this.tell()
+  }
+
+  /** Safe to call again. */
+  async close(): Promise<void> {
+    this.stop()
+    if (this.shortcut) this.options.shortcuts.unregister(this.shortcut)
+    this.shortcut = undefined
+    await this.stopping
+  }
+
+  private bind(): void {
+    const { enabled, shortcut } = this.config
+    const wanted = enabled ? shortcut : undefined
+    if (wanted === this.shortcut && !this.taken) return
+    if (this.taken && wanted && this.taken.startsWith(`${wanted} `)) return
+    if (this.shortcut) this.options.shortcuts.unregister(this.shortcut)
+    this.shortcut = this.taken = undefined
+    if (wanted && this.options.shortcuts.register(wanted, () => this.toggle())) this.shortcut = wanted
+    else if (wanted) this.taken = `${wanted} is used by another program. Choose another shortcut.`
+    this.tell()
+  }
+
+  private start(): void {
+    const round = ++this.round
+    this.frames = new FrameReader()
+    this.pc = new PcMeter()
+    this.pc.look()
+    this.gpu = this.front = this.target = this.trouble = undefined
+    this.window = this.options.openWindow()
+    this.applied = ''
+    this.configure()
+    this.timer = setInterval(() => this.tick(), SAMPLE_EVERY_MS)
+    void this.stopping.then(async () => {
+      if (round !== this.round) return
+      this.running.push(
+        this.sources.watchGpu((reading) => { if (round === this.round) this.gpu = reading }),
+        this.sources.watchFront((front) => { if (round === this.round) this.front = front })
+      )
+      const program = await this.sources.findPresentMon()
+      if (round !== this.round) return
+      if (!program) return this.fail(TROUBLE.missing)
+      this.running.push(this.sources.watchFrames(program, (line) => { if (round === this.round) this.frames.hear(line) }, () => { if (round === this.round) this.fail(TROUBLE.ended) }))
+    })
+  }
+
+  private stop(): void {
+    this.round++
+    clearInterval(this.timer)
+    this.timer = this.target = this.trouble = undefined
+    this.window?.close()
+    this.window = undefined
+    const ending = this.running.splice(0)
+    if (ending.length > 0) this.stopping = Promise.all([this.stopping, ...ending.map((source) => source.stop().catch(() => undefined))])
+  }
+
+  private fail(problem: string): void {
+    this.trouble = problem
+    this.tell()
+  }
+
+  private tick(): void {
+    this.frames.tidy()
+    this.target = this.findTarget()
+    this.window?.sample(this.sample())
+    this.configure()
+    this.tell()
+  }
+
+  private findTarget(): Overlay['target'] {
+    const { front, frames, target } = this
+    if (front && (front.full || this.config.windowed)) {
+      const program = frames.programOf(front.pid)
+      if (program && !NOT_GAMES.test(program)) return { pid: front.pid, program, place: front }
+    }
+    // The game can still be on show while the user does something on another display.
+    return target && frames.programOf(target.pid) ? target : undefined
+  }
+
+  private configure(): void {
+    if (!this.window) return
+    const { config, target } = this
+    const key = JSON.stringify([config, target?.place])
+    if (key !== this.applied) this.window.configure(config, target?.place)
+    this.applied = key
+    this.window.setVisible(target !== undefined || !config.onlyInGame)
+  }
+
+  private sample(): Sample {
+    const { gpu, target } = this
+    const pc = this.pc.look()
+    const stats = target && this.frames.stats(target.pid)
+    const values: Partial<Record<Metric, number>> = {
+      fps: stats?.fps, low: stats?.low, frameTime: stats?.frameTime, latency: stats?.latency, gpuTime: stats?.gpuTime, cpuTime: stats?.cpuTime,
+      gpu: gpu?.use, gpuTemp: gpu?.temperature, gpuPower: gpu?.power, gpuClock: gpu?.clock, gpuFan: gpu?.fan,
+      gpuMemory: gpu?.memoryMb === undefined ? undefined : gpu.memoryMb / 1024,
+      cpu: pc.cpu, cpuCore: pc.cpuCore, memory: pc.memory, time: Date.now()
+    }
+    return {
+      values,
+      most: { memory: pc.memoryTotal, ...(gpu?.memoryTotalMb !== undefined && { gpuMemory: gpu.memoryTotalMb / 1024 }) },
+      ...(stats?.latencyEstimated && { latencyEstimated: true }),
+      frames: target ? this.frames.takeNew(target.pid) : []
+    }
+  }
+
+  /** Only news, because every call sends the whole library to the interface. */
+  private tell(): void {
+    const now = JSON.stringify(this.state)
+    if (now === this.told) return
+    this.told = now
+    this.onChange()
+  }
+}

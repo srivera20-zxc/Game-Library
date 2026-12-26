@@ -23,7 +23,7 @@ export const viewTitle = (view: View): string =>
   view.kind === 'collection' ? view.name : [...MAIN, ...ASIDE].find((item) => item.kind === view.kind)!.label
 
 interface Props {
-  view: View | 'settings'
+  view: View | 'settings' | 'overlay'
   counts: Counts
   collections: Collection[]
   /** The games in each collection, by its name. */
@@ -33,6 +33,7 @@ interface Props {
   version: string | undefined
   onView: (view: View) => void
   onSettings: () => void
+  onOverlay: () => void
   onVersion: () => void
   onSync: () => void
   /** Missing when DLSS 5 Manager is not on this PC. */
@@ -43,9 +44,9 @@ interface Props {
   onDelete: (collection: Collection) => void
 }
 
-export function Sidebar({ view, counts, collections, members, statuses, now, version, onView, onSettings, onVersion, onSync, onDlssManager, onCreate, onEdit, onRename, onDelete }: Props) {
+export function Sidebar({ view, counts, collections, members, statuses, now, version, onView, onSettings, onOverlay, onVersion, onSync, onDlssManager, onCreate, onEdit, onRename, onDelete }: Props) {
   const item = (target: View, label: string, icon: IconName, count: number, hint = label) => {
-    const current = view !== 'settings' && view.kind === target.kind && (view.kind !== 'collection' || view.name === label)
+    const current = typeof view !== 'string' && view.kind === target.kind && (view.kind !== 'collection' || view.name === label)
     return (
       <button type="button" className="nav-item" aria-current={current ? 'page' : undefined} onClick={() => onView(target)}>
         <Icon name={icon} />
@@ -96,6 +97,10 @@ export function Sidebar({ view, counts, collections, members, statuses, now, ver
             <span className="nav-label">DLSS 5 Manager</span>
           </button>
         )}
+        <button type="button" className="nav-item" aria-current={view === 'overlay' ? 'page' : undefined} onClick={onOverlay}>
+          <Icon name="gauge" />
+          <span className="nav-label">Performance overlay</span>
+        </button>
         <button type="button" className="nav-item" onClick={onSync} disabled={syncing}>
           <Icon name="sync" className={syncing ? 'spinning' : ''} />
           <span className="nav-label" aria-live="polite">{syncing ? 'Syncing' : 'Sync now'}</span>

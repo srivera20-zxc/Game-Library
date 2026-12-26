@@ -20,6 +20,7 @@ const api: LibraryApi = {
   clearPlaytime: call('clearPlaytime'),
   setStartWithWindows: call('setStartWithWindows'),
   runAction: call('runAction'),
+  showOverlay: call('showOverlay'),
   openDlssManager: call('openDlssManager'),
   openSteamKeyPage: call('openSteamKeyPage'),
   setSteamApiKey: call('setSteamApiKey'),

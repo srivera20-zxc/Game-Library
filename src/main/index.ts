@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, Menu, nativeImage, nativeTheme, screen, session, Tray, type Rectangle } from 'electron'
+import { app, BrowserWindow, globalShortcut, Menu, nativeImage, nativeTheme, screen, session, Tray, type Rectangle } from 'electron'
 import trayIcon from '../../build/icon.ico?asset'
 import { AppLibrary } from './app-library'
 import { createSteamAccount } from './auth'
@@ -9,6 +9,8 @@ import { HdrController } from './hdr/controller'
 import { createProcessSource } from './hdr/processes'
 import { electronScreen } from './hdr/screen'
 import { registerIpc } from './ipc'
+import { openOverlayWindow } from './overlay/window'
+import { Overlay } from './overlay/overlay'
 import { isAppUrl, isDev, PAGE_URL, registerScheme, servePage } from './page'
 import { PlaytimeCounter } from './playtime/counter'
 import { createProviders } from './providers'
@@ -87,13 +89,14 @@ const startup = {
   set: (openAtLogin: boolean) => app.setLoginItemSettings({ openAtLogin, args: [STARTUP_FLAG] })
 }
 
-function showTray(library: AppLibrary, open: () => void): void {
+function showTray(library: AppLibrary, overlay: Overlay, open: () => void): void {
   tray = new Tray(nativeImage.createFromPath(trayIcon))
   tray.setToolTip('Game Library')
   tray.on('click', open)
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open Game Library', click: open },
     { label: 'Sync now', click: () => void library.sync() },
+    { label: 'Performance overlay on or off', click: () => overlay.toggle() },
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() }
   ]))
@@ -125,6 +128,7 @@ async function start(): Promise<void> {
     processes: createProcessSource(undefined, (list, full) => playtime.hear(list, full))
   })
   const running = new RunningGames({ games: () => library.games, onChange: () => library.refresh() })
+  const overlay = new Overlay({ config: () => library.currentSettings.overlay, openWindow: openOverlayWindow, shortcuts: globalShortcut })
   const library: AppLibrary = await AppLibrary.open({
     store,
     providers: createProviders({
@@ -141,6 +145,7 @@ async function start(): Promise<void> {
     hdr,
     playtime,
     running,
+    overlay,
     ...(app.isPackaged && { startup }),
     dlssManager: await DlssManager.open({ run: realSystem.run, start: windowsSystem.openFolder }),
     system: windowsSystem,
@@ -152,6 +157,9 @@ async function start(): Promise<void> {
   servePage((html) => dressPage(html, theme.look))
 
   // Only now, because the displays can change before the library is open.
+  overlay.onChange = () => library.refresh()
+  library.onSnapshot(() => overlay.update())
+  overlay.update()
   hdr.onChange = () => library.refresh()
   void hdr.start().catch(() => undefined)
   playtime.onChange = () => library.refresh()
@@ -178,11 +186,15 @@ async function start(): Promise<void> {
   created.on('restore', watchGames)
   created.on('hide', watchGames)
   created.on('minimize', watchGames)
-  created.on('closed', () => running.watch(false))
+  created.on('closed', () => {
+    running.watch(false)
+    // An open overlay would keep the app from ending.
+    void overlay.close()
+  })
   const opened = new TrayWindow(created, () => library.currentSettings, maximised)
   window = opened
   created.once('ready-to-show', () => opened.ready(process.argv))
-  showTray(library, () => opened.reveal())
+  showTray(library, overlay, () => opened.reveal())
   await created.loadURL(PAGE_URL)
   void library.sync()
 }

@@ -6,6 +6,8 @@ import { App } from './App'
 import { moveEmptyCollections } from './prefs'
 import './themes.css'
 import './styles.css'
+import './overlay.css'
+import './overlay-editor.css'
 
 async function findApi(): Promise<LibraryApi | undefined> {
   const { library } = window as unknown as { library?: LibraryApi }

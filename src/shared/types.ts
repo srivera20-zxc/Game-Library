@@ -3,6 +3,7 @@
  * Owned by the orchestrator: workers propose changes instead of editing it.
  */
 
+import type { OverlayConfig, OverlayState } from './overlay'
 import type { Accent, ThemeChoice } from './themes'
 
 export type StoreId = 'steam' | 'epic' | 'xbox'
@@ -178,6 +179,8 @@ export interface Settings {
   /** Missing until the user has chosen: Graphite, with its own accent. */
   theme?: ThemeChoice
   accent?: Accent
+  /** Missing until the user has changed something. */
+  overlay?: OverlayConfig
 }
 
 export interface HdrState {
@@ -215,6 +218,7 @@ export interface LibrarySnapshot {
   hdr?: HdrState
   /** The ids of the games that are open now. Only kept up to date while the window shows. */
   running?: string[]
+  overlay?: OverlayState
   /** DLSS 5 Manager is on this PC. */
   dlssManager?: boolean
   /** What Windows is set to do. Missing when this copy cannot start with Windows. */
@@ -246,6 +250,8 @@ export interface LibraryApi {
   clearPlaytime(): Promise<Result>
   setStartWithWindows(on: boolean): Promise<Result>
   runAction(gameId: string, action: GameAction): Promise<Result>
+  /** Turns the performance overlay on or off, as its shortcut does. */
+  showOverlay(on: boolean): Promise<Result>
   /** Opens Steam's key page in the user's own browser. The address is fixed in the main process. */
   openDlssManager(): Promise<Result>
   openSteamKeyPage(): Promise<Result>

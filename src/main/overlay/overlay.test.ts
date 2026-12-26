@@ -1,0 +1,194 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_OVERLAY, type OverlayConfig, type Sample } from '../../shared/overlay'
+import { FrameReader } from './frames'
+import { Overlay } from './overlay'
+import { placeOverlay } from './place'
+import { parseFront, parseGpu, PcMeter, type FrontWindow, type GpuReading } from './sources'
+
+const HEAD = 'Application,ProcessID,SwapChainAddress,TimeInMs,MsBetweenDisplayChange,MsUntilDisplayed,MsPCLatency,CPUStartTimeInMs,MsCPUBusy,MsGPUBusy'
+const row = (at: number, between: number, { pid = 7, name = 'Game.exe', chain = '0x1', latency = 'NA' } = {}) => `${name},${pid},${chain},${at},${between},10,${latency},${at - 9},4,6`
+
+describe('FrameReader', () => {
+  it('works out frame rate, 1% low, and an estimated latency', () => {
+    const reader = new FrameReader(() => 0)
+    reader.hear(HEAD)
+    for (let i = 0; i < 200; i++) reader.hear(row(i * 10, i === 150 || i === 50 ? 50 : 10))
+    const stats = reader.stats(7)!
+    expect(stats.fps).toBeCloseTo(1000 / ((100 * 10 + 50) / 101), 0)
+    expect(stats.low).toBe(100)
+    expect(stats).toMatchObject({ latency: 19, latencyEstimated: true, gpuTime: 6, cpuTime: 4 })
+  })
+
+  it('counts the slowest frame in a hundred', () => {
+    const reader = new FrameReader(() => 0)
+    reader.hear(HEAD)
+    for (let i = 0; i < 100; i++) reader.hear(row(i * 10, i < 2 ? 50 : 10))
+    expect(reader.stats(7)!.low).toBe(20)
+  })
+
+  it('prefers the latency that the game reports', () => {
+    const reader = new FrameReader(() => 0)
+    for (const line of [HEAD, row(10, 10), row(20, 10, { latency: '31.5' })]) reader.hear(line)
+    expect(reader.stats(7)).toMatchObject({ latency: 31.5 })
+    expect(reader.stats(7)).not.toHaveProperty('latencyEstimated')
+  })
+
+  it('keeps programs and their drawing surfaces apart, and copes with a comma in a name', () => {
+    const reader = new FrameReader(() => 0)
+    reader.hear(HEAD)
+    for (let i = 0; i < 10; i++) reader.hear(row(i * 10, 10, { name: 'A, B.exe' }))
+    reader.hear(row(5, 100, { chain: '0x2' }))
+    reader.hear(row(5, 100, { pid: 8, name: 'Other.exe' }))
+    expect(reader.stats(7)!.fps).toBe(100)
+    expect(reader.programOf(7)).toBe('A, B.exe')
+  })
+
+  it('gives out each frame once, and forgets a program that stopped drawing', () => {
+    let now = 0
+    const reader = new FrameReader(() => now)
+    for (const line of [HEAD, row(10, 10), row(20, 12), 'nonsense', row(30, NaN)]) reader.hear(line)
+    expect(reader.takeNew(7)).toEqual([10, 12])
+    expect(reader.takeNew(7)).toEqual([])
+    now = 3000
+    expect(reader.stats(7)).toBeUndefined()
+  })
+
+  it('reads nothing from a table without the columns it needs', () => {
+    const reader = new FrameReader(() => 0)
+    reader.hear('Application,ProcessID')
+    reader.hear('Game.exe,7')
+    expect(reader.programOf(7)).toBeUndefined()
+  })
+})
+
+describe('sources', () => {
+  it('reads the graphics card, also when it cannot tell everything', () => {
+    expect(parseGpu('92, 66, 412.5, 2685, 10362, 32607, [N/A]')).toEqual({ use: 92, temperature: 66, power: 412.5, clock: 2685, memoryMb: 10362, memoryTotalMb: 32607, fan: undefined })
+    expect(parseGpu('No devices were found')).toBeUndefined()
+  })
+
+  it('reads the window in front', () => {
+    expect(parseFront('42 1 -1920 0 1920 1080')).toEqual({ pid: 42, full: true, x: -1920, y: 0, width: 1920, height: 1080 })
+    expect(parseFront('-')).toBeUndefined()
+  })
+
+  it('compares two looks at the processor', () => {
+    const times = (idle: number, user: number) => ({ model: '', speed: 0, times: { idle, user, nice: 0, sys: 0, irq: 0 } })
+    const looks = [[times(0, 0), times(0, 0)], [times(50, 50), times(100, 0)]]
+    const meter = new PcMeter(() => looks.shift()!)
+    expect(meter.look().cpu).toBeUndefined()
+    expect(meter.look()).toMatchObject({ cpu: 25, cpuCore: 50 })
+  })
+})
+
+describe('placeOverlay', () => {
+  const screen = { x: 100, y: 0, width: 1000, height: 500 }
+  const at = (spot: OverlayConfig['spot'], width = 200) => { const { x, y } = placeOverlay({ spot, marginX: 10, marginY: 20 }, { width, height: 100 }, screen); return [x, y] }
+  it('goes to its corner or side, inside the screen', () => {
+    expect([at('topLeft'), at('top'), at('right'), at('bottomRight')]).toEqual([[110, 20], [500, 20], [890, 200], [890, 380]])
+    expect(at('bottomRight', 3000)[0]).toBe(100)
+  })
+})
+
+describe('Overlay', () => {
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => void vi.useRealTimers())
+
+  const setUp = ({ config = DEFAULT_OVERLAY, program = 'pm.exe', register = true } = {}) => {
+    const current = { config }
+    const window = { configure: vi.fn(), sample: vi.fn<(sample: Sample) => void>(), setVisible: vi.fn(), close: vi.fn() }
+    const hear = {} as { frame(line: string): void; end(): void; gpu(reading: GpuReading): void; front(front: FrontWindow | undefined): void }
+    const stop = vi.fn(async () => undefined)
+    const shortcuts = { register: vi.fn((_key: string, _run: () => void) => register), unregister: vi.fn() }
+    const overlay = new Overlay({
+      config: () => current.config, openWindow: () => window, shortcuts,
+      sources: {
+        findPresentMon: async () => program || undefined,
+        watchFrames: (_program, onLine, onEnd) => { hear.frame = onLine; hear.end = onEnd; return { stop } },
+        watchGpu: (onReading) => { hear.gpu = onReading; return { stop } },
+        watchFront: (onFront) => { hear.front = onFront; return { stop } }
+      }
+    })
+    return { overlay, window, hear, stop, shortcuts, current }
+  }
+  const front = (pid: number, full = true): FrontWindow => ({ pid, full, x: 0, y: 0, width: 100, height: 100 })
+  const draw = (hear: { frame(line: string): void }, options?: Parameters<typeof row>[2]) => { hear.frame(HEAD); for (let i = 0; i < 10; i++) hear.frame(row(i * 10, 10, options)) }
+
+  it('runs nothing until it is on, and ends everything after', async () => {
+    const { overlay, window, stop, shortcuts } = setUp()
+    overlay.update()
+    expect(shortcuts.register).toHaveBeenCalledWith('Control+Shift+F9', expect.any(Function))
+    expect(overlay.state).toEqual({ on: false })
+    shortcuts.register.mock.calls[0]![1]()
+    await vi.advanceTimersByTimeAsync(600)
+    expect(overlay.state.on).toBe(true)
+    shortcuts.register.mock.calls[0]![1]()
+    await overlay.close()
+    expect(window.close).toHaveBeenCalled()
+    expect(stop).toHaveBeenCalledTimes(3)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('appears for a game that fills the screen, and stays while the user is elsewhere', async () => {
+    const { overlay, window, hear } = setUp()
+    overlay.show(true)
+    await vi.advanceTimersByTimeAsync(600)
+    expect(window.setVisible).toHaveBeenLastCalledWith(false)
+    draw(hear)
+    hear.front(front(7))
+    hear.gpu({ use: 90 })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(window.setVisible).toHaveBeenLastCalledWith(true)
+    expect(overlay.state).toEqual({ on: true, program: 'Game.exe' })
+    expect(window.sample.mock.lastCall![0]).toMatchObject({ values: { fps: 100, gpu: 90 }, latencyEstimated: true })
+    hear.front(front(9, false))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(window.setVisible).toHaveBeenLastCalledWith(true)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(window.setVisible).toHaveBeenLastCalledWith(false)
+    await overlay.close()
+  })
+
+  it('takes a program in a window only when asked, and never a browser', async () => {
+    const { overlay, hear, current } = setUp()
+    overlay.show(true)
+    await vi.advanceTimersByTimeAsync(600)
+    draw(hear)
+    hear.front(front(7, false))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(overlay.state.program).toBeUndefined()
+    current.config = { ...DEFAULT_OVERLAY, windowed: true }
+    await vi.advanceTimersByTimeAsync(500)
+    expect(overlay.state.program).toBe('Game.exe')
+    draw(hear, { pid: 8, name: 'chrome.exe' })
+    hear.front(front(8))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(overlay.state.program).toBe('Game.exe')
+    await overlay.close()
+  })
+
+  it('says what is missing, and when another program has the shortcut', async () => {
+    const without = setUp({ program: '' })
+    without.overlay.show(true)
+    await vi.advanceTimersByTimeAsync(600)
+    expect(without.overlay.state.problem).toContain('RivaTuner')
+    await without.overlay.close()
+    const taken = setUp({ register: false })
+    taken.overlay.update()
+    taken.overlay.update()
+    expect(taken.overlay.state.problem).toContain('used by another program')
+    expect(taken.shortcuts.register).toHaveBeenCalledTimes(1)
+  })
+
+  it('changes and removes the shortcut with the settings', () => {
+    const { overlay, shortcuts, current } = setUp()
+    overlay.update()
+    current.config = { ...DEFAULT_OVERLAY, shortcut: 'Alt+P' }
+    overlay.update()
+    expect(shortcuts.unregister).toHaveBeenLastCalledWith('Control+Shift+F9')
+    expect(shortcuts.register).toHaveBeenLastCalledWith('Alt+P', expect.any(Function))
+    current.config = { ...current.config, enabled: false }
+    overlay.update()
+    expect(shortcuts.unregister).toHaveBeenLastCalledWith('Alt+P')
+  })
+})

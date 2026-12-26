@@ -50,7 +50,7 @@ Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm st
 | File | Contents |
 | --- | --- |
 | `user-data.json` | Favourites, hidden and finished games, what you called a game or not a game, collections and the games excluded from them, HDR choices |
-| `settings.json` | Theme and accent colour, Game Pass region and language, HDR, playtime and game length switches |
+| `settings.json` | Theme and accent colour, Game Pass region and language, HDR, playtime and game length switches, the performance overlay |
 | `playtime.json` | Hours and last played dates that the app counted itself |
 | `sign-in-steam.bin` | Your Steam key, encrypted for your Windows account |
 | `library-*.json`, `gamepass-catalogue.json`, `steam-lookups.json`, `steam-lengths.json`, `xbox-sizes.json` | Copies of the last sync |
@@ -139,6 +139,16 @@ HDR stays on, or is not turned on, in these cases:
 Windows offers HDR only through functions that this app cannot call directly, so it runs Windows PowerShell for about a second to change it. [Steam asks players to close PowerShell](https://help.steampowered.com/en/faqs/view/22C0-03D0-AE4B-04E8) while they play games with Valve Anti-Cheat. The app therefore ends PowerShell before it opens a game, and does not start it while Steam has a game open. It cannot tell when a game from another store, started outside this app, is open. While a game runs, the app only checks Windows' list of programs, every 10 seconds. If your PC blocks PowerShell scripts, HDR does not change.
 
 Syncing uses PowerShell too, apart from HDR: the app asks it for the list of installed Xbox games at every start, at every sync, and when an Xbox game folder changes. While Steam has a game open, or a game that the app counts the time of, the app keeps the last list instead and asks again after that game closes.
+
+## Performance overlay
+
+**Performance overlay** in the sidebar puts frame rate, 1% low, latency, graphics card, processor and memory above the game. **Ctrl + Shift + F9** turns it on and off, and you can choose another shortcut. Drag the boxes on the grid, drag the whole overlay to a corner or side, and change colours, see-through, shape and size.
+
+- **Frame rate and latency** come from Intel's PresentMon, which is part of RivaTuner Statistics Server. Install that, or MSI Afterburner with it. Your Windows account must be an administrator or in the group Performance Log Users.
+- **Latency** is NVIDIA's own number in games that send it. In others it is an estimate from the start of a frame until it is on the screen, marked with ≈. It leaves out the mouse and the screen itself.
+- **The graphics card** needs an NVIDIA driver.
+- Nothing is loaded into the game, and nothing is measured while the overlay is off. It cannot show above a game in exclusive full screen, so choose borderless there.
+- There is no processor temperature, because Windows does not give one to normal programs.
 
 ## Playtime that the app counts itself
 

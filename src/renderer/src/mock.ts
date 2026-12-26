@@ -199,6 +199,10 @@ export function createMock(): LibraryApi {
       update({ settings: { ...snapshot.settings, ...patch } })
       return OK
     },
+    async showOverlay(on) {
+      update({ overlay: { on } })
+      return OK
+    },
     async runAction(id, action) {
       await wait(400)
       if (id.startsWith('epic:')) return { ok: false, error: 'The Epic Games Launcher is not installed on this PC.' }

@@ -74,6 +74,16 @@ try {
     if (error || result.exceptionDetails) return `ERROR ${error?.message ?? result.exceptionDetails.exception?.description ?? result.exceptionDetails.text}`
     return result.result.value
   }
+  // `page`: part of the address of another window, for example `overlay.html`.
+  const shootOther = async (address) => {
+    const other = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(({ url }) => url.includes(address))
+    if (!other) return { error: { message: 'That window is not open.' } }
+    const second = new WebSocket(other.webSocketDebuggerUrl)
+    await new Promise((done, fail) => { second.onopen = done; second.onerror = fail })
+    const answer = new Promise((done) => { second.onmessage = ({ data: text }) => done(JSON.parse(text)) })
+    second.send(JSON.stringify({ id: 1, method: 'Page.captureScreenshot', params: { format: 'png' } }))
+    return Promise.race([answer, sleep(10_000).then(() => ({ error: { message: 'Timed out.' } }))]).finally(() => second.close())
+  }
   await send('Runtime.enable')
   await sleep(wait * 1000)
   if (open === 'app') await run(GUARD)
@@ -101,7 +111,7 @@ try {
     }
     await sleep((step.wait ?? 0.5) * 1000)
     if (step.shot) {
-      const { result, error } = await send('Page.captureScreenshot', { format: 'png' })
+      const { result, error } = step.page ? await shootOther(step.page) : await send('Page.captureScreenshot', { format: 'png' })
       const file = join(shots, basename(step.shot))
       if (result) writeFileSync(file, Buffer.from(result.data, 'base64'))
       console.log(result ? `picture: ${file}` : `no picture: ${error.message}`)

@@ -53,6 +53,7 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
   handle('clearPlaytime', async () => library.clearPlaytime())
   handle('setStartWithWindows', async (on) => library.setStartWithWindows(readBoolean(on)))
   handle('runAction', async (id, action) => library.runAction(readGameId(id), readAction(action)))
+  handle('showOverlay', async (on) => library.showOverlay(readBoolean(on)))
   handle('openDlssManager', async () => library.openDlssManager())
   handle('openSteamKeyPage', async () => library.openSteamKeyPage())
   handle('setSteamApiKey', async (key) => library.setSteamApiKey(readSteamApiKey(key)))
