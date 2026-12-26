@@ -1,0 +1,275 @@
+import type {
+  Game,
+  InstalledGame,
+  LibraryGame,
+  Provider,
+  Result,
+  Settings,
+  StoreId
+} from '../shared/types'
+import { describeError } from './errors'
+import { STORES } from './ids'
+import { NotNow } from './providers/system'
+import { emptyStoreData, type StoreData } from './store'
+
+/** When each game was first seen, by id. Kept even for games that are gone, in case they return. */
+export type FirstSeen = Record<string, string>
+
+/** Combines what a store says you have with what is on this PC. */
+export function mergeGames(library: LibraryGame[], installed: InstalledGame[], firstSeen: FirstSeen = {}): Game[] {
+  const games = new Map<string, Game>()
+  const idByPackage = new Map<string, string>()
+  for (const entry of library) {
+    games.set(entry.id, { ...entry, installed: false, addedAt: firstSeen[entry.id] })
+    const packageName = entry.launch?.packageFamilyName
+    if (packageName) idByPackage.set(packageName.toLowerCase(), entry.id)
+  }
+  for (const found of installed) {
+    // An Xbox game scanned before the catalogue arrived is known only by its package name.
+    const packageName = found.launch?.packageFamilyName?.toLowerCase()
+    const id = games.has(found.id) ? found.id : ((packageName && idByPackage.get(packageName)) ?? found.id)
+    const known = games.get(id)
+    const addedAt = firstSeen[found.id]
+    games.set(id, known ? overlay(known, found, addedAt) : { ...found, access: 'local', installed: true, addedAt })
+  }
+  return [...games.values()]
+}
+
+function overlay(known: Game, found: InstalledGame, foundAt: string | undefined): Game {
+  return {
+    ...known,
+    installed: true,
+    installPath: found.installPath,
+    sizeBytes: found.sizeBytes,
+    // What the store counts online includes other PCs, so the local figure only fills a gap.
+    playtimeMinutes: known.playtimeMinutes ?? found.playtimeMinutes,
+    lastPlayedAt: latest(known.lastPlayedAt, found.lastPlayedAt),
+    coverUrl: known.coverUrl ?? found.coverUrl,
+    heroUrl: known.heroUrl ?? found.heroUrl,
+    genres: known.genres ?? found.genres,
+    modes: known.modes ?? found.modes,
+    indie: known.indie ?? found.indie,
+    addedAt: earliest(known.addedAt, foundAt),
+    launch: known.launch || found.launch ? { ...known.launch, ...found.launch } : undefined
+  }
+}
+
+/** ISO times from this app all have the same form, so they sort as text. */
+function earliest(a: string | undefined, b: string | undefined): string | undefined {
+  if (!a || !b) return a ?? b
+  return a < b ? a : b
+}
+
+function latest(a: string | undefined, b: string | undefined): string | undefined {
+  if (!a || !b) return a ?? b
+  return Date.parse(b) > Date.parse(a) ? b : a
+}
+
+/** Notes the time for games that have none yet. */
+function noteFirstSeen(data: StoreData, at: string): StoreData {
+  const known = data.firstSeen ?? {}
+  const fresh = [...(data.library ?? []), ...data.installed].filter(({ id }) => known[id] === undefined)
+  return fresh.length === 0 ? data : { ...data, firstSeen: { ...known, ...Object.fromEntries(fresh.map(({ id }) => [id, at])) } }
+}
+
+/** These come from a separate request that can fail alone. That must not empty the user's automatic collections. */
+function keepDetails<T extends LibraryGame | InstalledGame>(before: readonly T[], after: T[]): T[] {
+  const known = new Map(before.map((game) => [game.id, game]))
+  return after.map((game) => {
+    const old = known.get(game.id)
+    return old ? { ...game, genres: game.genres ?? old.genres, modes: game.modes ?? old.modes, indie: game.indie ?? old.indie } : game
+  })
+}
+
+/** scan: installed games only. full: also the launcher check and the online library. */
+type JobKind = 'scan' | 'full'
+
+interface Job {
+  kind: JobKind
+  promise: Promise<Result>
+}
+
+interface StoreState {
+  data: StoreData
+  active?: Job
+  /** At most one job waits. Later requests join it. */
+  queued?: Job
+  /** Rises when the library is forgotten, so a fetch that started earlier cannot bring it back. */
+  epoch: number
+}
+
+export interface SyncOptions {
+  providers: Provider[]
+  initial: Record<StoreId, StoreData>
+  save(store: StoreId, data: StoreData): Promise<void>
+  settings(): Settings
+  onChange(): void
+  now?(): Date
+}
+
+/** Runs one job per store at a time. Stores never wait for each other. Knows nothing about user data. */
+export class SyncCoordinator {
+  private readonly providers: Map<StoreId, Provider>
+  private readonly states: Record<StoreId, StoreState>
+
+  constructor(private readonly options: SyncOptions) {
+    this.providers = new Map(options.providers.map((provider) => [provider.store, provider]))
+    const state = (store: StoreId): StoreState => {
+      const data = options.initial[store]
+      // Data from a version without these times: its games are as old as its last sync, at least.
+      return { data: data.lastSyncAt ? noteFirstSeen(data, data.lastSyncAt) : data, epoch: 0 }
+    }
+    this.states = { steam: state('steam'), epic: state('epic'), xbox: state('xbox') }
+  }
+
+  data(store: StoreId): StoreData {
+    return this.states[store].data
+  }
+
+  isSyncing(store: StoreId): boolean {
+    return this.states[store].active?.kind === 'full'
+  }
+
+  games(): Game[] {
+    return STORES.flatMap((store) => {
+      const { library, installed, firstSeen } = this.data(store)
+      return mergeGames(library ?? [], installed, firstSeen)
+    })
+  }
+
+  /** Joins a full sync that is already running. */
+  sync(store: StoreId): Promise<Result> {
+    const { active } = this.states[store]
+    return active?.kind === 'full' ? active.promise : this.request(store, 'full')
+  }
+
+  /** Like sync, but never joins one that started before a change to the Steam key or settings. */
+  syncAfterChange(store: StoreId): Promise<Result> {
+    return this.request(store, 'full')
+  }
+
+  /** Never joins a running job, which may have read the disk before the change that caused this. */
+  rescan(store: StoreId): Promise<Result> {
+    return this.request(store, 'scan')
+  }
+
+  /** Clears an account's cached library. Installed games stay. */
+  async forgetLibrary(store: StoreId): Promise<Result> {
+    this.states[store].epoch++
+    return toResult([await this.update(store, { library: null, libraryError: undefined })])
+  }
+
+  private request(store: StoreId, kind: JobKind): Promise<Result> {
+    const state = this.states[store]
+    if (!state.active) return this.start(store, kind)
+    if (state.queued) {
+      if (kind === 'full') state.queued.kind = 'full'
+      return state.queued.promise
+    }
+    const queued: Job = {
+      kind,
+      promise: state.active.promise.then(() => {
+        state.queued = undefined
+        return this.start(store, queued.kind)
+      })
+    }
+    state.queued = queued
+    return queued.promise
+  }
+
+  private start(store: StoreId, kind: JobKind): Promise<Result> {
+    const state = this.states[store]
+    const job: Job = {
+      kind,
+      promise: this.run(store, kind).then((result) => {
+        state.active = undefined
+        if (kind === 'full') this.options.onChange()
+        return result
+      })
+    }
+    state.active = job
+    if (kind === 'full') this.options.onChange()
+    return job.promise
+  }
+
+  /** Never rejects: every failure becomes part of the result. */
+  private async run(store: StoreId, kind: JobKind): Promise<Result> {
+    // Lets start() record the job before any provider code runs.
+    await Promise.resolve()
+    const provider = this.providers.get(store)
+    if (!provider) return { ok: false, error: 'This store is not supported yet.' }
+    // One time for the whole job, so games from a store's first sync count as equally new.
+    const at = this.now()
+    if (kind === 'scan') return toResult([await this.scan(provider, at)])
+
+    const errors = await Promise.all([this.checkLauncher(provider), this.scan(provider, at), this.fetch(provider, at)])
+    if (errors.every((error) => error === undefined)) {
+      errors.push(await this.update(store, { lastSyncAt: this.now() }))
+    }
+    return toResult(errors)
+  }
+
+  private async checkLauncher(provider: Provider): Promise<string | undefined> {
+    try {
+      return await this.update(provider.store, { launcherInstalled: await provider.isLauncherInstalled() })
+    } catch {
+      // Keep the last known answer. Actions check again before using a launcher.
+      return undefined
+    }
+  }
+
+  private async scan(provider: Provider, at: string): Promise<string | undefined> {
+    let patch: Partial<StoreData>
+    try {
+      const installed = await provider.scanInstalled()
+      patch = { installed: keepDetails(this.data(provider.store).installed, installed), scanError: undefined }
+    } catch (error) {
+      if (error instanceof NotNow) return undefined
+      patch = { scanError: `Could not check installed games. ${describeError(error)}` }
+    }
+    return (await this.update(provider.store, patch, at)) ?? patch.scanError
+  }
+
+  private async fetch(provider: Provider, at: string): Promise<string | undefined> {
+    const state = this.states[provider.store]
+    const { epoch } = state
+    let patch: Partial<StoreData>
+    try {
+      const library = await provider.fetchLibrary(this.options.settings())
+      // null means there is no Steam key or no Epic list, which says nothing about what the account owns.
+      patch = library === null ? { libraryError: undefined } : { library: keepDetails(state.data.library ?? [], library), libraryError: undefined }
+    } catch (error) {
+      patch = { libraryError: `Could not update the online library. ${describeError(error)}` }
+    }
+    if (state.epoch !== epoch) return undefined
+    return (await this.update(provider.store, patch, at)) ?? patch.libraryError
+  }
+
+  private now(): string {
+    return (this.options.now?.() ?? new Date()).toISOString()
+  }
+
+  /** Changes memory at once, then saves. Returns an error message if saving failed. */
+  private async update(store: StoreId, patch: Partial<StoreData>, at = this.now()): Promise<string | undefined> {
+    const state = this.states[store]
+    const before = JSON.stringify(state.data)
+    state.data = noteFirstSeen({ ...state.data, ...patch }, at)
+    if (JSON.stringify(state.data) === before) return undefined
+    this.options.onChange()
+    try {
+      await this.options.save(store, state.data)
+      return undefined
+    } catch (error) {
+      return `Could not save the library. ${describeError(error)}`
+    }
+  }
+}
+
+export function toResult(errors: (string | undefined)[]): Result {
+  const found = [...new Set(errors.filter((error) => error !== undefined))]
+  return found.length > 0 ? { ok: false, error: found.join(' ') } : { ok: true }
+}
+
+export function emptyLibrary(): Record<StoreId, StoreData> {
+  return { steam: emptyStoreData(), epic: emptyStoreData(), xbox: emptyStoreData() }
+}

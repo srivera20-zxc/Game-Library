@@ -1,0 +1,225 @@
+import { describe, expect, it } from 'vitest'
+import { changeGames, type UserData as SavedData } from '../../main/user-data'
+import { collectionMembers } from '../../shared/collections'
+import type { Collection, Game, UserDataChange } from '../../shared/types'
+import {
+  checkCollectionName, countChoices, countGames, countGenres, filterGames, filtersFor, gamesInView, NO_FILTERS, NOTHING_SELECTED, planFlag, planMembership,
+  rulesForView, selectRange, sortGames, toggleGame, type Edit, type Filters, type Sort, type UserData, type View
+} from './library'
+
+const NOW = new Date(2026, 5, 15, 12).getTime()
+const game = (id: string, over: Partial<Game> = {}): Game => ({
+  id, store: 'steam', storeGameId: id, title: id, access: 'owned', installed: false, ...over
+})
+const byName: Sort = { key: 'name', descending: false }
+const ids = (games: Game[], view: View = { kind: 'library' }, filters: Partial<Filters> = {}, sort = byName, userData: UserData = {}, collections: Collection[] = []) => {
+  const inView = gamesInView(games, userData, view, collectionMembers(collections, games, userData, NOW), NOW)
+  return sortGames(filterGames(inView, userData, filtersFor(view, { ...NO_FILTERS, ...filters }), NOW), sort).map((g) => g.id)
+}
+
+describe('views', () => {
+  const games = [
+    game('owned'),
+    game('local', { access: 'local', installed: true }),
+    game('passInstalled', { store: 'xbox', access: 'gamepass', installed: true }),
+    game('passOnly', { store: 'xbox', access: 'gamepass' })
+  ]
+  it('keeps uninstalled catalogue games out of My Library', () => {
+    expect(ids(games)).toEqual(['local', 'owned', 'passInstalled'])
+    expect(ids(games, { kind: 'gamepass' })).toEqual(['passInstalled', 'passOnly'])
+  })
+  it('shows hidden games only in Hidden, and counts them that way', () => {
+    const data = { owned: { hidden: true, favourite: true, collections: ['Co-op'] }, local: { collections: ['Co-op'] } }
+    expect(ids(games, { kind: 'favourites' }, {}, byName, data)).toEqual([])
+    expect(ids(games, { kind: 'hidden' }, {}, byName, data)).toEqual(['owned'])
+    expect(countGames(games, data, NOW)).toMatchObject({ library: 2, installed: 2, favourites: 0, finished: 0, gamepass: 2, hidden: 1 })
+  })
+  it('keeps finished games in Finished, installed or not', () => {
+    const data = { passOnly: { finished: true }, local: { finished: true } }
+    expect(ids(games, { kind: 'finished' }, {}, byName, data)).toEqual(['local', 'passOnly'])
+    expect(countGames(games, data, NOW).finished).toBe(2)
+  })
+  it('limits Recently played to the last 90 days', () => {
+    const played = [
+      game('week', { lastPlayedAt: '2026-06-08T00:00:00Z' }),
+      game('year', { lastPlayedAt: '2025-06-08T00:00:00Z' }),
+      game('unknown')
+    ]
+    expect(ids(played, { kind: 'recent' })).toEqual(['week'])
+  })
+})
+
+describe('search and filters', () => {
+  const games = [
+    game('bg', { title: "Baldur's Gate 3", installed: true }),
+    game('pk', { title: 'Pokémon™ Snap' }),
+    game('ep', { title: 'Gate Runner', store: 'epic' })
+  ]
+  it('ignores punctuation, accents, case and word order', () => {
+    expect(ids(games, undefined, { search: 'GATE baldurs' })).toEqual(['bg'])
+    expect(ids(games, undefined, { search: 'pokemon snap' })).toEqual(['pk'])
+    expect(ids(games, undefined, { search: '  ' })).toHaveLength(3)
+  })
+  it('combines store and installed filters', () => {
+    expect(ids(games, undefined, { store: 'epic' })).toEqual(['ep'])
+    expect(ids(games, undefined, { install: 'installed' })).toEqual(['bg'])
+    expect(ids(games, undefined, { install: 'notInstalled', store: 'steam' })).toEqual(['pk'])
+  })
+  it('filters by genre, finished and playtime, and leaves unknown values out', () => {
+    const played = [
+      game('a', { genres: ['Role-playing', 'Action'], playtimeMinutes: 0 }),
+      game('b', { genres: ['Puzzle'], playtimeMinutes: 120 }),
+      game('c', { genres: ['Action'], playtimeMinutes: 3000 }),
+      game('d')
+    ]
+    expect(ids(played, undefined, { genres: ['role-playing', 'Puzzle'] })).toEqual(['a', 'b'])
+    expect(ids(played, undefined, { finished: 'notFinished' }, byName, { a: { finished: true } })).toEqual(['b', 'c', 'd'])
+    expect(ids(played, undefined, { playtime: 'none' })).toEqual(['a'])
+    expect(ids(played, undefined, { playtime: 'short' })).toEqual(['a', 'b'])
+    expect(ids(played, undefined, { playtime: 'huge' })).toEqual(['c'])
+    expect(countGenres(played)).toEqual([{ name: 'Action', count: 2 }, { name: 'Puzzle', count: 1 }, { name: 'Role-playing', count: 1 }])
+  })
+})
+
+describe('sorting', () => {
+  const games = [
+    game('none'),
+    game('zero', { playtimeMinutes: 0, sizeBytes: 5, lastPlayedAt: '2026-01-01T00:00:00Z' }),
+    game('lots', { playtimeMinutes: 900, sizeBytes: 9, lastPlayedAt: '2026-05-01T00:00:00Z' })
+  ]
+  it.each(['playtime', 'lastPlayed', 'size'] as const)('puts unknown %s last in both directions', (key) => {
+    expect(ids(games, undefined, {}, { key, descending: true })).toEqual(['lots', 'zero', 'none'])
+    expect(ids(games, undefined, {}, { key, descending: false })).toEqual(['zero', 'lots', 'none'])
+  })
+  it('puts the newest first in Recently added', () => {
+    const added = [game('none'), game('old', { addedAt: '2026-01-01T00:00:00Z' }), game('new', { addedAt: '2026-05-01T00:00:00Z' })]
+    expect(ids(added, undefined, {}, { key: 'added', descending: true })).toEqual(['new', 'old', 'none'])
+  })
+  it('orders numbers in titles naturally', () => {
+    expect(ids([game('Part 10'), game('part 2')])).toEqual(['part 2', 'Part 10'])
+  })
+})
+
+describe('saving a view as a collection', () => {
+  const xbox = { store: 'xbox', access: 'gamepass' } as const
+  const games = [
+    game('rpgInstalled', { modes: ['single'], indie: true, genres: ['Role-playing'], installed: true, playtimeMinutes: 30, lastPlayedAt: new Date(2026, 5, 1).toISOString() }),
+    game('rpgOwned', { modes: ['single', 'multiplayer'], indie: false, genres: ['Role-playing'], playtimeMinutes: 0 }),
+    game('rpgFinished', { genres: ['Role-playing'], playtimeMinutes: 900 }),
+    game('puzzle', { genres: ['Puzzle'], store: 'epic' }),
+    game('unknown'),
+    game('passRpg', { ...xbox, modes: ['single'], indie: true, genres: ['Role-playing'] }),
+    game('passRpgInstalled', { ...xbox, modes: ['multiplayer', 'coop'], indie: false, genres: ['Role-playing'], installed: true }),
+    game('hiddenRpg', { genres: ['Role-playing'] })
+  ]
+  const data: UserData = { rpgFinished: { finished: true }, puzzle: { favourite: true }, hiddenRpg: { hidden: true, finished: true } }
+  const existing: Collection[] = [
+    { name: 'Not done', automatic: { match: 'all', rules: [{ field: 'finished', is: false }] } },
+    { name: 'Either', automatic: { match: 'any', rules: [{ field: 'finished', is: true }, { field: 'installed', is: true }] } },
+    { name: 'By hand' }
+  ]
+  const views: View[] = [
+    ...(['library', 'installed', 'favourites', 'recent', 'finished', 'gamepass'] as const).map((kind) => ({ kind })),
+    { kind: 'collection', name: 'Not done' }
+  ]
+  const filters: Partial<Filters>[] = [
+    { genres: ['Role-playing'] },
+    { search: 'RPG' },
+    { store: 'xbox' },
+    { store: 'xbox', genres: ['Role-playing'], install: 'notInstalled' },
+    { genres: ['Role-playing', 'Puzzle'], install: 'notInstalled' },
+    { finished: 'notFinished', playtime: 'short' },
+    { finished: 'finished', store: 'steam' },
+    { players: 'single', indie: 'indie', finished: 'notFinished' },
+    { players: 'singleOnly' },
+    { players: 'multiplayer', store: 'xbox' },
+    { indie: 'notIndie' }
+  ]
+  it.each(views.flatMap((view) => filters.map((filter) => ({ view, filter }))))('holds what was on screen for $view with $filter', ({ view, filter }) => {
+    const automatic = rulesForView(view, existing, { ...NO_FILTERS, ...filter })
+    expect(automatic).toBeDefined()
+    const saved = { name: 'Saved', automatic }
+    expect(ids(games, { kind: 'collection', name: 'Saved' }, {}, byName, data, [saved])).toEqual(ids(games, view, filter, byName, data, existing))
+  })
+  it('does not offer Indie as a genre too, but keeps a saved rule for it', () => {
+    const indie = [game('a', { genres: ['Indie', 'Puzzle'] })]
+    expect(countGenres(indie)).toEqual([{ name: 'Puzzle', count: 1 }])
+    const saved: Collection = { name: 'Old', automatic: { match: 'all', rules: [{ field: 'genre', anyOf: ['Indie'] }] } }
+    expect(ids(indie, { kind: 'collection', name: 'Old' }, {}, byName, {}, [saved])).toEqual(['a'])
+  })
+  it('turns player and indie filters into rules', () => {
+    expect(rulesForView({ kind: 'library' }, [], { ...NO_FILTERS, players: 'singleOnly', indie: 'notIndie', finished: 'notFinished' })).toEqual({
+      match: 'all', rules: [{ field: 'players', is: 'singleOnly' }, { field: 'indie', is: false }, { field: 'finished', is: false }]
+    })
+  })
+  it('counts each choice among the games that the other filters leave, and those without data', () => {
+    const counts = countChoices(games, data, { ...NO_FILTERS, players: 'single', genres: ['Role-playing'] }, NOW)
+    expect(counts.players).toEqual({ choices: { single: 3, singleOnly: 2, multiplayer: 2, coop: 1, couch: 0 }, unknown: 2 })
+    expect(counts.indie).toEqual({ choices: { indie: 2, notIndie: 1 }, unknown: 0 })
+    expect(counts.finished).toEqual({ choices: { notFinished: 3, finished: 0 }, unknown: 0 })
+  })
+  it('gives short rules for the common case', () => {
+    expect(rulesForView({ kind: 'library' }, [], { ...NO_FILTERS, genres: ['Role-playing'] })).toEqual({ match: 'all', rules: [{ field: 'genre', anyOf: ['Role-playing'] }] })
+  })
+  it('has no rules for views that rules cannot describe', () => {
+    const search = { ...NO_FILTERS, search: 'x' }
+    expect(rulesForView({ kind: 'hidden' }, existing, search)).toBeUndefined()
+    expect(rulesForView({ kind: 'collection', name: 'By hand' }, existing, search)).toBeUndefined()
+    expect(rulesForView({ kind: 'collection', name: 'Either' }, existing, search)).toBeUndefined()
+  })
+})
+
+describe('changing many games', () => {
+  const saved: SavedData = {
+    games: { 'steam:1': { finished: true, collections: ['RPG'] }, 'steam:2': { favourite: true } },
+    collections: [{ name: 'RPG' }]
+  }
+  const all = ['steam:1', 'steam:2', 'steam:3']
+  const apply = (data: SavedData, edit: Edit, change: UserDataChange): SavedData => {
+    const result = changeGames(data, edit.ids, change)
+    if (!result.ok) throw new Error(result.error)
+    return result.data
+  }
+  it.each<[string, Edit, number]>([
+    ['finished', planFlag(saved.games, all, 'finished', true), 2],
+    ['not finished', planFlag(saved.games, all, 'finished', false), 1],
+    ['favourite', planFlag(saved.games, all, 'favourite', true), 2],
+    ['hidden', planFlag(saved.games, all, 'hidden', true), 3],
+    ['added to a collection', planMembership(saved.games, all, 'rpg', true), 2],
+    ['removed from a collection', planMembership(saved.games, all, 'RPG', false), 1]
+  ])('undoes %s exactly, also for games that already had it', (_name, edit, changed) => {
+    expect(edit.ids).toHaveLength(changed)
+    const after = apply(saved, edit, edit.change)
+    expect(after).not.toEqual(saved)
+    expect(apply(after, edit, edit.undo)).toEqual(saved)
+  })
+})
+
+describe('selecting', () => {
+  const listed = ['a', 'b', 'c', 'd', 'e']
+  const names = (selection: { ids: ReadonlySet<string> }) => [...selection.ids].sort().join('')
+  it('adds and removes single games', () => {
+    const one = toggleGame(toggleGame(NOTHING_SELECTED, 'a'), 'c')
+    expect(names(one)).toBe('ac')
+    expect(names(toggleGame(one, 'a'))).toBe('c')
+  })
+  it('resizes a range from where it started, and keeps what was selected before', () => {
+    const start = toggleGame(toggleGame(NOTHING_SELECTED, 'e'), 'b')
+    const wide = selectRange(start, listed, 'b', 'd')
+    expect(names(wide)).toBe('bcde')
+    expect(names(selectRange(wide, listed, 'd', 'a'))).toBe('abe')
+  })
+  it('starts from the given game when there is no usable start', () => {
+    expect(names(selectRange(NOTHING_SELECTED, listed, 'b', 'c'))).toBe('bc')
+    expect(names(selectRange(toggleGame(NOTHING_SELECTED, 'gone'), listed, 'c', 'd'))).toBe('cdgone')
+  })
+})
+
+describe('collections', () => {
+  it('tidies names, and rejects blanks and duplicates', () => {
+    expect(checkCollectionName('  Couch   co-op ', [])).toEqual({ ok: true, name: 'Couch co-op' })
+    expect(checkCollectionName(' ', []).ok).toBe(false)
+    expect(checkCollectionName('rpg', ['RPG']).ok).toBe(false)
+    expect(checkCollectionName('rpg', ['RPG'], 'RPG')).toEqual({ ok: true, name: 'rpg' })
+  })
+})

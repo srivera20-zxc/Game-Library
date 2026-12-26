@@ -1,0 +1,164 @@
+import { useState } from 'react'
+import type { HdrState, LibraryApi, LibrarySnapshot, StoreId, StoreStatus } from '../../../shared/types'
+import { MARKETS } from '../../../shared/markets'
+import { capitalise, formatSince, STORES } from '../format'
+import type { Run } from '../useLibrary'
+
+const regionName = new Intl.DisplayNames('en', { type: 'region' })
+
+const ABOUT: Record<StoreId, string> = {
+  steam: 'Installed games show without a key. Add your own Steam Web API key to see every game you own, with playtime.',
+  epic: 'Reads the list of owned games that the Epic Games Launcher keeps on this PC, so there is no sign-in here. The list is only as current as the launcher. Open the launcher to update it.',
+  xbox: 'Shows the PC Game Pass catalogue and the Xbox games on this PC. The catalogue does not check whether you have an active subscription.'
+}
+const TITLES: Record<StoreId, string> = { steam: 'Steam', epic: 'Epic Games', xbox: 'PC Game Pass' }
+
+interface Props {
+  api: LibraryApi
+  snapshot: LibrarySnapshot
+  pending: ReadonlySet<string>
+  now: number
+  run: Run
+}
+
+export function Settings({ api, snapshot, pending, now, run }: Props) {
+  return (
+    <main className="settings">
+      <div className="settings-inner">
+        <h1>Settings</h1>
+        <h2 className="section-title">Stores</h2>
+        {snapshot.statuses.map((status) => (
+          <StoreCard key={status.store} {...{ api, status, pending, now, run }}>
+            {status.store === 'xbox' && <Region {...{ api, snapshot, pending, run }} />}
+            {status.store === 'steam' && <SteamKey {...{ api, status, pending, run }} />}
+          </StoreCard>
+        ))}
+        <h2 className="section-title" id="hdr-title">HDR</h2>
+        <Hdr {...{ api, snapshot, pending, run }} />
+        {snapshot.version && (
+          <>
+            <h2 className="section-title">About</h2>
+            <p className="card-text">Game Library, version {snapshot.version}</p>
+          </>
+        )}
+      </div>
+    </main>
+  )
+}
+
+function connectionText({ store, connection, accountName }: StoreStatus): string {
+  switch (connection) {
+    case 'connected':
+      return accountName ? `Connected as ${accountName}` : 'Connected'
+    case 'expired':
+      return accountName ? `The key for ${accountName} no longer works` : 'The saved key no longer works'
+    case 'disconnected':
+      return 'No key added'
+    case 'not-required':
+      return store === 'epic' ? 'Uses the launcher on this PC' : 'No sign-in needed'
+  }
+}
+
+export function StoreCard({ api, status, pending, now, run, children }: Omit<Props, 'snapshot'> & { status: StoreStatus; children?: React.ReactNode }) {
+  const { store, connection } = status
+  const { name, launcher } = STORES[store]
+  const syncing = status.syncing || pending.has(`sync:${store}`)
+  return (
+    <section className="card" aria-labelledby={`store-${store}`}>
+      <div className="card-head">
+        <div>
+          <h3 id={`store-${store}`}>{TITLES[store]}</h3>
+          <p className={`connection ${connection}`}>{connectionText(status)}</p>
+        </div>
+        <div className="card-actions">
+          <button type="button" className="button" disabled={syncing} onClick={() => run(`sync:${store}`, () => api.sync(store))}>{syncing ? 'Syncing' : 'Sync now'}</button>
+          {(connection === 'connected' || connection === 'expired') && (
+            <button type="button" className="button" disabled={pending.has('disconnect')} onClick={() => run('disconnect', () => api.disconnectSteam(), `${name} disconnected. The key was deleted.`)}>Disconnect</button>
+          )}
+        </div>
+      </div>
+      {status.lastError && <p className="card-error" role="alert">{status.lastError} Games from the last sync are still shown.</p>}
+      <p className="card-text">{ABOUT[store]}</p>
+      <p className="card-text">
+        Last sync: {formatSince(status.lastSyncAt, now)}
+      </p>
+      {!status.launcherInstalled && <p className="card-text">{capitalise(launcher)} was not found on this PC.</p>}
+      {children}
+    </section>
+  )
+}
+
+function Region({ api, snapshot, pending, run }: Omit<Props, 'now'>) {
+  const { market } = snapshot.settings
+  const markets = [...new Set([...MARKETS, market])].map((code) => ({ code, name: regionName.of(code) ?? code })).sort((a, b) => a.name.localeCompare(b.name))
+  return (
+    <label className="field field-short">
+      Catalogue region
+      <select value={market} disabled={pending.has('market')} onChange={(event) => run('market', () => api.updateSettings({ market: event.target.value }))}>
+        {markets.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
+      </select>
+    </label>
+  )
+}
+
+const HDR_TEXT: Record<HdrState['mainDisplay'], string> = {
+  on: 'HDR is on for your main monitor.',
+  off: 'HDR is off for your main monitor.',
+  unsupported: 'Your main monitor does not support HDR.',
+  unavailable: 'Windows did not let the app read or change HDR.'
+}
+
+function Hdr({ api, snapshot, pending, run }: Omit<Props, 'now'>) {
+  const { games, settings, hdr, userData } = snapshot
+  const chosen = games.filter(({ id }) => userData[id]?.hdr).map(({ title }) => title).sort((a, b) => a.localeCompare(b))
+  return (
+    <section className="card" aria-labelledby="hdr-title">
+      <p>{chosen.length > 0 ? `Play turns on HDR for: ${chosen.join(', ')}.` : 'No games use HDR yet.'}</p>
+      <p className="card-text">To change this, right-click an installed game or open its details. HDR turns on only on your main monitor. The screen can go black for a moment.</p>
+      <div className="switch-row">
+        <div>
+          <label htmlFor="hdrOffAfter">Turn HDR off after the game closes</label>
+          <p id="hdrOffAfter-help">HDR that was already on stays on.</p>
+        </div>
+        <input type="checkbox" role="switch" id="hdrOffAfter" aria-describedby="hdrOffAfter-help" checked={settings.hdrOffAfter} disabled={pending.has('hdrOffAfter')} onChange={(event) => run('hdrOffAfter', () => api.updateSettings({ hdrOffAfter: event.target.checked }))} />
+      </div>
+      {hdr && <p className="card-text">{HDR_TEXT[hdr.mainDisplay]}{hdr.turnedOn && hdr.mainDisplay === 'on' && ' This app turned it on.'}</p>}
+      {hdr?.problem && <p className="card-error" role="alert">{hdr.problem}</p>}
+    </section>
+  )
+}
+
+function SteamKey({ api, status, pending, run }: Pick<Props, 'api' | 'pending' | 'run'> & { status: StoreStatus }) {
+  const [key, setKey] = useState('')
+  const saving = pending.has('steamKey')
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault()
+    const value = key.trim()
+    setKey('')
+    void run('steamKey', () => api.setSteamApiKey(value), 'Steam key saved.')
+  }
+  const form = (
+    <>
+      <ol className="steps card-text">
+        <li>Open Steam’s key page in your browser, and sign in there if Steam asks.</li>
+        <li>Enter any name as the domain, for example “localhost”, and create the key.</li>
+        <li>Copy the key and paste it here.</li>
+      </ol>
+      <button type="button" className="button" disabled={pending.has('steamKeyPage')} onClick={() => run('steamKeyPage', () => api.openSteamKeyPage())}>Open Steam’s key page</button>
+      <form className="inline-form" onSubmit={submit}>
+        <input type="password" aria-label="Steam Web API key" placeholder="Steam Web API key" autoComplete="off" value={key} onChange={(event) => setKey(event.target.value)} />
+        <button type="submit" className="button primary" disabled={!key.trim() || saving}>{saving ? 'Checking' : 'Add key'}</button>
+      </form>
+      <p className="card-text">
+        Adding a key reads the SteamID of the account that is signed in to Steam on this PC, so the key must belong to that account. The key is stored encrypted on this PC, is sent only to Steam, and is not shown again.
+      </p>
+    </>
+  )
+  if (status.connection !== 'connected') return form
+  return (
+    <details className="fallback">
+      <summary>Use another key</summary>
+      {form}
+    </details>
+  )
+}

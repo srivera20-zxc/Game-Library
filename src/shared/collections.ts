@@ -1,0 +1,275 @@
+import type { Collection, CollectionRule, Game, PlayMode, StoreId, UserGameData } from './types'
+
+export type Automatic = NonNullable<Collection['automatic']>
+export type RuleField = CollectionRule['field']
+
+export const LIMITS = { rules: 20, name: 60, title: 100, genres: 50, minutes: 10_000_000, bytes: 2 ** 50, days: 36_500 }
+
+export const PLAY_MODES = ['single', 'multiplayer', 'coop', 'couch'] as const satisfies PlayMode[]
+export const PLAYERS = ['single', 'singleOnly', 'multiplayer', 'coop', 'couch'] as const satisfies (PlayMode | 'singleOnly')[]
+export type Players = (typeof PLAYERS)[number]
+
+const STORE_IDS: readonly StoreId[] = ['steam', 'epic', 'xbox']
+
+/** Lower case, without accents or punctuation, so "baldurs" finds "Baldur's". */
+export function normalise(text: string): string {
+  return text
+    // Before the next step, which would turn ™ into the letters TM.
+    .replace(/[™®©]/g, '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f'’`]/g, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+}
+
+const titles = new WeakMap<Game, string>()
+
+/** Every title rule and every key typed in the search box needs this, so each game is worked out once. */
+function searchTitle(game: Game): string {
+  let title = titles.get(game)
+  if (title === undefined) titles.set(game, (title = normalise(game.title)))
+  return title
+}
+
+/** Collections and genres are the same when only their case differs. */
+export const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
+
+/** In the Game Pass catalogue, but not on this PC. */
+export const isCatalogueOnly = (game: Game): boolean => game.access === 'gamepass' && !game.installed
+
+/** Counts whole days by the calendar, the way dates are shown, so results change only at midnight. */
+export function startOfDay(time: number, daysEarlier = 0): number {
+  const day = new Date(time)
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate() - daysEarlier).getTime()
+}
+
+/** undefined means the value is unknown, which never counts as a match. */
+type Test = (game: Game, data: UserGameData | undefined) => boolean | undefined
+
+function compare(value: number | undefined, is: 'atLeast' | 'atMost', limit: number): boolean | undefined {
+  if (value === undefined) return undefined
+  return is === 'atLeast' ? value >= limit : value <= limit
+}
+
+function since(date: string | undefined, is: 'within' | 'notWithin', first: number): boolean | undefined {
+  const time = Date.parse(date ?? '')
+  return Number.isNaN(time) ? undefined : time >= first === (is === 'within')
+}
+
+function compile(rule: CollectionRule, now: number): Test {
+  switch (rule.field) {
+    case 'installed':
+      return (game) => game.installed === rule.is
+    case 'gamePass':
+      return (game) => (game.access === 'gamepass') === rule.is
+    case 'finished':
+    case 'favourite': {
+      const { field, is } = rule
+      return (_game, data) => (data?.[field] === true) === is
+    }
+    case 'indie':
+      return ({ indie }) => (indie === undefined ? undefined : indie === rule.is)
+    case 'players': {
+      const { is } = rule
+      return ({ modes }) => modes && (is === 'singleOnly' ? modes.every((mode) => mode === 'single') : modes.includes(is))
+    }
+    case 'store':
+      return (game) => rule.anyOf.includes(game.store)
+    case 'genre': {
+      const wanted = new Set(rule.anyOf.map((genre) => genre.toLowerCase()))
+      return ({ genres }) => (genres?.length ? genres.some((genre) => wanted.has(genre.toLowerCase())) : undefined)
+    }
+    case 'title': {
+      const words = normalise(rule.contains).split(' ').filter(Boolean)
+      return (game) => {
+        const title = searchTitle(game)
+        return words.length > 0 && words.every((word) => title.includes(word))
+      }
+    }
+    case 'playtime':
+      return (game) => compare(game.playtimeMinutes, rule.is, rule.minutes)
+    case 'size':
+      // Only a game on this PC takes up space, so for the others there is nothing missing.
+      return (game) => (game.installed ? compare(game.sizeBytes, rule.is, rule.bytes) : false)
+    case 'added': {
+      const first = startOfDay(now, rule.days)
+      return (game) => since(game.addedAt, rule.is, first)
+    }
+    case 'lastPlayed': {
+      const first = startOfDay(now, rule.days)
+      return (game) => {
+        // No date and a playtime of 0 is a known answer: never.
+        if (!game.lastPlayedAt && game.playtimeMinutes === 0) return rule.is === 'notWithin'
+        return since(game.lastPlayedAt, rule.is, first)
+      }
+    }
+  }
+}
+
+/** Rules that reach into the Game Pass catalogue. Without one, it would flood every collection. */
+export function asksForCatalogue(rule: CollectionRule): boolean {
+  switch (rule.field) {
+    case 'gamePass':
+    case 'finished':
+    case 'favourite':
+      return rule.is
+    case 'store':
+      return rule.anyOf.includes('xbox')
+    default:
+      return false
+  }
+}
+
+export type Outcome = 'in' | 'out' | 'unknown'
+
+export interface Matcher {
+  /** `unknown`: only missing values keep the game out. */
+  check(game: Game, data: UserGameData | undefined): Outcome
+  /** The fields whose missing values keep an `unknown` game out. */
+  missing(game: Game, data: UserGameData | undefined): RuleField[]
+  /** Whether the rules match, leaving aside hidden and catalogue-only games. */
+  matches(game: Game, data: UserGameData | undefined): boolean
+}
+
+/** Works out the fixed parts of the rules once, so it can be run over a whole library. */
+export function createMatcher({ match, rules }: Automatic, now: number): Matcher {
+  const tests = rules.map((rule) => ({ field: rule.field, asks: asksForCatalogue(rule), test: compile(rule, now) }))
+  const run = (game: Game, data: UserGameData | undefined): Outcome => {
+    if (tests.length === 0) return 'out'
+    let unknown = false
+    for (const { test } of tests) {
+      const result = test(game, data)
+      if (result === undefined) unknown = true
+      else if (result !== (match === 'all')) return match === 'all' ? 'out' : 'in'
+    }
+    return unknown ? 'unknown' : match === 'all' ? 'in' : 'out'
+  }
+  return {
+    matches: (game, data) => run(game, data) === 'in',
+    check(game, data) {
+      if (data?.hidden) return 'out'
+      if (isCatalogueOnly(game) && !tests.some(({ asks, test }) => asks && test(game, data) === true)) return 'out'
+      return run(game, data)
+    },
+    missing: (game, data) => [...new Set(tests.filter(({ test }) => test(game, data) === undefined).map(({ field }) => field))]
+  }
+}
+
+/** The rules that put this game in the collection. */
+export function reasons(automatic: Automatic, game: Game, data: UserGameData | undefined, now: number): CollectionRule[] {
+  if (createMatcher(automatic, now).check(game, data) !== 'in') return []
+  return automatic.rules.filter((rule) => compile(rule, now)(game, data) === true)
+}
+
+export const isInByHand = (name: string, data: UserGameData | undefined): boolean =>
+  data?.collections?.some((other) => sameName(other, name)) ?? false
+
+/** The ids in each collection, by collection name. Hidden games are in none. */
+export function collectionMembers(
+  collections: Collection[],
+  games: Game[],
+  userData: Record<string, UserGameData>,
+  now: number
+): Map<string, Set<string>> {
+  const members = new Map(collections.map(({ name }) => [name, new Set<string>()]))
+  const byKey = new Map([...members].map(([name, ids]) => [name.toLowerCase(), ids]))
+  const automatic = collections.flatMap(({ name, automatic: rules }) => (rules ? [{ ids: members.get(name)!, matcher: createMatcher(rules, now) }] : []))
+  for (const game of games) {
+    const data = userData[game.id]
+    if (data?.hidden) continue
+    for (const name of data?.collections ?? []) byKey.get(name.toLowerCase())?.add(game.id)
+    for (const { ids, matcher } of automatic) if (matcher.check(game, data) === 'in') ids.add(game.id)
+  }
+  return members
+}
+
+/* Checks for rules from outside: the interface and the saved file. */
+
+type Fields = Record<string, unknown>
+
+/** The value as an object when it has exactly these keys. */
+function withKeys(value: unknown, keys: string[]): Fields | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const found = Object.keys(value)
+  return found.length === keys.length && keys.every((key) => Object.hasOwn(value, key)) ? (value as Fields) : undefined
+}
+
+const isCount = (value: unknown, min: number, max: number): value is number =>
+  Number.isSafeInteger(value) && (value as number) >= min && (value as number) <= max
+
+function readList(value: unknown, max: number, isItem: (item: unknown) => boolean): string[] | undefined {
+  if (!Array.isArray(value) || value.length === 0 || value.length > max || !value.every(isItem)) return undefined
+  const seen = new Map((value as string[]).map((item) => [item.toLowerCase(), item]))
+  return [...seen.values()]
+}
+
+const isPlainText = (value: unknown, max: number): value is string =>
+  typeof value === 'string' && value.trim() !== '' && value.length <= max && !/[\x00-\x1f\x7f]/.test(value)
+
+/** undefined unless every field is present, known and within the limits. */
+export function parseRule(value: unknown): CollectionRule | undefined {
+  const field = (value as Fields | null | undefined)?.field as RuleField | undefined
+  switch (field) {
+    case 'installed':
+    case 'finished':
+    case 'favourite':
+    case 'gamePass':
+    case 'indie': {
+      const is = withKeys(value, ['field', 'is'])?.is
+      return typeof is === 'boolean' ? { field, is } : undefined
+    }
+    case 'players': {
+      const is = PLAYERS.find((choice) => choice === withKeys(value, ['field', 'is'])?.is)
+      return is && { field, is }
+    }
+    case 'store': {
+      const anyOf = readList(withKeys(value, ['field', 'anyOf'])?.anyOf, 3, (item) => STORE_IDS.includes(item as StoreId))
+      return anyOf && { field, anyOf: anyOf as StoreId[] }
+    }
+    case 'genre': {
+      const anyOf = readList(withKeys(value, ['field', 'anyOf'])?.anyOf, LIMITS.genres, (item) => isPlainText(item, 60))
+      return anyOf && { field, anyOf }
+    }
+    case 'title': {
+      const contains = withKeys(value, ['field', 'contains'])?.contains
+      return isPlainText(contains, LIMITS.title) && normalise(contains) ? { field, contains: contains.trim() } : undefined
+    }
+    case 'playtime': {
+      const { is, minutes } = withKeys(value, ['field', 'is', 'minutes']) ?? {}
+      return (is === 'atLeast' || is === 'atMost') && isCount(minutes, 0, LIMITS.minutes) ? { field, is, minutes } : undefined
+    }
+    case 'size': {
+      const { is, bytes } = withKeys(value, ['field', 'is', 'bytes']) ?? {}
+      return (is === 'atLeast' || is === 'atMost') && isCount(bytes, 0, LIMITS.bytes) ? { field, is, bytes } : undefined
+    }
+    case 'lastPlayed':
+    case 'added': {
+      const { is, days } = withKeys(value, ['field', 'is', 'days']) ?? {}
+      return (is === 'within' || is === 'notWithin') && isCount(days, 1, LIMITS.days) ? { field, is, days } : undefined
+    }
+    default:
+      return undefined
+  }
+}
+
+export function parseAutomatic(value: unknown): Automatic | undefined {
+  const { match, rules } = withKeys(value, ['match', 'rules']) ?? {}
+  if ((match !== 'all' && match !== 'any') || !Array.isArray(rules) || rules.length === 0 || rules.length > LIMITS.rules) return undefined
+  const parsed = rules.map(parseRule)
+  return parsed.every((rule) => rule !== undefined) ? { match, rules: parsed } : undefined
+}
+
+export function parseCollectionName(value: unknown): string | undefined {
+  const name = typeof value === 'string' ? value.trim() : ''
+  return isPlainText(name, LIMITS.name) ? name : undefined
+}
+
+export function parseCollection(value: unknown): Collection | undefined {
+  const fields = withKeys(value, ['name', 'automatic']) ?? withKeys(value, ['name'])
+  const name = parseCollectionName(fields?.name)
+  if (!fields || name === undefined) return undefined
+  if (fields.automatic === undefined) return { name }
+  const automatic = parseAutomatic(fields.automatic)
+  return automatic && { name, automatic }
+}

@@ -1,0 +1,92 @@
+import type { Collection, StoreStatus } from '../../../shared/types'
+import { formatSince } from '../format'
+import type { Counts, FixedView, View } from '../library'
+import { describeRules } from '../rules'
+import { Icon, type IconName } from './Icon'
+import { Menu } from './Popup'
+
+const MAIN: { kind: FixedView; label: string; icon: IconName }[] = [
+  { kind: 'library', label: 'My Library', icon: 'library' },
+  { kind: 'installed', label: 'Installed', icon: 'installed' },
+  { kind: 'favourites', label: 'Favourites', icon: 'star' },
+  { kind: 'recent', label: 'Recently played', icon: 'clock' },
+  { kind: 'finished', label: 'Finished', icon: 'flag' },
+  { kind: 'gamepass', label: 'Game Pass catalogue', icon: 'catalogue' }
+]
+
+export const viewTitle = (view: View): string =>
+  view.kind === 'collection' ? view.name : (MAIN.find((item) => item.kind === view.kind)?.label ?? 'Hidden')
+
+interface Props {
+  view: View | 'settings'
+  counts: Counts
+  collections: Collection[]
+  /** The games in each collection, by its name. */
+  members: ReadonlyMap<string, ReadonlySet<string>>
+  statuses: StoreStatus[]
+  now: number
+  version: string | undefined
+  onView: (view: View) => void
+  onSettings: () => void
+  onSync: () => void
+  onCreate: () => void
+  onEdit: (collection: Collection) => void
+  onRename: (collection: Collection) => void
+  onDelete: (collection: Collection) => void
+}
+
+export function Sidebar({ view, counts, collections, members, statuses, now, version, onView, onSettings, onSync, onCreate, onEdit, onRename, onDelete }: Props) {
+  const item = (target: View, label: string, icon: IconName, count: number, hint = label) => {
+    const current = view !== 'settings' && view.kind === target.kind && (view.kind !== 'collection' || view.name === label)
+    return (
+      <button type="button" className="nav-item" aria-current={current ? 'page' : undefined} onClick={() => onView(target)}>
+        <Icon name={icon} />
+        <span className="nav-label" title={hint}>{label}</span>
+        <span className="nav-count" aria-label={`${count} games`}>{count.toLocaleString('en')}</span>
+      </button>
+    )
+  }
+  const syncing = statuses.some((status) => status.syncing)
+  const synced = statuses.flatMap((status) => status.lastSyncAt ?? []).sort().at(-1)
+
+  return (
+    <nav className="sidebar" aria-label="Library">
+      <div className="sidebar-scroll">
+        <ul>{MAIN.map(({ kind, label, icon }) => <li key={kind}>{item({ kind }, label, icon, counts[kind])}</li>)}</ul>
+        <div className="sidebar-heading">
+          <h2>Collections</h2>
+          <button type="button" className="icon-button" aria-label="New collection" title="New collection" onClick={onCreate}><Icon name="plus" /></button>
+        </div>
+        {collections.length === 0 && <p className="sidebar-note">Group games by genre, playtime and more. They fill themselves.</p>}
+        <ul>
+          {collections.map((collection) => {
+            const { name, automatic } = collection
+            return (
+              <li key={name} className="nav-collection">
+                {item({ kind: 'collection', name }, name, automatic ? 'automatic' : 'folder', members.get(name)?.size ?? 0, automatic && `${name}. Updates by itself: ${describeRules(automatic)}`)}
+                <Menu label={`Options for ${name}`} items={[
+                  { label: automatic ? 'Edit rules' : 'Add rules', onSelect: () => onEdit(collection) },
+                  { label: 'Rename', onSelect: () => onRename(collection) },
+                  { label: 'Delete', onSelect: () => onDelete(collection) }
+                ]} />
+              </li>
+            )
+          })}
+        </ul>
+        <ul className="nav-hidden"><li>{item({ kind: 'hidden' }, 'Hidden', 'hidden', counts.hidden)}</li></ul>
+      </div>
+      <div className="sidebar-footer">
+        <button type="button" className="nav-item" onClick={onSync} disabled={syncing}>
+          <Icon name="sync" className={syncing ? 'spinning' : ''} />
+          <span className="nav-label" aria-live="polite">{syncing ? 'Syncing' : 'Sync now'}</span>
+          {!syncing && synced && <span className="nav-count">{formatSince(synced, now)}</span>}
+        </button>
+        <button type="button" className="nav-item" aria-current={view === 'settings' ? 'page' : undefined} onClick={onSettings}>
+          <Icon name="settings" />
+          <span className="nav-label">Settings</span>
+          {version && <span className="nav-count" title={`Game Library ${version}`}>v{version}</span>}
+        </button>
+      </div>
+    </nav>
+  )
+}

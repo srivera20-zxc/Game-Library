@@ -1,0 +1,97 @@
+import { parseCollection, parseCollectionName } from '../shared/collections'
+import type { Collection, GameAction, Settings, StoreId, UserDataChange } from '../shared/types'
+import { isGameId, isStoreId } from './ids'
+import { isLanguage, isMarket } from './store'
+
+/** Checks for everything that arrives from the interface. The message is shown to the user. */
+export class InvalidInput extends Error {}
+
+const ACTIONS: readonly GameAction[] = ['play', 'install', 'uninstall', 'openFolder', 'openStorePage']
+const MAX_GAMES = 5000
+const MAX_NAMES = 200
+
+export function readStore(value: unknown): StoreId {
+  if (!isStoreId(value)) throw new InvalidInput('Unknown store.')
+  return value
+}
+
+export function readGameId(value: unknown): string {
+  if (!isGameId(value)) throw new InvalidInput('Unknown game.')
+  return value
+}
+
+export function readAction(value: unknown): GameAction {
+  if (!(ACTIONS as readonly unknown[]).includes(value)) throw new InvalidInput('Unknown action.')
+  return value as GameAction
+}
+
+export function readCollectionName(value: unknown): string {
+  const name = parseCollectionName(value)
+  if (name === undefined) throw new InvalidInput('Collection names need 1 to 60 characters.')
+  return name
+}
+
+export function readCollection(value: unknown): Collection {
+  const { name } = readFields(value, ['name', 'automatic'])
+  readCollectionName(name)
+  const collection = parseCollection(value)
+  if (!collection) throw new InvalidInput('One of the rules is not valid.')
+  return collection
+}
+
+export function readGameIds(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length === 0) throw new InvalidInput('Select at least one game.')
+  if (value.length > MAX_GAMES) throw new InvalidInput('You can change up to 5,000 games at a time.')
+  return [...new Set(value.map(readGameId))]
+}
+
+export function readUserDataChange(value: unknown): UserDataChange {
+  const flags = ['favourite', 'hidden', 'finished', 'hdr'] as const
+  const lists = ['addToCollections', 'removeFromCollections'] as const
+  const fields = readFields(value, [...flags, ...lists])
+  const change: UserDataChange = {}
+  for (const key of flags) if (fields[key] !== undefined) change[key] = readBoolean(fields[key])
+  for (const key of lists) if (fields[key] !== undefined) change[key] = readNames(fields[key])
+  if (Object.keys(change).length === 0) throw new InvalidInput('That change is not valid.')
+  return change
+}
+
+export function readSettingsPatch(value: unknown): Partial<Settings> {
+  const { market, language, hdrOffAfter } = readFields(value, ['market', 'language', 'hdrOffAfter'])
+  const patch: Partial<Settings> = {}
+  if (hdrOffAfter !== undefined) patch.hdrOffAfter = readBoolean(hdrOffAfter)
+  if (market !== undefined) {
+    const upper = typeof market === 'string' ? market.toUpperCase() : market
+    if (!isMarket(upper)) throw new InvalidInput('The region must be a two-letter code, for example US.')
+    patch.market = upper
+  }
+  if (language !== undefined) {
+    const lower = typeof language === 'string' ? language.toLowerCase() : language
+    if (!isLanguage(lower)) throw new InvalidInput('The language must look like en-us.')
+    patch.language = lower
+  }
+  return patch
+}
+
+export function readSteamApiKey(value: unknown): string {
+  const key = typeof value === 'string' ? value.trim() : ''
+  if (!/^[0-9a-f]{32}$/i.test(key)) throw new InvalidInput('A Steam Web API key has 32 letters and digits.')
+  return key
+}
+
+function readNames(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length > MAX_NAMES) throw new InvalidInput('That change is not valid.')
+  return value.map(readCollectionName)
+}
+
+function readBoolean(value: unknown): boolean {
+  if (typeof value !== 'boolean') throw new InvalidInput('That change is not valid.')
+  return value
+}
+
+function readFields(value: unknown, allowed: string[]): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value) || !Object.keys(value).every((key) => allowed.includes(key))) {
+    throw new InvalidInput('That change is not valid.')
+  }
+  return value as Record<string, unknown>
+}

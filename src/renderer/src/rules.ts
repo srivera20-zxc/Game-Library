@@ -1,0 +1,237 @@
+/** Rules in words, and ready-made ones. */
+import { createMatcher, isCatalogueOnly, LIMITS, sameName, type Automatic, type RuleField } from '../../shared/collections'
+import type { CollectionRule, Game } from '../../shared/types'
+import { capitalise, formatPlaytime, formatSize, PLAYERS_TEXT, STORES } from './format'
+import { countGenres, type UserData } from './library'
+
+const GB = 1024 ** 3
+
+const either = (items: string[]): string =>
+  items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} or ${items.at(-1)}`
+
+function formatDays(days: number): string {
+  if (days === 1) return 'day'
+  if (days % 30 !== 0) return `${days} days`
+  return days === 30 ? 'month' : `${days / 30} months`
+}
+
+export function describeRule(rule: CollectionRule): string {
+  switch (rule.field) {
+    case 'installed':
+      return rule.is ? 'Installed' : 'Not installed'
+    case 'finished':
+      return rule.is ? 'Finished' : 'Not finished'
+    case 'favourite':
+      return rule.is ? 'Favourite' : 'Not a favourite'
+    case 'gamePass':
+      return rule.is ? 'In Game Pass' : 'Not in Game Pass'
+    case 'players':
+      return PLAYERS_TEXT[rule.is]
+    case 'indie':
+      return rule.is ? 'Indie' : 'Not indie'
+    case 'store':
+      return `Store is ${either(rule.anyOf.map((store) => STORES[store].name))}`
+    case 'genre':
+      return `Genre is ${either(rule.anyOf)}`
+    case 'title':
+      return `Title contains “${rule.contains}”`
+    case 'playtime':
+      if (rule.minutes === 0) return rule.is === 'atMost' ? 'Not played' : 'Any playtime'
+      return `Played ${rule.is === 'atLeast' ? 'at least' : 'at most'} ${formatPlaytime(rule.minutes)}`
+    case 'size':
+      return `Takes up ${rule.is === 'atLeast' ? 'at least' : 'at most'} ${formatSize(rule.bytes)}`
+    case 'lastPlayed':
+      return `${rule.is === 'within' ? 'Played' : 'Not played'} in the last ${formatDays(rule.days)}`
+    case 'added':
+      return `${rule.is === 'within' ? 'Added' : 'Not added'} in the last ${formatDays(rule.days)}`
+  }
+}
+
+export const describeRules = ({ match, rules }: Automatic): string => rules.map(describeRule).join(match === 'all' ? ' · ' : ' or ')
+
+/** Adds a number when the name is taken. */
+export function freeName(name: string, taken: string[]): string {
+  const isFree = (candidate: string) => !taken.some((other) => sameName(other, candidate))
+  const base = name.slice(0, LIMITS.name - 4).trim()
+  if (isFree(base)) return base
+  let n = 2
+  while (!isFree(`${base} ${n}`)) n++
+  return `${base} ${n}`
+}
+
+/** `start`: a name to continue, instead of beginning with the first rule. */
+export function suggestName({ rules }: Automatic, taken: string[], start?: string): string {
+  const words = rules.map((rule, i) => {
+    switch (rule.field) {
+      case 'genre':
+        return either(rule.anyOf)
+      case 'title':
+        return rule.contains
+      case 'store':
+        return either(rule.anyOf.map((store) => STORES[store].name))
+      default: {
+        const words = describeRule(rule)
+        return i === 0 && !start ? words : words.charAt(0).toLowerCase() + words.slice(1)
+      }
+    }
+  })
+  return freeName([...(start ? [start] : []), ...words].join(', ').replace(/^./u, capitalise), taken)
+}
+
+export interface StartingPoint {
+  name: string
+  automatic: Automatic
+  count: number
+}
+
+const all = (...rules: CollectionRule[]): Automatic => ({ match: 'all', rules })
+
+const NOT_FINISHED: CollectionRule = { field: 'finished', is: false }
+
+/** Each needs data that not every store gives. It is offered when some game `works` with it, or else when it holds games now. */
+const STARTING_POINTS: { name: string; automatic: Automatic; works?: (game: Game) => boolean }[] = [
+  { name: 'Single-player backlog', automatic: all({ field: 'players', is: 'single' }, NOT_FINISHED) },
+  { name: 'Indie backlog', automatic: all({ field: 'indie', is: true }, NOT_FINISHED) },
+  { name: 'Big games to play', automatic: all({ field: 'indie', is: false }, NOT_FINISHED) },
+  { name: 'Installed and not finished', automatic: all({ field: 'installed', is: true }, NOT_FINISHED) },
+  { name: 'Not started', automatic: all({ field: 'playtime', is: 'atMost', minutes: 0 }, NOT_FINISHED), works: (game) => game.playtimeMinutes !== undefined },
+  { name: 'Short on space', automatic: all({ field: 'size', is: 'atLeast', bytes: 20 * GB }, { field: 'lastPlayed', is: 'notWithin', days: 90 }), works: (game) => game.installed && game.sizeBytes !== undefined && game.lastPlayedAt !== undefined },
+  { name: 'Installed but not played recently', automatic: all({ field: 'installed', is: true }, { field: 'lastPlayed', is: 'notWithin', days: 90 }), works: (game) => game.installed && game.lastPlayedAt !== undefined },
+  { name: 'Finished', automatic: all({ field: 'finished', is: true }), works: () => true },
+  { name: 'Game Pass on this PC', automatic: all({ field: 'gamePass', is: true }, { field: 'installed', is: true }), works: (game) => game.access === 'gamepass' },
+  { name: 'Recently added', automatic: all({ field: 'added', is: 'within', days: 30 }), works: (game) => game.addedAt !== undefined }
+]
+
+export function startingPoints(games: Game[], userData: UserData, now: number): { ready: StartingPoint[]; genres: StartingPoint[] } {
+  const count = (automatic: Automatic) => {
+    const matcher = createMatcher(automatic, now)
+    return games.filter((game) => matcher.check(game, userData[game.id]) === 'in').length
+  }
+  const ready = STARTING_POINTS.map(({ works, ...point }) => ({ ...point, works, count: count(point.automatic) }))
+    .filter(({ works, count }) => (works ? games.some(works) : count > 0))
+    .map(({ name, automatic, count }) => ({ name, automatic, count }))
+  const genres = countGenres(games.filter((game) => !isCatalogueOnly(game) && !userData[game.id]?.hidden))
+    .slice(0, 12)
+    .map(({ name, count }) => ({ name, automatic: all({ field: 'genre', anyOf: [name] }), count }))
+  return { ready, genres }
+}
+
+const NARROWING: CollectionRule[] = [
+  { field: 'indie', is: true },
+  { field: 'indie', is: false },
+  { field: 'players', is: 'single' },
+  { field: 'players', is: 'singleOnly' },
+  { field: 'players', is: 'coop' },
+  { field: 'installed', is: true },
+  NOT_FINISHED,
+  { field: 'playtime', is: 'atMost', minutes: 120 }
+]
+
+export interface Narrowing {
+  rule: CollectionRule
+  isOn: boolean
+  /** Games that would be left, or that are there now when it is on. */
+  count: number
+}
+
+export const sameRule = (a: CollectionRule, b: CollectionRule): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+/** Rules to add with one click. Those that would leave no games, or change nothing, are left out. */
+export function narrowings(rules: CollectionRule[], games: Game[], userData: UserData, now: number): Narrowing[] {
+  const gamesFor = (tried: CollectionRule[]) => previewRules(all(...tried), games, userData, now).games
+  const current = gamesFor(rules)
+  // A genre that is on stays in the list, even when it is no longer among the most common.
+  const genres = countGenres(current).slice(0, 5).map(({ name }): CollectionRule => ({ field: 'genre', anyOf: [name] }))
+  const chosen = rules.filter((rule) => rule.field === 'genre' && !genres.some((genre) => sameRule(genre, rule)))
+  return [...NARROWING, ...chosen, ...genres].flatMap((rule): Narrowing[] => {
+    if (rules.some((other) => sameRule(other, rule))) return [{ rule, isOn: true, count: current.length }]
+    const count = gamesFor([...rules, rule]).length
+    return count > 0 && count < current.length ? [{ rule, isOn: false, count }] : []
+  })
+}
+
+/* The rule builder. */
+
+type Unit = [label: string, size: number]
+type Input = { kind: 'genres' } | { kind: 'stores' } | { kind: 'text' } | { kind: 'amount'; units: Unit[] }
+interface FieldInfo {
+  label: string
+  /** Condition value and its wording. */
+  conditions: [value: string, label: string][]
+  input?: Input
+  /** NaN and empty lists mark what is still to be filled in. */
+  start: CollectionRule
+}
+
+const YES_NO: FieldInfo['conditions'] = [['true', 'is yes'], ['false', 'is no']]
+const PLAYERS_CONDITIONS: FieldInfo['conditions'] = [
+  ['single', 'includes single-player'],
+  ['singleOnly', 'is single-player only, no multiplayer'],
+  ['multiplayer', 'includes multiplayer'],
+  ['coop', 'includes co-op'],
+  ['couch', 'includes couch play, on one screen']
+]
+const IS: FieldInfo['conditions'] = [['', 'is any of']]
+const LIMIT: FieldInfo['conditions'] = [['atLeast', 'is at least'], ['atMost', 'is at most']]
+const PERIOD: FieldInfo['conditions'] = [['within', 'is in the last'], ['notWithin', 'is not in the last']]
+const DAYS: Input = { kind: 'amount', units: [['days', 1], ['months', 30]] }
+
+export const RULE_FIELDS: Record<RuleField, FieldInfo> = {
+  genre: { label: 'Genre', conditions: IS, input: { kind: 'genres' }, start: { field: 'genre', anyOf: [] } },
+  players: { label: 'Players', conditions: PLAYERS_CONDITIONS, start: { field: 'players', is: 'single' } },
+  indie: { label: 'Indie', conditions: YES_NO, start: { field: 'indie', is: true } },
+  installed: { label: 'Installed', conditions: YES_NO, start: { field: 'installed', is: true } },
+  finished: { label: 'Finished', conditions: YES_NO, start: { field: 'finished', is: false } },
+  playtime: { label: 'Playtime', conditions: LIMIT, input: { kind: 'amount', units: [['hours', 60]] }, start: { field: 'playtime', is: 'atMost', minutes: 120 } },
+  lastPlayed: { label: 'Last played', conditions: PERIOD, input: DAYS, start: { field: 'lastPlayed', is: 'within', days: 90 } },
+  size: { label: 'Size on this PC', conditions: LIMIT, input: { kind: 'amount', units: [['GB', GB]] }, start: { field: 'size', is: 'atLeast', bytes: 20 * GB } },
+  store: { label: 'Store', conditions: IS, input: { kind: 'stores' }, start: { field: 'store', anyOf: [] } },
+  gamePass: { label: 'In Game Pass', conditions: YES_NO, start: { field: 'gamePass', is: true } },
+  favourite: { label: 'Favourite', conditions: YES_NO, start: { field: 'favourite', is: true } },
+  added: { label: 'Added to library', conditions: PERIOD, input: DAYS, start: { field: 'added', is: 'within', days: 30 } },
+  title: { label: 'Title', conditions: [['', 'contains']], input: { kind: 'text' }, start: { field: 'title', contains: '' } }
+}
+
+export const conditionOf = (rule: CollectionRule): string => ('is' in rule ? String(rule.is) : '')
+
+/** `value` comes from the conditions listed for the rule's own field. */
+export const withCondition = (rule: CollectionRule, value: string): CollectionRule =>
+  ({ ...rule, is: value === 'true' ? true : value === 'false' ? false : value }) as CollectionRule
+
+export type AmountRule = Extract<CollectionRule, { field: 'playtime' | 'size' | 'lastPlayed' | 'added' }>
+
+export function amountOf(rule: AmountRule): number {
+  return rule.field === 'playtime' ? rule.minutes : rule.field === 'size' ? rule.bytes : rule.days
+}
+
+export function withAmount(rule: AmountRule, amount: number): CollectionRule {
+  const whole = Math.round(amount)
+  if (rule.field === 'playtime') return { ...rule, minutes: whole }
+  if (rule.field === 'size') return { ...rule, bytes: whole }
+  return { ...rule, days: whole }
+}
+
+export interface Preview {
+  games: Game[]
+  /** Left out only because this value is unknown. */
+  unknown: { field: RuleField; count: number }[]
+  /** Would match, but are only in the Game Pass catalogue. */
+  catalogue: number
+}
+
+const EXPLAINED: RuleField[] = ['players', 'indie', 'playtime', 'genre', 'lastPlayed', 'size', 'added']
+
+export function previewRules(automatic: Automatic, games: Game[], userData: UserData, now: number): Preview {
+  const matcher = createMatcher(automatic, now)
+  const found: Game[] = []
+  const missing = new Map<RuleField, number>()
+  let catalogue = 0
+  for (const game of games) {
+    const data = userData[game.id]
+    const outcome = matcher.check(game, data)
+    if (outcome === 'in') found.push(game)
+    else if (outcome === 'unknown') for (const field of matcher.missing(game, data)) missing.set(field, (missing.get(field) ?? 0) + 1)
+    else if (isCatalogueOnly(game) && !data?.hidden && matcher.matches(game, data)) catalogue++
+  }
+  return { games: found, unknown: EXPLAINED.flatMap((field) => (missing.has(field) ? [{ field, count: missing.get(field)! }] : [])), catalogue }
+}

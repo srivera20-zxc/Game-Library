@@ -1,0 +1,177 @@
+import type { RefObject } from 'react'
+import { gameCount, PLAYERS_TEXT, STORE_IDS, STORES } from '../format'
+import { CHIP_FILTERS, naturalSort, NO_FILTERS, PLAYTIMES, type ChipKey, type ChoiceCounts, type Filters, type GenreCount, type Sort, type SortKey } from '../library'
+import { GenrePicker } from './GenrePicker'
+import { Icon } from './Icon'
+import { Popover } from './Popup'
+
+const SORT_LABELS: Record<SortKey, string> = { name: 'Name', added: 'Recently added', playtime: 'Playtime', lastPlayed: 'Last played', size: 'Size' }
+
+const DIRECTIONS: Record<SortKey, [ascending: string, descending: string]> = {
+  name: ['A to Z', 'Z to A'],
+  added: ['Oldest first', 'Newest first'],
+  playtime: ['Least played first', 'Most played first'],
+  lastPlayed: ['Oldest first', 'Latest first'],
+  size: ['Smallest first', 'Largest first']
+}
+
+type SelectKey = 'store' | 'install' | 'playtime'
+const SELECTS: Record<SelectKey, { label: string; options: [value: string, label: string][] }> = {
+  store: { label: 'Store', options: [['any', 'All stores'], ...STORE_IDS.map((store): [string, string] => [store, STORES[store].name])] },
+  install: { label: 'Installed', options: [['any', 'Installed or not'], ['installed', 'Installed'], ['notInstalled', 'Not installed']] },
+  playtime: { label: 'Playtime', options: [['any', 'Any playtime'], ...Object.entries(PLAYTIMES).map(([key, { label }]): [string, string] => [key, label])] }
+}
+
+const CHIPS: Record<ChipKey, { label: string; text: Record<string, string>; unknown?: string }> = {
+  players: { label: 'Players', text: PLAYERS_TEXT, unknown: 'Their store does not list player modes' },
+  indie: { label: 'Indie', text: { indie: 'Indie', notIndie: 'Not indie' }, unknown: 'Nothing shows whether they are indie' },
+  finished: { label: 'Finished', text: { finished: 'Finished', notFinished: 'Not finished' } }
+}
+type ControlKey = SelectKey | ChipKey
+const isChip = (key: ControlKey): key is ChipKey => key in CHIPS
+const labelOf = (key: ControlKey, value: string): string | undefined =>
+  isChip(key) ? CHIPS[key].text[value] : SELECTS[key].options.find(([option]) => option === value)?.[1]
+
+interface Props {
+  title: string
+  count: number
+  /** Already without the filters that have no control in this view. */
+  filters: Filters
+  controls: ControlKey[]
+  choices: Record<ChipKey, ChoiceCounts>
+  genres: GenreCount[]
+  sort: Sort
+  layout: 'grid' | 'list'
+  selecting: boolean
+  /** Undefined where the games shown cannot become a collection. */
+  onSaveView: (() => void) | undefined
+  searchRef: RefObject<HTMLInputElement | null>
+  onFilters: (patch: Partial<Filters>) => void
+  onSort: (sort: Sort) => void
+  onLayout: (layout: 'grid' | 'list') => void
+  onSelecting: () => void
+  onLeaveSearch: () => void
+}
+
+export function Toolbar(props: Props) {
+  const { title, count, filters, controls, sort, layout, onFilters, onSort, onLayout } = props
+  const direction = DIRECTIONS[sort.key][sort.descending ? 1 : 0]
+  const search = filters.search.trim()
+  const chips = [
+    ...(search ? [{ key: 'search', label: `“${search}”`, clear: () => onFilters({ search: '' }) }] : []),
+    ...controls.flatMap((key) => {
+      return filters[key] === 'any' ? [] : [{ key, label: labelOf(key, filters[key]), clear: () => onFilters({ [key]: 'any' }) }]
+    }),
+    ...filters.genres.map((genre) => ({ key: `genre:${genre}`, label: genre, clear: () => onFilters({ genres: filters.genres.filter((other) => other !== genre) }) }))
+  ]
+  const inPanel = chips.length - (search ? 1 : 0)
+
+  return (
+    <header className="toolbar">
+      <div className="toolbar-row">
+        <h1 title={title}>{title}</h1>
+        <span className="toolbar-count" role="status">{gameCount(count)}</span>
+        <div className="search">
+          <Icon name="search" />
+          <input
+            ref={props.searchRef}
+            type="text"
+            aria-label={`Search ${title}`}
+            placeholder="Search"
+            maxLength={100}
+            value={filters.search}
+            spellCheck={false}
+            onChange={(event) => onFilters({ search: event.target.value })}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && filters.search) {
+                event.preventDefault()
+                onFilters({ search: '' })
+              } else if (event.key === 'ArrowDown' || event.key === 'Enter') {
+                event.preventDefault()
+                props.onLeaveSearch()
+              }
+            }}
+          />
+          {filters.search ? (
+            <button type="button" className="icon-button" aria-label="Clear search" onClick={() => { onFilters({ search: '' }); props.searchRef.current?.focus() }}><Icon name="close" /></button>
+          ) : (
+            <kbd>Ctrl F</kbd>
+          )}
+        </div>
+      </div>
+      <div className="toolbar-row">
+        <Popover
+          label="Filters"
+          className="button compact"
+          wide
+          content={
+            <>
+              {controls.filter(isChip).map((key) => <ChipChoice key={key} choice={key} counts={props.choices[key]} value={filters[key]} onChange={(value) => onFilters({ [key]: value })} />)}
+              <div className="filter-choices">
+                {controls.filter((key) => !isChip(key)).map((key) => (
+                  <label key={key} className="field">
+                    {SELECTS[key].label}
+                    <select value={filters[key]} onChange={(event) => onFilters({ [key]: event.target.value })}>
+                      {SELECTS[key].options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                  </label>
+                ))}
+              </div>
+              <h3>Genre</h3>
+              <GenrePicker options={props.genres} selected={filters.genres} onChange={(genres) => onFilters({ genres })} />
+            </>
+          }
+        >
+          <Icon name="filter" />
+          Filters
+          {inPanel > 0 && <span className="count-badge" aria-label={`${inPanel} active`}>{inPanel}</span>}
+        </Popover>
+        <button type="button" className="button compact select-button" aria-pressed={props.selecting} title="Select several games. You can also hold Ctrl or Shift and click." onClick={props.onSelecting}>Select</button>
+        <span className="toolbar-gap" />
+        <select aria-label="Sort by" value={sort.key} onChange={(event) => onSort(naturalSort(event.target.value as SortKey))}>
+          {Object.entries(SORT_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+        <button type="button" className="button compact" title={`${direction}. Select to reverse`} aria-label={`Order: ${direction}. Reverse`} onClick={() => onSort({ ...sort, descending: !sort.descending })}>
+          <Icon name="arrow" className={sort.descending ? '' : 'flipped'} />
+          <span className="direction">{direction}</span>
+        </button>
+        <div className="segmented" role="group" aria-label="Layout">
+          <button type="button" aria-label="Grid" title="Grid" aria-pressed={layout === 'grid'} onClick={() => onLayout('grid')}><Icon name="catalogue" /></button>
+          <button type="button" aria-label="List" title="List" aria-pressed={layout === 'list'} onClick={() => onLayout('list')}><Icon name="list" /></button>
+        </div>
+      </div>
+      {chips.length > 0 && (
+        <div className="toolbar-row chips" role="group" aria-label="Active filters">
+          {chips.map(({ key, label, clear }) => (
+            <button key={key} type="button" className="chip" aria-label={`Remove filter ${label}`} title="Remove" onClick={clear}><span>{label}</span><Icon name="close" /></button>
+          ))}
+          <button type="button" className="link" onClick={() => onFilters(NO_FILTERS)}>Clear all</button>
+          <span className="toolbar-gap" />
+          {props.onSaveView && (
+            <button type="button" className="button compact save-view" onClick={props.onSaveView}><Icon name="automatic" />Save as collection</button>
+          )}
+        </div>
+      )}
+    </header>
+  )
+}
+
+/** One click to choose, and another to take it back. */
+function ChipChoice({ choice, counts, value, onChange }: { choice: ChipKey; counts: ChoiceCounts; value: string; onChange: (value: string) => void }) {
+  const { label, text, unknown } = CHIPS[choice]
+  return (
+    <div className="chip-choice" role="group" aria-label={label}>
+      {CHIP_FILTERS[choice].map((option) => {
+        const count = counts.choices[option] ?? 0
+        const isOn = option === value
+        return (
+          <button key={option} type="button" className="chip" aria-pressed={isOn} disabled={count === 0 && !isOn} onClick={() => onChange(isOn ? 'any' : option)}>
+            <span>{text[option]}</span>
+            <span className="nav-count" aria-label={gameCount(count)}>{count.toLocaleString('en')}</span>
+          </button>
+        )
+      })}
+      {unknown && counts.unknown > 0 && <span className="muted" title={`${unknown}, so no choice here shows them`}>{counts.unknown.toLocaleString('en')} not known</span>}
+    </div>
+  )
+}

@@ -1,0 +1,59 @@
+import { realSystem, steamGameOpen, type Run } from '../providers/system'
+import type { Process } from './helper'
+
+/**
+ * Watches programs without PowerShell, which Steam asks players to close while a VAC game runs:
+ * https://help.steampowered.com/en/faqs/view/22C0-03D0-AE4B-04E8
+ */
+export interface ProcessSource {
+  /** Every program with its full file name. Takes about 0.6 seconds. */
+  list(): Promise<Process[]>
+  /** Which of these still run. Takes about 0.05 seconds. */
+  alive(processes: Process[]): Promise<Process[]>
+  /** See steamGameOpen in providers/system.ts. */
+  steamGameOpen(): Promise<boolean>
+}
+
+/** qprocess shortens long names, and tasklist writes other alphabets in an older encoding. */
+const SHORT_NAME = 12
+const plain = (name: string): string => name.toLowerCase().replace(/[^\x20-\x7e]/g, '?')
+
+export const sameFileName = (a: string, b: string): boolean => plain(a) === plain(b)
+
+export function parseTasklist(output: string): Process[] {
+  return [...output.matchAll(/^"([^"]+)","(\d+)"/gm)].map(([, name, pid]) => ({ name: name!, pid: Number(pid) }))
+}
+
+/** Gives the start of each name. The columns are user, session, session number, process number and name. */
+export function parseQprocess(output: string): Process[] {
+  return [...output.matchAll(/^.*?\s\d+\s+(\d+)\s{2}(\S.*?)(?:\.\.\.)?\s*$/gm)].map(([, pid, name]) => ({ name: name!, pid: Number(pid) }))
+}
+
+export function createProcessSource(run: Run = realSystem.run): ProcessSource {
+  let quick = true
+
+  const list = async (): Promise<Process[]> => {
+    const found = parseTasklist(await run('tasklist.exe', ['/FO', 'CSV', '/NH']))
+    if (found.length === 0) throw new Error('Windows did not return its list of programs.')
+    return found
+  }
+
+  const names = async (): Promise<Process[]> => {
+    if (quick) {
+      const found = parseQprocess(await run('qprocess.exe', ['*']).catch(() => ''))
+      if (found.length > 0) return found
+      // Some editions of Windows do not have it.
+      quick = false
+    }
+    return list()
+  }
+
+  return {
+    list,
+    alive: async (processes) => {
+      const running = new Map((await names()).map(({ pid, name }) => [pid, plain(name).slice(0, SHORT_NAME)]))
+      return processes.filter(({ pid, name }) => running.get(pid) === plain(name).slice(0, SHORT_NAME))
+    },
+    steamGameOpen: () => steamGameOpen(run)
+  }
+}

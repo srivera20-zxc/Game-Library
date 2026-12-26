@@ -1,0 +1,197 @@
+/**
+ * Shared contract between the main process, preload bridge and interface.
+ * Owned by the orchestrator: workers propose changes instead of editing it.
+ */
+
+export type StoreId = 'steam' | 'epic' | 'xbox'
+
+/**
+ * owned: in the user's account library.
+ * gamepass: available through the PC Game Pass catalogue.
+ * local: found installed, with ownership unknown.
+ */
+export type Access = 'owned' | 'gamepass' | 'local'
+
+/**
+ * Ways to play that the store lists. `multiplayer` is there whenever other people can join in any way,
+ * so `coop` and `couch` (on one screen) never come without it.
+ */
+export type PlayMode = 'single' | 'multiplayer' | 'coop' | 'couch'
+
+export interface Game {
+  /** `${store}:${storeGameId}`, for example `steam:570`. Stable across syncs. */
+  id: string
+  store: StoreId
+  /** Steam appid, Epic appName, or Microsoft Store product id (package family name if unknown). */
+  storeGameId: string
+  title: string
+  access: Access
+  installed: boolean
+  installPath?: string
+  sizeBytes?: number
+  /** undefined means the store did not tell us, which is different from 0. */
+  playtimeMinutes?: number
+  /** ISO 8601 */
+  lastPlayedAt?: string
+  /** Portrait cover, https only. */
+  coverUrl?: string
+  /** Wide art, https only. */
+  heroUrl?: string
+  description?: string
+  /** Plain English names in the store's own wording, for example `Role-playing`. undefined when unknown. */
+  genres?: string[]
+  /** Never empty. undefined when the store lists none. */
+  modes?: PlayMode[]
+  /** false when a large company made or published it. undefined when there is none either way. */
+  indie?: boolean
+  /** Developer and publisher. Only for Epic and Game Pass games, to tell apart games with the same title. */
+  companies?: string[]
+  /** ISO 8601. When this app first saw the game. */
+  addedAt?: string
+  /** Store-specific values needed to launch or install. Never credentials. */
+  launch?: {
+    packageFamilyName?: string
+    applicationId?: string
+    epicNamespace?: string
+    epicCatalogItemId?: string
+  }
+}
+
+/** What a scan of this PC found. Merged over library entries by id. */
+export type InstalledGame = Pick<Game, 'id' | 'store' | 'storeGameId' | 'title'> &
+  Partial<Pick<Game, 'installPath' | 'sizeBytes' | 'playtimeMinutes' | 'lastPlayedAt' | 'coverUrl' | 'heroUrl' | 'genres' | 'modes' | 'indie' | 'companies' | 'launch'>>
+
+/** What a store's online library or catalogue returned. */
+export type LibraryGame = Omit<Game, 'installed' | 'installPath' | 'sizeBytes' | 'addedAt'>
+
+/** User-made data. Stored apart from games so a sync can never overwrite it. */
+export interface UserGameData {
+  favourite?: boolean
+  hidden?: boolean
+  finished?: boolean
+  /** Play turns on HDR on the main display first. */
+  hdr?: boolean
+  /** Names of the collections this game was added to by hand. */
+  collections?: string[]
+}
+
+/** One change applied to many games. Omitted fields stay as they are. */
+export interface UserDataChange {
+  favourite?: boolean
+  hidden?: boolean
+  finished?: boolean
+  hdr?: boolean
+  addToCollections?: string[]
+  removeFromCollections?: string[]
+}
+
+/**
+ * A rule never matches a game whose value is unknown. For example, `playtime atMost 60`
+ * leaves out games with no playtime data instead of treating them as unplayed.
+ */
+export type CollectionRule =
+  | { field: 'installed' | 'finished' | 'favourite' | 'gamePass' | 'indie'; is: boolean }
+  /** `singleOnly`: single-player and nothing else. The others say what a game includes. */
+  | { field: 'players'; is: PlayMode | 'singleOnly' }
+  | { field: 'store'; anyOf: StoreId[] }
+  /** Compared without regard to case. */
+  | { field: 'genre'; anyOf: string[] }
+  | { field: 'title'; contains: string }
+  | { field: 'playtime'; is: 'atLeast' | 'atMost'; minutes: number }
+  | { field: 'size'; is: 'atLeast' | 'atMost'; bytes: number }
+  | { field: 'lastPlayed' | 'added'; is: 'within' | 'notWithin'; days: number }
+
+export interface Collection {
+  /** Unique without regard to case. */
+  name: string
+  /**
+   * Makes the collection automatic: games that match are in it, and stay in only while they match.
+   * Games added by hand are in it too. Omitted for a collection filled only by hand.
+   */
+  automatic?: { match: 'all' | 'any'; rules: CollectionRule[] }
+}
+
+export interface Settings {
+  /** Two-letter market for the Game Pass catalogue, for example `US`. */
+  market: string
+  /** For example `en-us`. */
+  language: string
+  /** Turn HDR off again after the game closes. Only if this app turned it on. */
+  hdrOffAfter: boolean
+}
+
+export interface HdrState {
+  /** `unsupported` and `unavailable` (Windows did not let the app ask) are known only after Play has needed HDR. */
+  mainDisplay: 'on' | 'off' | 'unsupported' | 'unavailable'
+  /** HDR is on because of this app. */
+  turnedOn: boolean
+  /** Set when turning HDR off failed. */
+  problem?: string
+}
+
+export type ConnectionState = 'connected' | 'disconnected' | 'expired' | 'not-required'
+
+export interface StoreStatus {
+  store: StoreId
+  connection: ConnectionState
+  /** Display name only. */
+  accountName?: string
+  launcherInstalled: boolean
+  syncing: boolean
+  lastSyncAt?: string
+  /** Human-readable, with no tokens, URLs or account ids. */
+  lastError?: string
+}
+
+export interface LibrarySnapshot {
+  games: Game[]
+  userData: Record<string, UserGameData>
+  /** Every collection, including empty ones. */
+  collections: Collection[]
+  statuses: StoreStatus[]
+  settings: Settings
+  /** The version of this app, for example `0.1.4`. */
+  version?: string
+  hdr?: HdrState
+  /** Problems with saved data that the user should know about, in plain language. */
+  notices?: string[]
+}
+
+export type GameAction = 'play' | 'install' | 'uninstall' | 'openFolder' | 'openStorePage'
+
+/** `note`: it worked, and there is something to tell the user. */
+export type Result = { ok: true; note?: string } | { ok: false; error: string }
+
+/** Exposed to the interface as `window.library`. */
+export interface LibraryApi {
+  getSnapshot(): Promise<LibrarySnapshot>
+  /** Rescans this PC and syncs online libraries. Omit `store` for all. */
+  sync(store?: StoreId): Promise<Result>
+  updateGames(gameIds: string[], change: UserDataChange): Promise<Result>
+  createCollection(collection: Collection): Promise<Result>
+  /** Replaces the collection called `name`. A new name also moves the games added by hand. */
+  updateCollection(name: string, collection: Collection): Promise<Result>
+  /** Deletes the collection only. Its games stay in the library. */
+  deleteCollection(name: string): Promise<Result>
+  updateSettings(patch: Partial<Settings>): Promise<Result>
+  runAction(gameId: string, action: GameAction): Promise<Result>
+  /** Opens Steam's key page in the user's own browser. The address is fixed in the main process. */
+  openSteamKeyPage(): Promise<Result>
+  /** The key goes to the main process and is never returned. */
+  setSteamApiKey(key: string): Promise<Result>
+  /** Deletes the saved key and the online Steam library. */
+  disconnectSteam(): Promise<Result>
+  /** Returns an unsubscribe function. */
+  onSnapshot(listener: (snapshot: LibrarySnapshot) => void): () => void
+}
+
+/** Every importer implements this. Methods throw on failure; the caller keeps the last good data. */
+export interface Provider {
+  store: StoreId
+  isLauncherInstalled(): Promise<boolean>
+  scanInstalled(): Promise<InstalledGame[]>
+  /** Returns null when there is no source yet: no Steam key, or no Epic launcher list. */
+  fetchLibrary(settings: Pick<Settings, 'market' | 'language'>): Promise<LibraryGame[] | null>
+  /** Files or folders whose changes should trigger a rescan. */
+  watchPaths(): Promise<string[]>
+}

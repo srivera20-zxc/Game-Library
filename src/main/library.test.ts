@@ -1,0 +1,517 @@
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Game, InstalledGame, LibraryGame, LibrarySnapshot, Provider, Settings, StoreId } from '../shared/types'
+import { AppLibrary, type AppLibraryOptions } from './app-library'
+import type { SteamKeyController } from './auth-contract'
+import { mergeGames } from './library'
+import { NotNow } from './providers/system'
+import { openStore } from './store'
+import { LauncherWatcher, watchPath } from './watcher'
+
+const owned = (id: string, extra: Partial<LibraryGame> = {}): LibraryGame => ({
+  id: `steam:${id}`,
+  store: 'steam',
+  storeGameId: id,
+  title: `Owned ${id}`,
+  access: 'owned',
+  ...extra
+})
+const found = (id: string, extra: Partial<InstalledGame> = {}): InstalledGame => ({
+  id: `steam:${id}`,
+  store: 'steam',
+  storeGameId: id,
+  title: `Found ${id}`,
+  ...extra
+})
+
+describe('merging library and installed games', () => {
+  it('adds install details to the matching library game', () => {
+    const library = [owned('1', { playtimeMinutes: 0, lastPlayedAt: '2026-02-01T00:00:00Z' }), owned('2')]
+    const installed = [found('1', { installPath: 'C:\\g', sizeBytes: 5, lastPlayedAt: '2026-01-01T00:00:00Z' })]
+    const [one, two] = mergeGames(library, installed)
+    expect(one).toEqual({
+      ...library[0],
+      installed: true,
+      installPath: 'C:\\g',
+      sizeBytes: 5,
+      lastPlayedAt: '2026-02-01T00:00:00Z'
+    })
+    expect(two).toEqual({ ...library[1], installed: false })
+  })
+
+  it('prefers online playtime, even 0, and uses the local figure only when there is none', () => {
+    const playtime = (online?: number, local?: number) =>
+      mergeGames([owned('1', { playtimeMinutes: online })], [found('1', { playtimeMinutes: local })])[0]?.playtimeMinutes
+    expect([playtime(90, 5), playtime(0, 5), playtime(undefined, 5), playtime()]).toEqual([90, 0, 5, undefined])
+  })
+
+  it('takes the later date when the scan has it', () => {
+    const [game] = mergeGames([owned('1')], [found('1', { lastPlayedAt: '2026-01-01T00:00:00Z' })])
+    expect(game?.lastPlayedAt).toBe('2026-01-01T00:00:00Z')
+  })
+
+  it('keeps installed games that the library does not list as local', () => {
+    expect(mergeGames([], [found('9')])).toEqual([{ ...found('9'), access: 'local', installed: true }])
+  })
+
+  it('matches an Xbox package to its catalogue entry', () => {
+    const base = { store: 'xbox', title: 'Hades' } as const
+    const catalogue: LibraryGame = {
+      ...base, id: 'xbox:9P', storeGameId: '9P', access: 'gamepass', launch: { packageFamilyName: 'V.Hades_abc' }
+    }
+    const scan: InstalledGame = {
+      ...base, id: 'xbox:V.Hades_abc', storeGameId: 'V.Hades_abc',
+      launch: { packageFamilyName: 'v.hades_abc', applicationId: 'Game' }
+    }
+    const games = mergeGames([catalogue], [scan])
+    expect(games).toHaveLength(1)
+    expect(games[0]).toMatchObject({ id: 'xbox:9P', installed: true, access: 'gamepass', launch: { applicationId: 'Game' } })
+  })
+})
+
+/** A store whose answers each test controls. */
+function fakeProvider(store: StoreId) {
+  const provider = {
+    store,
+    isLauncherInstalled: vi.fn(async () => true),
+    scanInstalled: vi.fn(async (): Promise<InstalledGame[]> => []),
+    fetchLibrary: vi.fn(async (_settings: Settings): Promise<LibraryGame[] | null> => null),
+    watchPaths: vi.fn(async (): Promise<string[]> => [])
+  }
+  return provider satisfies Provider
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => (resolve = done))
+  return { promise, resolve }
+}
+
+describe('merging the times games were first seen', () => {
+  it('keeps the earlier time when a scan and the library know a game by different ids', () => {
+    const base = { store: 'xbox', title: 'Hades', launch: { packageFamilyName: 'V.Hades_abc' } } as const
+    const [game] = mergeGames(
+      [{ ...base, id: 'xbox:9P', storeGameId: '9P', access: 'gamepass' }],
+      [{ ...base, id: 'xbox:V.Hades_abc', storeGameId: 'V.Hades_abc' }],
+      { 'xbox:9P': '2026-02-02T00:00:00.000Z', 'xbox:V.Hades_abc': '2026-01-01T00:00:00.000Z' }
+    )
+    expect(game).toMatchObject({ id: 'xbox:9P', addedAt: '2026-01-01T00:00:00.000Z' })
+  })
+})
+
+describe('syncing', () => {
+  let directory: string
+  let steam: ReturnType<typeof fakeProvider>
+  let epic: ReturnType<typeof fakeProvider>
+  let xbox: ReturnType<typeof fakeProvider>
+  let time: Date
+  let region: string | undefined
+  let settled: (store: StoreId) => void
+  const steamKey = {
+    getStatus: vi.fn<SteamKeyController['getStatus']>(async () => ({ connection: 'connected', accountName: 'Player' })),
+    setKey: vi.fn<SteamKeyController['setKey']>(async () => ({ ok: true })),
+    disconnect: vi.fn<SteamKeyController['disconnect']>(async () => ({ ok: true })),
+    close: vi.fn<SteamKeyController['close']>(async () => undefined)
+  }
+  const openUri = vi.fn(async (_uri: string): Promise<void> => undefined)
+  const nothing = async (): Promise<void> => undefined
+
+  const open = (lookup?: AppLibraryOptions['lookup'], hdr?: AppLibraryOptions['hdr']): Promise<AppLibrary> =>
+    AppLibrary.open({
+      hdr,
+      lookup,
+      store: openStore(directory),
+      providers: [steam, epic, xbox],
+      steamKey,
+      system: { openUri, startXboxApp: nothing, openFolder: nothing },
+      region: async () => region,
+      now: () => time,
+      watcher: (onSettled) => {
+        settled = onSettled
+        return new LauncherWatcher(onSettled)
+      }
+    })
+  const status = (snapshot: LibrarySnapshot, store: StoreId) => snapshot.statuses.find((entry) => entry.store === store)!
+
+  beforeEach(async () => {
+    directory = await mkdtemp(join(tmpdir(), 'game-library-'))
+    steam = fakeProvider('steam')
+    epic = fakeProvider('epic')
+    xbox = fakeProvider('xbox')
+    time = new Date('2026-01-01T00:00:00Z')
+    region = undefined
+    openUri.mockClear()
+  })
+  const addedAt = async (app: AppLibrary) =>
+    Object.fromEntries((await app.getSnapshot()).games.map((game) => [game.id, game.addedAt?.slice(0, 10)]))
+  afterEach(() => rm(directory, { recursive: true, force: true }))
+
+  it('shows saved games after a restart, before any sync', async () => {
+    steam.fetchLibrary.mockResolvedValue([owned('1')])
+    const first = await open()
+    expect(await first.sync('steam')).toEqual({ ok: true })
+    await first.close()
+
+    const snapshot = await (await open()).getSnapshot()
+    expect(snapshot.games).toMatchObject([{ ...owned('1'), installed: false }])
+    expect(status(snapshot, 'steam')).toMatchObject({ launcherInstalled: true, syncing: false, connection: 'connected' })
+    expect(status(snapshot, 'steam').lastSyncAt).toBeDefined()
+    expect(status(snapshot, 'epic').connection).toBe('not-required')
+    expect(status(snapshot, 'xbox').connection).toBe('not-required')
+  })
+
+  it('keeps the last list, without an error, when an importer must not look now', async () => {
+    xbox.scanInstalled.mockResolvedValueOnce([{ ...found('1'), id: 'xbox:1', store: 'xbox' }])
+    const app = await open()
+    await app.sync('xbox')
+    xbox.scanInstalled.mockRejectedValueOnce(new NotNow())
+    expect(await app.sync('xbox')).toEqual({ ok: true })
+    const snapshot = await app.getSnapshot()
+    expect(snapshot.games).toMatchObject([{ id: 'xbox:1', installed: true }])
+    expect(status(snapshot, 'xbox').lastError).toBeUndefined()
+  })
+
+  it('updates when games are uninstalled', async () => {
+    steam.fetchLibrary.mockResolvedValue([owned('1')])
+    steam.scanInstalled.mockResolvedValueOnce([found('1', { installPath: 'C:\\g' }), found('2')])
+    const app = await open()
+    await app.sync('steam')
+    expect((await app.getSnapshot()).games.map((game) => [game.id, game.installed, game.access])).toEqual([
+      ['steam:1', true, 'owned'],
+      ['steam:2', true, 'local']
+    ])
+    await app.sync('steam')
+    expect((await app.getSnapshot()).games).toEqual([{ ...owned('1'), installed: false, addedAt: time.toISOString() }])
+  })
+
+  it('keeps the last good data of a store that fails, and still updates the others', async () => {
+    steam.fetchLibrary.mockResolvedValueOnce([owned('1')])
+    steam.scanInstalled.mockResolvedValueOnce([found('1')])
+    const app = await open()
+    await app.sync()
+    const before = (await app.getSnapshot()).games
+
+    steam.scanInstalled.mockRejectedValueOnce(new Error('disk busy'))
+    steam.fetchLibrary.mockRejectedValueOnce(new Error('answered 503 at https://api.test/?access_token=abc'))
+    xbox.fetchLibrary.mockResolvedValue([
+      { id: 'xbox:9P', store: 'xbox', storeGameId: '9P', title: 'Hades', access: 'gamepass' }
+    ])
+    expect((await app.sync()).ok).toBe(false)
+
+    const after = await app.getSnapshot()
+    expect(after.games.filter((game) => game.store === 'steam')).toEqual(before)
+    expect(after.games.some((game) => game.id === 'xbox:9P')).toBe(true)
+    expect(status(after, 'steam').lastError).toMatch(/disk busy.*503/)
+    expect(status(after, 'steam').lastError).not.toMatch(/api\.test|abc/)
+    expect(status(after, 'xbox').lastError).toBeUndefined()
+
+    steam.fetchLibrary.mockResolvedValue([owned('1')])
+    await app.sync('steam')
+    expect(status(await app.getSnapshot(), 'steam').lastError).toBeUndefined()
+  })
+
+  it('does not treat a missing sign-in as an empty library', async () => {
+    steam.fetchLibrary.mockResolvedValueOnce([owned('1')])
+    const app = await open()
+    await app.sync('steam')
+    steam.fetchLibrary.mockResolvedValueOnce(null)
+    await app.sync('steam')
+    expect((await app.getSnapshot()).games).toHaveLength(1)
+    steam.fetchLibrary.mockResolvedValueOnce([])
+    await app.sync('steam')
+    expect((await app.getSnapshot()).games).toHaveLength(0)
+  })
+
+  it('runs one sync for overlapping requests to the same store', async () => {
+    const answer = deferred<LibraryGame[]>()
+    steam.fetchLibrary.mockReturnValueOnce(answer.promise)
+    const app = await open()
+    const both = [app.sync('steam'), app.sync('steam')]
+    expect(status(await app.getSnapshot(), 'steam').syncing).toBe(true)
+    await app.sync('xbox')
+    answer.resolve([owned('1')])
+    expect(await Promise.all(both)).toEqual([{ ok: true }, { ok: true }])
+    expect(steam.fetchLibrary).toHaveBeenCalledTimes(1)
+    expect(status(await app.getSnapshot(), 'steam').syncing).toBe(false)
+  })
+
+  it('fetches again when settings change during a sync', async () => {
+    const answer = deferred<LibraryGame[]>()
+    xbox.fetchLibrary.mockReturnValueOnce(answer.promise)
+    const app = await open()
+    const running = app.sync('xbox')
+    await vi.waitFor(() => expect(xbox.fetchLibrary).toHaveBeenCalledTimes(1))
+    await app.updateSettings({ market: 'SE' })
+    answer.resolve([])
+    await running
+    await vi.waitFor(() => expect(xbox.fetchLibrary).toHaveBeenCalledTimes(2))
+    expect(xbox.fetchLibrary.mock.lastCall?.[0].market).toBe('SE')
+    await app.sync('xbox')
+  })
+
+  it('changes the HDR switches without a sync, and keeps them', async () => {
+    const app = await open()
+    await app.updateSettings({ hdrOffAfter: false })
+    expect(app.currentSettings).toMatchObject({ hdrOffAfter: false })
+    expect(xbox.fetchLibrary).not.toHaveBeenCalled()
+    await app.close()
+    expect((await (await open()).getSnapshot()).settings.hdrOffAfter).toBe(false)
+  })
+
+  it('asks for HDR only for games the user chose, shows its state, and closes it before saving ends', async () => {
+    const hdr = {
+      beforeLaunch: vi.fn(async (_game: unknown, _wanted: boolean) => ({ note: 'A note.', cancel: async () => undefined })),
+      getState: () => ({ mainDisplay: 'off' as const, turnedOn: false }),
+      close: vi.fn(async () => undefined)
+    }
+    steam.scanInstalled.mockResolvedValue([found('1'), found('2')])
+    const app = await open(undefined, hdr)
+    await app.sync('steam')
+    await app.updateGames(['steam:2'], { hdr: true })
+    expect(await app.runAction('steam:1', 'play')).toEqual({ ok: true, note: 'A note.' })
+    await app.runAction('steam:2', 'play')
+    expect(hdr.beforeLaunch.mock.calls.map(([game, wanted]) => [(game as Game).id, wanted])).toEqual([['steam:1', false], ['steam:2', true]])
+    expect((await app.getSnapshot()).hdr).toEqual({ mainDisplay: 'off', turnedOn: false })
+    await app.close()
+    expect(hdr.close).toHaveBeenCalledOnce()
+  })
+
+  it('does not bring back an account that was disconnected during a sync', async () => {
+    const answer = deferred<LibraryGame[]>()
+    steam.scanInstalled.mockResolvedValue([found('1')])
+    steam.fetchLibrary.mockReturnValueOnce(answer.promise)
+    const app = await open()
+    const running = app.sync('steam')
+    await vi.waitFor(() => expect(steam.fetchLibrary).toHaveBeenCalled())
+    expect(await app.disconnectSteam()).toEqual({ ok: true })
+    answer.resolve([owned('1'), owned('2')])
+    await running
+    expect((await app.getSnapshot()).games.map((game) => [game.id, game.access])).toEqual([['steam:1', 'local']])
+  })
+
+  it('tells the user when a damaged save file was set aside', async () => {
+    const intact = await open()
+    expect((await intact.getSnapshot()).notices).toBeUndefined()
+    await writeFile(join(directory, 'user-data.json'), 'nonsense')
+    await writeFile(join(directory, 'gamepass-catalogue.json'), 'nonsense')
+    const { notices } = await (await open()).getSnapshot()
+    expect(notices).toEqual([expect.stringMatching(/favourites.* was damaged/)])
+  })
+
+  it('leaves favourites and collections alone, even for games that disappear', async () => {
+    steam.fetchLibrary.mockResolvedValueOnce([owned('1')])
+    const app = await open()
+    await app.sync('steam')
+    await Promise.all([
+      app.createCollection({ name: 'RPG' }),
+      app.updateGames(['steam:1'], { favourite: true }),
+      app.updateGames(['steam:1'], { addToCollections: ['RPG'] })
+    ])
+    const saved = await readFile(join(directory, 'user-data.json'), 'utf8')
+    steam.fetchLibrary.mockResolvedValueOnce([])
+    await app.sync('steam')
+    expect((await app.getSnapshot()).userData).toEqual({ 'steam:1': { favourite: true, collections: ['RPG'] } })
+    expect(await readFile(join(directory, 'user-data.json'), 'utf8')).toBe(saved)
+  })
+
+  it('gives games from a first sync one time, and later games their own', async () => {
+    const answer = deferred<LibraryGame[]>()
+    steam.scanInstalled.mockResolvedValue([found('2')])
+    steam.fetchLibrary.mockReturnValueOnce(answer.promise)
+    const app = await open()
+    const first = app.sync('steam')
+    await vi.waitFor(async () => expect((await app.getSnapshot()).games).toHaveLength(1))
+    time = new Date('2026-01-02T00:00:00Z')
+    answer.resolve([owned('1'), owned('2')])
+    await first
+    steam.fetchLibrary.mockResolvedValue([owned('1'), owned('2'), owned('3')])
+    await app.sync('steam')
+    expect(await addedAt(app)).toEqual({ 'steam:1': '2026-01-01', 'steam:2': '2026-01-01', 'steam:3': '2026-01-02' })
+  })
+
+  it('remembers when a game was first seen while it is missing, disconnected or after a restart', async () => {
+    steam.fetchLibrary.mockResolvedValue([owned('1')])
+    const app = await open()
+    await app.sync('steam')
+    time = new Date('2026-03-01T00:00:00Z')
+    steam.fetchLibrary.mockResolvedValueOnce([])
+    await app.sync('steam')
+    expect(await addedAt(app)).toEqual({})
+    await app.sync('steam')
+    expect(await addedAt(app)).toEqual({ 'steam:1': '2026-01-01' })
+    await app.disconnectSteam()
+    expect(await addedAt(app)).toEqual({})
+    await app.setSteamApiKey('key')
+    await app.sync('steam')
+    await app.close()
+    expect(await addedAt(await open())).toEqual({ 'steam:1': '2026-01-01' })
+  })
+
+  it('loads data from earlier versions and dates its games by their last sync', async () => {
+    const data = { library: [owned('1')], installed: [found('1')], launcherInstalled: true, lastSyncAt: '2025-12-01T00:00:00.000Z' }
+    await writeFile(join(directory, 'library-steam.json'), JSON.stringify(data))
+    const app = await open()
+    expect((await app.getSnapshot()).notices).toBeUndefined()
+    expect(await addedAt(app)).toEqual({ 'steam:1': '2025-12-01' })
+    steam.fetchLibrary.mockResolvedValue([owned('1'), owned('2')])
+    await app.sync('steam')
+    expect(await addedAt(app)).toEqual({ 'steam:1': '2025-12-01', 'steam:2': '2026-01-01' })
+  })
+
+  it('keeps known genres, player modes and indie when a later sync could not get them', async () => {
+    steam.fetchLibrary.mockResolvedValueOnce([owned('1', { genres: ['Action'], modes: ['single'], indie: false }), owned('2', { genres: ['Puzzle'], indie: false })])
+    steam.fetchLibrary.mockResolvedValueOnce([owned('1'), owned('2', { genres: ['Racing'], indie: true })])
+    const app = await open()
+    await app.sync('steam')
+    await app.sync('steam')
+    expect((await app.getSnapshot()).games.map(({ genres, modes, indie }) => [genres, modes, indie])).toEqual([[['Action'], ['single'], false], [['Racing'], undefined, true]])
+  })
+
+  it('adds details looked up after a sync, without saving them as the store\'s own', async () => {
+    const lookup = { fill: vi.fn((games: Game[]) => games.map((game) => ({ ...game, indie: true }))), lookUp: vi.fn(async () => undefined), close: vi.fn() }
+    steam.fetchLibrary.mockResolvedValue([owned('1')])
+    const app = await open(lookup)
+    await app.sync('steam')
+    expect(lookup.lookUp).toHaveBeenCalledWith([expect.not.objectContaining({ indie: true })])
+    const listener = vi.fn()
+    app.onSnapshot(listener)
+    app.refresh()
+    expect(listener.mock.lastCall![0].games[0].indie).toBe(true)
+    await app.close()
+    expect(lookup.close).toHaveBeenCalled()
+    expect(await readFile(join(directory, 'library-steam.json'), 'utf8')).not.toContain('indie')
+  })
+
+  it("reads Epic's list again when the launcher changes its files", async () => {
+    await open()
+    settled('epic')
+    settled('steam')
+    await vi.waitFor(() => expect(epic.fetchLibrary).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(steam.scanInstalled).toHaveBeenCalledTimes(1))
+    expect(steam.fetchLibrary).not.toHaveBeenCalled()
+  })
+
+  it("opens only Steam's own key page, and syncs after a key was added", async () => {
+    const app = await open()
+    expect(await app.openSteamKeyPage()).toEqual({ ok: true })
+    expect(openUri.mock.calls).toEqual([['https://steamcommunity.com/dev/apikey']])
+    steamKey.setKey.mockResolvedValueOnce({ ok: false, error: 'No.' })
+    expect(await app.setSteamApiKey('bad')).toEqual({ ok: false, error: 'No.' })
+    expect(steam.fetchLibrary).not.toHaveBeenCalled()
+    await app.setSteamApiKey('good')
+    await vi.waitFor(() => expect(steam.fetchLibrary).toHaveBeenCalledTimes(1))
+  })
+
+  it.each([
+    ['a supported region', 'SE', 'SE'],
+    ['a region without Game Pass', 'AQ', 'US'],
+    ['no region', undefined, 'US']
+  ])('starts with %s on the first run, and never chooses again', async (_name, windows, market) => {
+    region = windows
+    expect((await (await open()).getSnapshot()).settings.market).toBe(market)
+    region = 'DE'
+    expect((await (await open()).getSnapshot()).settings.market).toBe(market)
+  })
+
+  it('leaves the region alone when an earlier version already ran', async () => {
+    region = 'SE'
+    await writeFile(join(directory, 'library-xbox.json'), JSON.stringify({ library: null, installed: [], launcherInstalled: true }))
+    expect((await (await open()).getSnapshot()).settings.market).toBe('US')
+  })
+
+  it('tells listeners about changes until they unsubscribe', async () => {
+    const app = await open()
+    const seen: LibrarySnapshot[] = []
+    const stop = app.onSnapshot((snapshot) => seen.push(snapshot))
+    await app.updateGames(['steam:1'], { hidden: true })
+    expect(seen.at(-1)?.userData).toEqual({ 'steam:1': { hidden: true } })
+    stop()
+    const count = seen.length
+    await app.updateGames(['steam:1'], { hidden: false })
+    expect(seen).toHaveLength(count)
+  })
+})
+
+describe('watching launcher files', () => {
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => void vi.useRealTimers())
+
+  function watching(paths: string[]) {
+    const existing = new Set(paths)
+    const handlers = new Map<string, { change: () => void; gone: () => void }>()
+    const settled: StoreId[] = []
+    const watcher = new LauncherWatcher(
+      (store) => settled.push(store),
+      (path, change, gone) => {
+        if (!existing.has(path)) throw new Error('missing')
+        handlers.set(path, { change, gone })
+        return { close: () => void handlers.delete(path) }
+      }
+    )
+    return { existing, handlers, settled, watcher }
+  }
+
+  it('asks for one rescan after a burst, and not forever later when changes never stop', async () => {
+    const { handlers, settled, watcher } = watching(['a'])
+    const provider = fakeProvider('steam')
+    provider.watchPaths.mockResolvedValue(['a'])
+    await watcher.refresh(provider)
+    for (let i = 0; i < 5; i++) handlers.get('a')!.change()
+    expect(settled).toEqual([])
+    vi.advanceTimersByTime(2_000)
+    expect(settled).toEqual(['steam'])
+    for (let ms = 0; ms < 11_000; ms += 500) {
+      handlers.get('a')!.change()
+      vi.advanceTimersByTime(500)
+    }
+    expect(settled).toEqual(['steam', 'steam'])
+    watcher.close()
+    expect(handlers.size).toBe(0)
+  })
+
+  it('skips missing paths, picks them up later, and survives a removed folder', async () => {
+    const { existing, handlers, settled, watcher } = watching(['a'])
+    const provider = fakeProvider('steam')
+    provider.watchPaths.mockResolvedValue(['a', 'b'])
+    await watcher.refresh(provider)
+    expect([...handlers.keys()]).toEqual(['a'])
+    handlers.get('a')!.gone()
+    vi.advanceTimersByTime(2_000)
+    expect(settled).toEqual(['steam'])
+    existing.add('b')
+    await watcher.refresh(provider)
+    expect([...handlers.keys()].sort()).toEqual(['a', 'b'])
+    watcher.close()
+  })
+})
+
+describe('watching real files', () => {
+  it('sees a file being replaced again and again, and ignores what happens deeper in a folder', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'game-library-'))
+    const file = join(root, 'list.jsonl')
+    await writeFile(file, 'a')
+    await mkdir(join(root, 'games', 'One'), { recursive: true })
+    const onFile = vi.fn()
+    const onFolder = vi.fn()
+    const watchers = [watchPath(file, onFile, onFile), watchPath(join(root, 'games'), onFolder, onFolder)]
+    try {
+      for (const content of ['b', 'c']) {
+        onFile.mockClear()
+        await writeFile(`${file}.new`, content)
+        await rename(`${file}.new`, file)
+        await vi.waitFor(() => expect(onFile).toHaveBeenCalled())
+      }
+      await writeFile(join(root, 'games', 'One', 'save.dat'), 'x')
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      const deep = onFolder.mock.calls.filter(([, name]) => name !== 'One')
+      expect(deep).toEqual([])
+      await mkdir(join(root, 'games', 'Two'))
+      await vi.waitFor(() => expect(onFolder.mock.calls.some(([, name]) => name === 'Two')).toBe(true))
+    } finally {
+      for (const watcher of watchers) watcher.close()
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+})

@@ -1,0 +1,36 @@
+import { expect, it } from 'vitest'
+import { formatDay, formatLastPlayed, formatPlaytime, formatSince, formatSize } from './format'
+
+const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h)
+const NOW = at(2026, 6, 15).getTime()
+
+it('separates unknown playtime from none', () => {
+  expect(formatPlaytime(undefined)).toBe('Not available')
+  expect(formatPlaytime(0)).toBe('Not played')
+  expect(formatPlaytime(45)).toBe('45 min')
+  expect(formatPlaytime(60)).toBe('1 hour')
+  expect(formatPlaytime(90)).toBe('1.5 hours')
+  expect(formatPlaytime(74_040)).toBe('1,234 hours')
+})
+it('formats sizes', () => {
+  expect(formatSize(undefined)).toBe('Not available')
+  expect(formatSize(300 * 1024 ** 2)).toBe('300 MB')
+  expect(formatSize(1.5 * 1024 ** 3)).toBe('1.5 GB')
+  expect(formatSize(120 * 1024 ** 3)).toBe('120 GB')
+})
+it('names days by the calendar, not by 24 hour blocks', () => {
+  expect(formatDay(at(2026, 6, 14, 23).toISOString(), NOW)).toBe('Yesterday')
+  expect(formatDay(at(2026, 6, 15, 1).toISOString(), NOW)).toBe('Today')
+  expect(formatDay(at(2026, 6, 5).toISOString(), NOW)).toBe('10 days ago')
+  expect(formatDay(at(2025, 3, 2).toISOString(), NOW)).toBe('2 Mar 2025')
+  expect(formatDay('nonsense', NOW)).toBe('Not available')
+})
+it('says Never only when the store reports no playtime', () => {
+  expect(formatLastPlayed({ playtimeMinutes: 0 }, NOW)).toBe('Never')
+  expect(formatLastPlayed({}, NOW)).toBe('Not available')
+})
+it('describes the last sync', () => {
+  expect(formatSince(undefined, NOW)).toBe('Never')
+  expect(formatSince(new Date(NOW - 5 * 60_000).toISOString(), NOW)).toBe('5 min ago')
+  expect(formatSince(new Date(NOW - 3_600_000).toISOString(), NOW)).toBe('1 hour ago')
+})

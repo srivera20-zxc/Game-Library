@@ -1,0 +1,496 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { HdrController, NOTES } from './controller'
+import type { GameFiles } from './game-files'
+import { HelperGone, Refused, type Display, type HdrMode, type Helper, type Process } from './helper'
+import { parseHdrRecord, type HdrRecord } from './record'
+
+const SECOND = 1_000
+const MINUTE = 60 * SECOND
+
+/** A PC that exists only in this test. No real display or program is touched. */
+class FakePc {
+  displays: Display[] = [
+    { id: 'tv', name: 'TV', main: true, hdr: 'off', size: '3840x2160' },
+    { id: 'side', name: 'Side', main: false, hdr: 'off', size: '1920x1080' }
+  ]
+  programs: Process[] = [{ pid: 1, name: 'wallpaper64.exe', path: 'C:\\Steam\\common\\wallpaper_engine\\wallpaper64.exe' }]
+  /** Every switch that Windows received, for example `tv on`. */
+  switches: string[] = []
+  switchTakesMs = 200
+  refuses = false
+  powershellBlocked = false
+  hangs = false
+  openHelpers = 0
+  helpersStarted = 0
+  settings = { hdrOffAfter: true }
+  /** A Steam game that this app did not start. */
+  steamGameOpen = false
+  saved: HdrRecord | null = null
+  private listeners = new Set<() => void>()
+  private pid = 100
+
+  display(id: string): Display {
+    return this.displays.find((one) => one.id === id)!
+  }
+
+  change(id: string, hdr: HdrMode): void {
+    this.display(id).hdr = hdr
+    for (const listener of this.listeners) listener()
+  }
+
+  makeMain(id: string): void {
+    for (const one of this.displays) one.main = one.id === id
+    for (const listener of this.listeners) listener()
+  }
+
+  run(game: string, name = `${game}.exe`): number {
+    this.programs.push({ pid: ++this.pid, name, path: `C:\\Games\\${game}\\bin\\${name}` })
+    return this.pid
+  }
+
+  stop(pid: number): void {
+    this.programs = this.programs.filter((one) => one.pid !== pid)
+  }
+
+  private openHelper = (): Helper => {
+    this.openHelpers++
+    this.helpersStarted++
+    let open = true
+    let rejectAll: () => void = () => undefined
+    const gone = new Promise<never>((_, reject) => (rejectAll = () => reject(new HelperGone())))
+    gone.catch(() => undefined)
+    const answer = <T,>(work: () => T): Promise<T> => {
+      if (this.powershellBlocked || !open) return Promise.reject(new HelperGone())
+      if (this.hangs) return gone
+      return Promise.race([gone, Promise.resolve().then(work)])
+    }
+    return {
+      displays: () => answer(() => this.displays.map((one) => ({ ...one }))),
+      processes: () => answer(() => [...this.programs]),
+      setHdr: (id, on) =>
+        answer(() => {
+          if (this.refuses) throw new Refused('set 5')
+          this.switches.push(`${id} ${on ? 'on' : 'off'}`)
+          setTimeout(() => this.change(id, on ? 'on' : 'off'), this.switchTakesMs)
+        }),
+      close: () => {
+        if (open) this.openHelpers--
+        open = false
+        rejectAll()
+      }
+    }
+  }
+
+  start(): HdrController {
+    const number = (id: string): number => this.displays.findIndex((one) => one.id === id)
+    const controller = new HdrController({
+      screen: {
+        main: () => {
+          const main = this.displays.find((one) => one.main)!
+          return { id: number(main.id), hdr: main.hdr === 'on' }
+        },
+        hdr: (id) => this.displays[id] && this.displays[id].hdr === 'on',
+        onChange: (listener) => {
+          this.listeners.add(listener)
+          return () => void this.listeners.delete(listener)
+        }
+      },
+      settings: () => this.settings,
+      file: {
+        load: async () => parseHdrRecord(JSON.parse(JSON.stringify(this.saved))) ?? null,
+        save: async (record) => void (this.saved = JSON.parse(JSON.stringify(record)) as HdrRecord | null)
+      },
+      openHelper: this.openHelper,
+      processes: {
+        // Like tasklist, without paths.
+        steamGameOpen: async () => this.steamGameOpen,
+        list: async () => this.programs.map(({ pid, name }) => ({ pid, name })),
+        alive: async (known) => known.filter(({ pid }) => this.programs.some((one) => one.pid === pid))
+      },
+      findFiles: async ({ id }): Promise<GameFiles> =>
+        id === 'steam:unknown' ? { folders: [], programs: [] } : { folders: [`c:\\games\\${id}\\`], programs: [`${id}.exe`, 'start.exe'] }
+    })
+    return controller
+  }
+}
+
+const game = (id: string) => ({ id, store: 'steam' as const, installPath: `C:\\Games\\${id}` })
+const pass = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms)
+/** Runs the clock until a promise settles. */
+async function settle<T>(promise: Promise<T>, ms = 5 * SECOND): Promise<T> {
+  await pass(ms)
+  return promise
+}
+
+describe('HdrController', () => {
+  let pc: FakePc
+  beforeEach(() => {
+    vi.useFakeTimers()
+    pc = new FakePc()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  /** Presses Play and lets the game open. */
+  async function play(hdr: HdrController, id: string): Promise<number> {
+    await settle(hdr.beforeLaunch(game(id), true))
+    const pid = pc.run(id)
+    await pass(10 * SECOND)
+    return pid
+  }
+
+  it('leaves HDR alone when it was already on, without starting PowerShell', async () => {
+    pc.display('tv').hdr = 'on'
+    const hdr = pc.start()
+    expect((await hdr.beforeLaunch(game('a'), true)).note).toBeUndefined()
+    const pid = pc.run('a')
+    await pass(MINUTE)
+    pc.stop(pid)
+    await pass(10 * MINUTE)
+    expect(pc.switches).toEqual([])
+    expect(pc.helpersStarted).toBe(0)
+  })
+
+  it('turns HDR on for the main display only, and off after the game closes', async () => {
+    const hdr = pc.start()
+    let ready = false
+    void hdr.beforeLaunch(game('a'), true).then(() => (ready = true))
+    await pass(100)
+    expect(ready).toBe(false)
+    await pass(300)
+    expect(ready).toBe(true)
+    expect(pc.display('tv').hdr).toBe('on')
+    const pid = pc.run('a')
+    await pass(3 * 60 * MINUTE)
+    expect(pc.switches).toEqual(['tv on'])
+    expect(hdr.getState()).toMatchObject({ mainDisplay: 'on', turnedOn: true })
+    pc.stop(pid)
+    await pass(MINUTE)
+    expect(pc.switches).toEqual(['tv on', 'tv off'])
+    expect(pc.saved).toBeNull()
+    expect(hdr.getState()).toEqual({ mainDisplay: 'off', turnedOn: false })
+  })
+
+  it('has no PowerShell open when the launcher starts or while the game runs', async () => {
+    const hdr = pc.start()
+    await settle(hdr.beforeLaunch(game('a'), true))
+    expect(pc.openHelpers).toBe(0)
+    pc.run('a')
+    await pass(20 * MINUTE)
+    expect(pc.openHelpers).toBe(0)
+    expect(pc.helpersStarted).toBe(1)
+  })
+
+  it('leaves HDR on after the game when that setting is off', async () => {
+    pc.settings.hdrOffAfter = false
+    const hdr = pc.start()
+    pc.stop(await play(hdr, 'a'))
+    await pass(10 * MINUTE)
+    expect(pc.switches).toEqual(['tv on'])
+    expect(pc.display('tv').hdr).toBe('on')
+    expect(pc.saved).toBeNull()
+  })
+
+  it.each([
+    { during: false, after: ['tv on'] },
+    { during: true, after: ['tv on', 'tv off'] }
+  ])('reads the setting for afterwards when the game closes: changed to $during', async ({ during, after }) => {
+    pc.settings.hdrOffAfter = !during
+    const hdr = pc.start()
+    const pid = await play(hdr, 'a')
+    pc.settings = { ...pc.settings, hdrOffAfter: during }
+    await pass(MINUTE)
+    pc.stop(pid)
+    await pass(10 * MINUTE)
+    expect(pc.switches).toEqual(after)
+  })
+
+  it('does nothing for a game that was not chosen', async () => {
+    const hdr = pc.start()
+    await settle(hdr.beforeLaunch(game('a'), false))
+    expect(pc.switches).toEqual([])
+    expect(pc.helpersStarted).toBe(0)
+    await settle(hdr.beforeLaunch(game('a'), true))
+    expect(pc.switches).toEqual(['tv on'])
+  })
+
+  it('leaves the user their choice when they turn HDR off, or off and on, during the game', async () => {
+    const hdr = pc.start()
+    const pid = await play(hdr, 'a')
+    pc.change('tv', 'off')
+    await pass(MINUTE)
+    expect(hdr.getState().turnedOn).toBe(false)
+    pc.change('tv', 'on')
+    await pass(MINUTE)
+    pc.stop(pid)
+    await pass(10 * MINUTE)
+    expect(pc.switches).toEqual(['tv on'])
+  })
+
+  it('does nothing on a display without HDR, and does not ask again', async () => {
+    pc.display('tv').hdr = 'unsupported'
+    const hdr = pc.start()
+    expect((await settle(hdr.beforeLaunch(game('a'), true))).note).toBeUndefined()
+    await settle(hdr.beforeLaunch(game('b'), true))
+    expect(hdr.getState()).toEqual({ mainDisplay: 'unsupported', turnedOn: false })
+    expect(pc.switches).toEqual([])
+    expect(pc.helpersStarted).toBe(1)
+  })
+
+  it('lets the game start when Windows refuses', async () => {
+    pc.refuses = true
+    const hdr = pc.start()
+    expect((await settle(hdr.beforeLaunch(game('a'), true))).note).toBe(NOTES.failed)
+    expect(pc.saved).toBeNull()
+    expect(hdr.getState().turnedOn).toBe(false)
+  })
+
+  it('lets the game start when scripts are blocked, and says so once', async () => {
+    pc.powershellBlocked = true
+    const hdr = pc.start()
+    expect((await settle(hdr.beforeLaunch(game('a'), true))).note).toBe(NOTES.failed)
+    expect((await settle(hdr.beforeLaunch(game('a'), true))).note).toBeUndefined()
+    expect(hdr.getState().mainDisplay).toBe('unavailable')
+  })
+
+  it('waits 3 seconds at most, and still turns off HDR that came on late', async () => {
+    pc.switchTakesMs = 4 * SECOND
+    const hdr = pc.start()
+    let note: string | undefined
+    void hdr.beforeLaunch(game('a'), true).then((launch) => (note = launch.note))
+    await pass(2_900)
+    expect(note).toBeUndefined()
+    await pass(200)
+    expect(note).toBe(NOTES.slow)
+    expect(pc.openHelpers).toBe(0)
+    const pid = pc.run('a')
+    await pass(MINUTE)
+    pc.stop(pid)
+    await pass(2 * MINUTE)
+    expect(pc.switches).toEqual(['tv on', 'tv off'])
+  })
+
+  it('does not wait longer than 3 seconds for PowerShell that never answers', async () => {
+    pc.hangs = true
+    const hdr = pc.start()
+    expect((await settle(hdr.beforeLaunch(game('a'), true), 3_100)).note).toBe(NOTES.slow)
+    expect(pc.switches).toEqual([])
+    expect(pc.openHelpers).toBe(0)
+  })
+
+  it('does not take credit for HDR that the user turned on after a failed switch', async () => {
+    pc.switchTakesMs = 60 * MINUTE * 24
+    const hdr = pc.start()
+    const pid = await play(hdr, 'a')
+    await pass(MINUTE)
+    pc.change('tv', 'on')
+    await pass(MINUTE)
+    pc.stop(pid)
+    await pass(10 * MINUTE)
+    expect(pc.switches).toEqual(['tv on'])
+  })
+
+  it('leaves HDR and PowerShell alone while a Steam game is open that was started elsewhere', async () => {
+    pc.steamGameOpen = true
+    const hdr = pc.start()
+    expect((await settle(hdr.beforeLaunch(game('a'), true))).note).toBe(NOTES.otherGame)
+    expect(pc.helpersStarted).toBe(0)
+
+    pc.steamGameOpen = false
+    const pid = await play(hdr, 'b')
+    await pass(MINUTE)
+    pc.steamGameOpen = true
+    pc.stop(pid)
+    await pass(60 * MINUTE)
+    expect(pc.helpersStarted).toBe(1)
+    pc.steamGameOpen = false
+    await pass(MINUTE)
+    expect(pc.switches).toEqual(['tv on', 'tv off'])
+  })
+
+  it('tells the interface when the display or its own part in it changes', async () => {
+    const hdr = pc.start()
+    const seen: string[] = []
+    hdr.onChange = () => void seen.push(JSON.stringify(hdr.getState()))
+    expect(hdr.getState()).toEqual({ mainDisplay: 'off', turnedOn: false })
+    pc.change('tv', 'on')
+    expect(seen).toEqual(['{"mainDisplay":"on","turnedOn":false}'])
+  })
+
+  it('waits for the last of two games, even one that should not turn HDR on', async () => {
+    const hdr = pc.start()
+    const first = await play(hdr, 'a')
+    await settle(hdr.beforeLaunch(game('b'), false))
+    const second = pc.run('b')
+    await pass(MINUTE)
+    pc.stop(first)
+    await pass(10 * MINUTE)
+    expect(pc.switches).toEqual(['tv on'])
+    pc.stop(second)
+    await pass(2 * MINUTE)
+    expect(pc.switches).toEqual(['tv on', 'tv off'])
+  })
+
+  it('follows a start-up program that closes before the game opens', async () => {
+    const hdr = pc.start()
+    await settle(hdr.beforeLaunch(game('a'), true))
+    await pass(2 * MINUTE)
+    const starter = pc.run('a', 'start.exe')
+    await pass(20 * SECOND)
+    pc.stop(starter)
+    await pass(MINUTE)
+    const pid = pc.run('a')
+    await pass(30 * MINUTE)
+    expect(pc.switches).toEqual(['tv on'])
+    pc.stop(pid)
+    await pass(MINUTE)
+    expect(pc.switches).toEqual(['tv on', 'tv off'])
+  })
+
+  it('turns HDR off again when the game never starts', async () => {
+    const hdr = pc.start()
+    await settle(hdr.beforeLaunch(game('a'), true))
+    await pass(4 * MINUTE)
+    expect(pc.switches).toEqual(['tv on'])
+    await pass(2 * MINUTE)
+    expect(pc.switches).toEqual(['tv on', 'tv off'])
+  })
+
+  it('undoes the switch at once when the launcher cannot be opened, whatever the setting', async () => {
+    pc.settings.hdrOffAfter = false
+    const hdr = pc.start()
+    const launch = await settle(hdr.beforeLaunch(game('a'), true))
+    await settle(launch.cancel())
+    expect(pc.switches).toEqual(['tv on', 'tv off'])
+    expect(pc.saved).toBeNull()
+  })
+
+  it('does not blank the screen of a game that is already running', async () => {
+    pc.run('a')
+    const hdr = pc.start()
+    await settle(hdr.beforeLaunch(game('a'), true))
+    expect(pc.switches).toEqual([])
+  })
+
+  it('does not count another product with the same file name that ran before', async () => {
+    pc.programs.push({ pid: 50, name: 'start.exe', path: 'D:\\Other\\start.exe' })
+    const hdr = pc.start()
+    pc.stop(await play(hdr, 'a'))
+    await pass(2 * MINUTE)
+    expect(pc.switches).toEqual(['tv on', 'tv off'])
+  })
+
+  it('does not promise to turn HDR off for a game it cannot recognise', async () => {
+    const hdr = pc.start()
+    expect((await settle(hdr.beforeLaunch(game('steam:unknown'), true))).note).toBe(NOTES.staysOn)
+    await pass(10 * MINUTE)
+    expect(pc.switches).toEqual(['tv on'])
+    expect(pc.saved).toBeNull()
+  })
+
+  describe('after a crash', () => {
+    async function crash(): Promise<number> {
+      const old = pc.start()
+      const pid = await play(old, 'a')
+      const left = structuredClone(pc.saved)
+      await old.close()
+      pc.saved = left
+      return pid
+    }
+
+    it('keeps following a game that still runs', async () => {
+      const pid = await crash()
+      await pc.start().start()
+      await pass(10 * MINUTE)
+      expect(pc.switches).toEqual(['tv on'])
+      pc.stop(pid)
+      await pass(MINUTE)
+      expect(pc.switches).toEqual(['tv on', 'tv off'])
+    })
+
+    it('turns HDR off when the game closed in the meantime', async () => {
+      pc.stop(await crash())
+      await pass(60 * MINUTE)
+      await pc.start().start()
+      await pass(MINUTE)
+      expect(pc.switches).toEqual(['tv on', 'tv off'])
+      expect(pc.saved).toBeNull()
+    })
+
+    it.each<[string, () => void | Promise<unknown>]>([
+      ['the user turned HDR off', () => pc.change('tv', 'off')],
+      ['a day has passed', () => pass(24 * 60 * MINUTE)],
+      ['the setting was turned off', () => void (pc.settings.hdrOffAfter = false)]
+    ])('leaves the display alone when %s', async (_, change) => {
+      pc.stop(await crash())
+      await change()
+      await pc.start().start()
+      await pass(10 * MINUTE)
+      expect(pc.switches).toEqual(['tv on'])
+      expect(pc.saved).toBeNull()
+    })
+
+    it('waits with PowerShell while a Steam game is open', async () => {
+      pc.stop(await crash())
+      pc.steamGameOpen = true
+      await pc.start().start()
+      await pass(30 * MINUTE)
+      expect(pc.helpersStarted).toBe(1)
+      expect(pc.saved).not.toBeNull()
+      pc.steamGameOpen = false
+      await pass(MINUTE)
+      expect(pc.switches).toEqual(['tv on', 'tv off'])
+    })
+
+    it('needs no PowerShell to see that the user turned HDR off', async () => {
+      pc.stop(await crash())
+      pc.change('tv', 'off')
+      await pc.start().start()
+      await pass(MINUTE)
+      expect(pc.saved).toBeNull()
+      expect(pc.helpersStarted).toBe(1)
+    })
+
+    it('starts no PowerShell when there is nothing to put right', async () => {
+      await pc.start().start()
+      await pass(10 * MINUTE)
+      expect(pc.helpersStarted).toBe(0)
+    })
+  })
+
+  it('turns off HDR on the display it turned on, after another one became the main display', async () => {
+    const hdr = pc.start()
+    const pid = await play(hdr, 'a')
+    pc.makeMain('side')
+    await pass(MINUTE)
+    pc.stop(pid)
+    await pass(MINUTE)
+    expect(pc.switches).toEqual(['tv on', 'tv off'])
+  })
+
+  it('uses the display that is the main one at launch, and restores both', async () => {
+    const hdr = pc.start()
+    const first = await play(hdr, 'a')
+    pc.makeMain('side')
+    await pass(MINUTE)
+    const second = await play(hdr, 'b')
+    expect(pc.switches).toEqual(['tv on', 'side on'])
+    pc.stop(first)
+    pc.stop(second)
+    await pass(2 * MINUTE)
+    expect(pc.switches).toEqual(['tv on', 'side on', 'tv off', 'side off'])
+  })
+
+  it('tries again later when turning HDR off fails', async () => {
+    const hdr = pc.start()
+    const pid = await play(hdr, 'a')
+    pc.powershellBlocked = true
+    pc.stop(pid)
+    await pass(2 * MINUTE)
+    expect(hdr.getState()).toMatchObject({ turnedOn: true, problem: NOTES.notTurnedOff })
+    pc.powershellBlocked = false
+    await hdr.close()
+    await pc.start().start()
+    await pass(MINUTE)
+    expect(pc.switches).toEqual(['tv on', 'tv off'])
+  })
+})

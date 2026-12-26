@@ -1,0 +1,112 @@
+import type { Collection, CollectionRule, Game, GameAction, StoreStatus, UserGameData } from '../../../shared/types'
+import { capitalise, formatLastPlayed, formatModes, formatPlaytime, formatSize, storeLabel, STORES } from '../format'
+import { isGenre, type Flag } from '../library'
+import { describeRule } from '../rules'
+import { Hero } from './Cover'
+import { Icon } from './Icon'
+import { Menu, type MenuItem } from './Popup'
+
+interface Props {
+  game: Game
+  data: UserGameData
+  status: StoreStatus | undefined
+  /** The collections this game is in, with the rules that put it there. None means it was added by hand. */
+  memberships: { collection: Collection; because: CollectionRule[] }[]
+  /** For adding it to one it is not in. */
+  addTo: MenuItem[]
+  now: number
+  busy: boolean
+  onAction: (action: GameAction) => void
+  onUninstall: () => void
+  onFlag: (flag: Flag, on: boolean) => void
+  onRemove: (collection: Collection) => void
+  onEdit: (collection: Collection) => void
+  onClose: () => void
+}
+
+export function Details(props: Props) {
+  const { game, data, status, now, onAction, onFlag } = props
+  const store = STORES[game.store]
+  const genres = (game.genres ?? []).filter(isGenre)
+
+  return (
+    <aside className="details" aria-label={`Details for ${game.title}`}>
+      <div className="details-top">
+        <Hero game={game} />
+        <button type="button" className="icon-button details-close" aria-label="Close details" title="Close" onClick={props.onClose}><Icon name="close" /></button>
+      </div>
+      <div className="details-body">
+        <h2>{game.title}</h2>
+        <p className="tile-meta">
+          <span className="badge">{storeLabel(game)}</span>
+          {game.installed && <span className="installed"><Icon name="check" />Installed</span>}
+        </p>
+
+        <div className="details-actions">
+          <button type="button" className="button primary details-main" disabled={props.busy} onClick={() => onAction(game.installed ? 'play' : 'install')}>
+            <Icon name={game.installed ? 'play' : 'installed'} />
+            {game.installed ? 'Play' : 'Install'}
+          </button>
+          <button type="button" className="button square" aria-pressed={data.favourite === true} aria-label="Favourite" title={data.favourite ? 'Remove from favourites' : 'Add to favourites'} onClick={() => onFlag('favourite', !data.favourite)}>
+            <Icon name="star" />
+          </button>
+          <Menu
+            label="More actions"
+            items={[
+              ...(game.installPath ? [{ label: 'Open folder', onSelect: () => onAction('openFolder') }] : []),
+              { label: 'Open store page', onSelect: () => onAction('openStorePage') },
+              { label: data.hidden ? 'Show in library' : 'Hide from library', onSelect: () => onFlag('hidden', !data.hidden) },
+              ...(game.installed ? [{ label: `Uninstall in ${store.uninstalls.replace('the ', '')}`, onSelect: props.onUninstall }] : [])
+            ]}
+          />
+        </div>
+        <button type="button" className="button finished-toggle" aria-pressed={data.finished === true} onClick={() => onFlag('finished', !data.finished)}>
+          <Icon name="flag" />
+          {data.finished ? 'Finished' : 'Mark as finished'}
+        </button>
+        {status?.launcherInstalled === false && (
+          <p className="note">{capitalise(store.launcher)} was not found on this PC. You need it to install or play this game.</p>
+        )}
+
+        <dl className="facts">
+          <div><dt>Playtime</dt><dd>{formatPlaytime(game.playtimeMinutes)}</dd></div>
+          <div><dt>Last played</dt><dd>{formatLastPlayed(game, now)}</dd></div>
+          <div><dt>Size</dt><dd>{game.installed ? formatSize(game.sizeBytes) : 'Not installed'}</dd></div>
+          {game.modes && <div><dt>Players</dt><dd>{formatModes(game.modes)}</dd></div>}
+          {game.indie !== undefined && <div><dt>Indie</dt><dd>{game.indie ? 'Yes' : 'No'}</dd></div>}
+          {genres.length > 0 && <div><dt>Genre</dt><dd>{genres.join(', ')}</dd></div>}
+          {game.installed && (
+            <div>
+              <dt><label htmlFor="details-hdr">Turn on HDR to play</label></dt>
+              <dd><input type="checkbox" role="switch" id="details-hdr" checked={data.hdr === true} onChange={(event) => onFlag('hdr', event.target.checked)} /></dd>
+            </div>
+          )}
+        </dl>
+
+        {game.description && <p className="description">{game.description}</p>}
+
+        <h3>Collections</h3>
+        <ul className="memberships">
+          {props.memberships.map(({ collection, because }) => {
+            const { name, automatic } = collection
+            return (
+              <li key={name}>
+                <Icon name={automatic ? 'automatic' : 'folder'} />
+                <span className="membership">
+                  <span title={name}>{name}</span>
+                  {automatic && <small>{because.length > 0 ? because.map(describeRule).join(' · ') : 'Added by hand'}</small>}
+                </span>
+                {because.length > 0 ? (
+                  <button type="button" className="link" aria-label={`Edit rules of ${name}`} onClick={() => props.onEdit(collection)}>Edit rules</button>
+                ) : (
+                  <button type="button" className="icon-button" aria-label={`Remove from ${name}`} title="Remove" onClick={() => props.onRemove(collection)}><Icon name="close" /></button>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+        <Menu label="Add to collection" className="button compact" items={props.addTo}><Icon name="plus" />Add to collection</Menu>
+      </div>
+    </aside>
+  )
+}

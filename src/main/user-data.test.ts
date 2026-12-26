@@ -1,0 +1,109 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { openStore } from './store'
+import { changeGames, createCollection, deleteCollection, emptyUserData, parseUserData, updateCollection, type Change, type UserData } from './user-data'
+
+const must = (change: Change): UserData => {
+  if (!change.ok) throw new Error(change.error)
+  return change.data
+}
+const automatic = { match: 'all' as const, rules: [{ field: 'installed' as const, is: true }] }
+
+describe('changing many games', () => {
+  const start: UserData = { games: { 'steam:1': { favourite: true, collections: ['RPG'] } }, collections: [{ name: 'RPG' }, { name: 'Co-op' }] }
+  it('changes only what is named, and leaves no empty entries', () => {
+    const data = must(changeGames(start, ['steam:1', 'steam:2'], { finished: true, addToCollections: ['co-OP'] }))
+    expect(data.games).toEqual({
+      'steam:1': { favourite: true, finished: true, collections: ['RPG', 'Co-op'] },
+      'steam:2': { finished: true, collections: ['Co-op'] }
+    })
+    const back = must(changeGames(data, ['steam:1', 'steam:2'], { finished: false, removeFromCollections: ['CO-op'] }))
+    expect(back).toEqual(start)
+    expect(start.games['steam:1']).toEqual({ favourite: true, collections: ['RPG'] })
+  })
+  it('keeps the games that use HDR, and reads the words that 0.1.3 saved', () => {
+    const chosen = must(changeGames(start, ['steam:1', 'steam:2'], { hdr: true }))
+    expect(chosen.games).toEqual({ 'steam:1': { favourite: true, collections: ['RPG'], hdr: true }, 'steam:2': { hdr: true } })
+    expect(must(changeGames(chosen, ['steam:2'], { finished: true })).games['steam:2']).toEqual({ finished: true, hdr: true })
+    expect(must(changeGames(chosen, ['steam:1', 'steam:2'], { hdr: false }))).toEqual(start)
+    expect(parseUserData(JSON.parse(JSON.stringify(chosen)))).toEqual(chosen)
+    expect(parseUserData({ games: { 'steam:1': { hdr: 'always' }, 'steam:2': { hidden: true, hdr: 'never' } }, collections: [] })?.games).toEqual({ 'steam:1': { hdr: true }, 'steam:2': { hidden: true } })
+    expect(parseUserData({ games: { 'steam:1': { hdr: 'sometimes' } }, collections: [] })).toBeUndefined()
+  })
+  it('refuses a collection that is gone, without changing anything', () => {
+    expect(changeGames(start, ['steam:1'], { finished: true, addToCollections: ['Gone'] }).ok).toBe(false)
+  })
+})
+
+describe('collections', () => {
+  it('have names that are unique without regard to case', () => {
+    const data = must(createCollection(emptyUserData(), { name: 'RPG', automatic }))
+    expect(createCollection(data, { name: 'rpg' }).ok).toBe(false)
+    const two = must(createCollection(data, { name: 'Co-op' }))
+    expect(updateCollection(two, 'Co-op', { name: 'Rpg' }).ok).toBe(false)
+    expect(must(updateCollection(two, 'rpg', { name: 'rpg' })).collections).toEqual([{ name: 'rpg' }, { name: 'Co-op' }])
+  })
+  it('keep the games added by hand through a rename and through gaining or losing rules', () => {
+    const data: UserData = { games: { 'steam:1': { collections: ['Old'] } }, collections: [{ name: 'Old' }] }
+    const renamed = must(updateCollection(data, 'Old', { name: 'New', automatic }))
+    expect(renamed).toEqual({ games: { 'steam:1': { collections: ['New'] } }, collections: [{ name: 'New', automatic }] })
+    expect(must(updateCollection(renamed, 'New', { name: 'New' })).games).toEqual(renamed.games)
+    expect(updateCollection(data, 'Gone', { name: 'New' }).ok).toBe(false)
+  })
+  it('can be deleted without losing other data', () => {
+    const data: UserData = { games: { 'steam:1': { hidden: true, collections: ['A', 'B'] }, 'steam:2': { collections: ['A'] } }, collections: [{ name: 'A' }, { name: 'B' }] }
+    expect(deleteCollection(data, 'a')).toEqual({ games: { 'steam:1': { hidden: true, collections: ['B'] } }, collections: [{ name: 'B' }] })
+  })
+})
+
+describe('the saved file', () => {
+  const old = { 'steam:1': { favourite: true, collections: ['RPG', 'Co-op'] }, 'epic:x': { hidden: true }, 'xbox:y': { collections: ['rpg'] } }
+  const migrated: UserData = {
+    games: { 'steam:1': { favourite: true, collections: ['RPG', 'Co-op'] }, 'epic:x': { hidden: true }, 'xbox:y': { collections: ['RPG'] } },
+    collections: [{ name: 'RPG' }, { name: 'Co-op' }]
+  }
+  const inFolder = async (test: (folder: string, file: string) => Promise<void>) => {
+    const folder = await mkdtemp(join(tmpdir(), 'game-library-'))
+    try {
+      await test(folder, join(folder, 'user-data.json'))
+    } finally {
+      await rm(folder, { recursive: true, force: true })
+    }
+  }
+
+  it('from an older version keeps every game, flag and collection', () =>
+    inFolder(async (folder, file) => {
+      await writeFile(file, JSON.stringify(old))
+      const store = openStore(folder)
+      expect(await store.userData.load()).toEqual(migrated)
+      expect(store.notices()).toEqual([])
+      // Reading alone does not touch the old file.
+      expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(old)
+
+      const next = must(createCollection(migrated, { name: 'Installed', automatic }))
+      await store.userData.save(next)
+      expect(await openStore(folder).userData.load()).toEqual(next)
+    }))
+
+  it('survives a failed save, and the next save works', () =>
+    inFolder(async (folder, file) => {
+      await writeFile(file, JSON.stringify(old))
+      const store = openStore(folder)
+      await store.userData.load()
+      await mkdir(`${file}.tmp`)
+      await expect(store.userData.save(emptyUserData())).rejects.toThrow()
+      expect(await openStore(folder).userData.load()).toEqual(migrated)
+      await rm(`${file}.tmp`, { recursive: true })
+      await store.userData.save(migrated)
+      expect(await openStore(folder).userData.load()).toEqual(migrated)
+    }))
+
+  it('is refused when a rule in it is not valid', () => {
+    expect(parseUserData({ games: {}, collections: [{ name: 'x', automatic: { match: 'all', rules: [{ field: 'price' }] } }] })).toBeUndefined()
+    expect(parseUserData({ games: { 'steam:1': { finished: 'yes' } }, collections: [] })).toBeUndefined()
+    expect(parseUserData({ games: {} })).toBeUndefined()
+    expect(parseUserData({})).toEqual(emptyUserData())
+  })
+})

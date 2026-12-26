@@ -1,0 +1,34 @@
+import type { ReactNode } from 'react'
+
+const PATHS = {
+  library: <path d="M4 4h4v16H4zM10 4h4v16h-4zM16.5 5l3.6-.9 3 15.4-3.6.9z" transform="translate(-1.5)" />,
+  installed: <path d="M12 3v11m-4.5-4.5L12 14l4.5-4.5M4 17v3h16v-3" />,
+  star: <path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z" />,
+  clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7v5l3.5 2" /></>,
+  catalogue: <><rect x="4" y="4" width="6.5" height="6.5" rx="1" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1" /></>,
+  folder: <path d="M3.5 6h6l2 2.5h9V19h-17z" />,
+  hidden: <path d="M4 4l16 16M9.9 5.7A9.6 9.6 0 0 1 21 12a13 13 0 0 1-2.7 3.4M6.3 7.5A13 13 0 0 0 3 12a9.8 9.8 0 0 0 12.6 5.5M10 10a2.8 2.8 0 0 0 4 4" />,
+  settings: <><path d="M4 7h9m5 0h2M4 17h2m5 0h9" /><circle cx="15.5" cy="7" r="2.5" /><circle cx="8.5" cy="17" r="2.5" /></>,
+  search: <><circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 5 5" /></>,
+  sync: <path d="M19.5 12a7.5 7.5 0 0 1-13.4 4.6M4.5 12a7.5 7.5 0 0 1 13.4-4.6M18 3.5v4h-4M6 20.5v-4h4" />,
+  list: <path d="M4 6h16M4 12h16M4 18h16" />,
+  close: <path d="m6 6 12 12M18 6 6 18" />,
+  more: <path d="M5.5 12h.01M12 12h.01M18.5 12h.01" strokeWidth="3" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  automatic: <path d="M13 3.5 5.5 13.5h5.8L10.5 20.5 18.5 10h-6z" />,
+  screen: <path d="M3.5 5h17v11.5h-17zM8.5 20h7M12 16.5V20" />,
+  flag: <path d="M6 21V4m0 .5h12.5l-3 4.2 3 4.3H6" />,
+  filter: <path d="M4 7h16M7 12h10M10 17h4" />,
+  play: <path d="M7.5 5v14l11-7z" fill="currentColor" />,
+  arrow: <path d="M12 5v14m-5-5 5 5 5-5" />,
+  warning: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5v5.5m0 3v.01" /></>
+} satisfies Record<string, ReactNode>
+
+export type IconName = keyof typeof PATHS
+
+export const Icon = ({ name, className = '' }: { name: IconName; className?: string }) => (
+  <svg className={`icon ${className}`} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    {PATHS[name]}
+  </svg>
+)

@@ -1,0 +1,32 @@
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { callChannel, SNAPSHOT_CHANNEL } from '../main/channels'
+import type { LibraryApi, LibrarySnapshot } from '../shared/types'
+
+type CallMethod = Exclude<keyof LibraryApi, 'onSnapshot'>
+
+const call =
+  <M extends CallMethod>(method: M) =>
+  (...args: Parameters<LibraryApi[M]>): ReturnType<LibraryApi[M]> =>
+    ipcRenderer.invoke(callChannel(method), ...args) as ReturnType<LibraryApi[M]>
+
+const api: LibraryApi = {
+  getSnapshot: call('getSnapshot'),
+  sync: call('sync'),
+  updateGames: call('updateGames'),
+  createCollection: call('createCollection'),
+  updateCollection: call('updateCollection'),
+  deleteCollection: call('deleteCollection'),
+  updateSettings: call('updateSettings'),
+  runAction: call('runAction'),
+  openSteamKeyPage: call('openSteamKeyPage'),
+  setSteamApiKey: call('setSteamApiKey'),
+  disconnectSteam: call('disconnectSteam'),
+  onSnapshot(listener) {
+    // The event object is kept back because it exposes ipcRenderer.
+    const forward = (_event: IpcRendererEvent, snapshot: LibrarySnapshot): void => listener(snapshot)
+    ipcRenderer.on(SNAPSHOT_CHANNEL, forward)
+    return () => void ipcRenderer.removeListener(SNAPSHOT_CHANNEL, forward)
+  }
+}
+
+contextBridge.exposeInMainWorld('library', api)

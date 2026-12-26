@@ -1,0 +1,366 @@
+import type { Game, HdrState, Settings } from '../../shared/types'
+import { belongsTo, findGameFiles, type GameFiles } from './game-files'
+import { openHelper, Refused, type Helper } from './helper'
+import { createProcessSource, type ProcessSource } from './processes'
+import type { HdrRecord, HeldDisplay } from './record'
+import type { HdrScreen } from './screen'
+import { findRunning, hasClosed, observe, track, type TrackedGame } from './tracking'
+
+export interface HdrLaunch {
+  /** Something to tell the user. The game can start either way. */
+  note?: string
+  /** Call when the launcher could not be opened. Undoes what this launch did. */
+  cancel(): Promise<void>
+}
+
+type LaunchGame = Pick<Game, 'id' | 'store' | 'installPath' | 'launch'>
+
+export interface HdrOptions {
+  screen: HdrScreen
+  /** Read again each time, so a change during a game counts. */
+  settings(): Pick<Settings, 'hdrOffAfter'>
+  /** The saved record. Fits JsonFile<HdrRecord | null>. */
+  file: { load(): Promise<HdrRecord | null>; save(record: HdrRecord | null): Promise<void> }
+  openHelper?(): Helper
+  processes?: ProcessSource
+  findFiles?(game: LaunchGame): Promise<GameFiles>
+}
+
+export const NOTES = {
+  otherGame: 'HDR was left off, because Steam says that a game is already open.',
+  slow: 'Windows took too long to turn on HDR, so the game started without waiting.',
+  failed: 'HDR could not be turned on.',
+  limited: 'HDR is switched on, but Windows is not using it right now. This can happen on battery power.',
+  staysOn: 'HDR is on. It will stay on, because the app cannot tell when this game closes.',
+  notTurnedOff: 'HDR could not be turned off after the last game. You can turn it off in Windows display settings.'
+} as const
+
+const TURN_ON_LIMIT_MS = 3_000
+const HELPER_LIMIT_MS = 5_000
+const CONFIRM_EVERY_MS = 100
+const STARTING_POLL_MS = 5_000
+const RUNNING_POLL_MS = 10_000
+const SAVE_EVERY_MS = 5 * 60_000
+/** After a start, for Electron to learn about the displays. */
+const RESUME_AFTER_MS = 5_000
+/** Switching blanks the screen and can report odd values on the way. */
+const SCREEN_SETTLES_MS = 2_000
+/** HDR that comes on later than this after a slow switch was turned on by someone else. */
+const LATE_SWITCH_MS = 15_000
+/** After this long without the app, HDR may be on because the user wants it. */
+const FORGET_AFTER_MS = 12 * 60 * 60_000
+
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * Turns HDR on for the main display before a game starts, and off after the last one closes.
+ * It only ever turns off what it turned on itself.
+ */
+export class HdrController {
+  /** Called when getState() has something new. */
+  onChange?: () => void
+  private displays: HeldDisplay[] = []
+  private games: TrackedGame[] = []
+  private activeAt = 0
+  private savedAt = 0
+  /** Held displays that the screen itself has reported as HDR. Before that, "not HDR" is only old news. */
+  private readonly shown = new Set<string>()
+  /** PowerShell did not answer the last time it was needed. */
+  private unavailable = false
+  private problem?: string
+  private published = ''
+  /** The main display that was last found to lack HDR, so Play does not ask again. */
+  private unsupported?: number
+  private queue: Promise<unknown> = Promise.resolve()
+  private pollTimer?: NodeJS.Timeout
+  private screenTimer?: NodeJS.Timeout
+  private readonly processes: ProcessSource
+  private readonly stopScreen: () => void
+  private closed = false
+
+  constructor(private readonly options: HdrOptions) {
+    this.processes = options.processes ?? createProcessSource()
+    this.published = JSON.stringify(this.getState())
+    this.stopScreen = options.screen.onChange(() => this.screenChanged())
+  }
+
+  /** Continues after a restart or crash. Does nothing when the app had not left HDR on. */
+  start(): Promise<void> {
+    return this.inTurn(async () => {
+      const record = await this.options.file.load()
+      if (!record || this.closed) return
+      this.displays = record.displays
+      this.games = record.games
+      this.activeAt = record.at
+      // It was HDR when this was saved, so a display that is not HDR now was changed by the user.
+      for (const { id, state } of record.displays) if (state === 'on') this.shown.add(id)
+      this.publish()
+      this.screenTimer = setTimeout(() => void this.inTurn(() => this.readScreen().then(() => this.poll())), RESUME_AFTER_MS)
+    })
+  }
+
+  getState(): HdrState {
+    const main = this.options.screen.main()
+    const mainDisplay = main.hdr ? 'on' : main.id === this.unsupported ? 'unsupported' : this.unavailable ? 'unavailable' : 'off'
+    return { mainDisplay, turnedOn: this.displays.length > 0, ...(this.problem && { problem: this.problem }) }
+  }
+
+  /** Call before the launcher is opened. `wanted`: this game should have HDR. Never rejects, and takes at most 3 seconds. */
+  async beforeLaunch(game: LaunchGame, wanted: boolean): Promise<HdrLaunch> {
+    const untouched: HdrLaunch = { cancel: async () => undefined }
+    if (this.closed) return untouched
+    if (this.displays.length === 0 && !this.shouldTurnOn(wanted)) return untouched
+
+    const heldBefore = this.displays.length > 0
+    const limit = new AbortController()
+    const late = new Promise<string>((resolve) => limit.signal.addEventListener('abort', () => resolve(NOTES.slow), { once: true }))
+    const timer = setTimeout(() => limit.abort(), TURN_ON_LIMIT_MS)
+    let added = false
+    const work = this.inTurn(async () => {
+      if (this.closed) return undefined
+      const files = await (this.options.findFiles ?? findGameFiles)(game).catch((): GameFiles => ({ folders: [], programs: [] }))
+      const known = this.games.some(({ id }) => id === game.id)
+      // HDR may have been turned off while this launch waited for its turn.
+      const released = heldBefore && this.displays.length === 0
+      const turnOn = this.shouldTurnOn(wanted) || (released && wanted)
+      const note = turnOn && !limit.signal.aborted ? await this.turnOn(game.id, files, limit.signal) : undefined
+      await this.follow(game.id, files)
+      added = !known && this.games.some(({ id }) => id === game.id)
+      return note
+    }).catch(() => NOTES.failed)
+    const note = await Promise.race([work, late])
+    clearTimeout(timer)
+
+    const cancel = (): Promise<void> =>
+      this.inTurn(async () => {
+        if (!added) return
+        this.games = this.games.filter(({ id }) => id !== game.id)
+        if (this.games.length === 0) await this.turnOff(true)
+        else await this.save()
+      })
+    return { ...(note && { note }), cancel }
+  }
+
+  /** Leaves HDR as it is, because a game may still be running. The next start() continues. */
+  async close(): Promise<void> {
+    this.closed = true
+    this.stopScreen()
+    clearTimeout(this.pollTimer)
+    clearTimeout(this.screenTimer)
+    await this.queue
+  }
+
+  private shouldTurnOn(wanted: boolean): boolean {
+    const main = this.options.screen.main()
+    return wanted && !main.hdr && main.id !== this.unsupported
+  }
+
+  /** Returns a note for the user when something is worth saying. */
+  private async turnOn(gameId: string, files: GameFiles, limit: AbortSignal): Promise<string | undefined> {
+    if (await this.processes.steamGameOpen()) return this.games.some(({ id }) => id === gameId) ? undefined : NOTES.otherGame
+    if (limit.aborted) return NOTES.slow
+    const screenId = this.options.screen.main().id
+    const helper = this.open()
+    const stop = (): void => helper.close()
+    limit.addEventListener('abort', stop, { once: true })
+    const before = { displays: this.displays, games: this.games }
+    let accepted = false
+    try {
+      const display = findMain(await helper.displays())
+      this.unavailable = false
+      this.unsupported = display?.hdr === 'unsupported' ? screenId : undefined
+      this.publish()
+      if (!display) return NOTES.failed
+      if (display.hdr === 'waiting') return NOTES.limited
+      if (display.hdr !== 'off') return undefined
+
+      const running = await helper.processes()
+      // Play only brings a running game to the front. Switching would blank the screen in the middle of it.
+      if (running.some((one) => belongsTo(files, one))) return undefined
+
+      const canFollow = files.programs.length > 0
+      if (canFollow) {
+        const now = Date.now()
+        this.shown.delete(display.id)
+        this.displays = [...this.displays.filter(({ id }) => id !== display.id), { id: display.id, screenId, state: 'asked', since: now }]
+        this.games = [...this.games.filter(({ id }) => id !== gameId), track(gameId, files, now, running)]
+        this.activeAt = now
+        // Saved first, so a crash during the switch is still put right.
+        await this.save()
+      }
+      await helper.setHdr(display.id, true)
+      accepted = true
+      while (!(await helper.displays()).some(({ id, hdr }) => id === display.id && hdr === 'on')) await wait(CONFIRM_EVERY_MS)
+      this.confirm(display.id)
+      this.problem = undefined
+      if (!canFollow) return NOTES.staysOn
+      await this.save()
+      return undefined
+    } catch (error) {
+      if (error instanceof Refused && !accepted) {
+        this.displays = before.displays
+        this.games = before.games
+        await this.save()
+      }
+      if (limit.aborted) return NOTES.slow
+      if (error instanceof Refused) return NOTES.failed
+      // Scripts may be blocked on this PC. Say so once, and leave the rest to Settings.
+      const knownAlready = this.unavailable
+      this.unavailable = true
+      this.publish()
+      return knownAlready ? undefined : NOTES.failed
+    } finally {
+      limit.removeEventListener('abort', stop)
+      // Before the launcher opens: anti-cheat software may refuse to run beside PowerShell.
+      helper.close()
+      if (this.displays.length > 0) this.pollIn(STARTING_POLL_MS)
+    }
+  }
+
+  /** While this app holds HDR on, every game started from it has to close first. */
+  private async follow(id: string, files: GameFiles): Promise<void> {
+    if (this.displays.length === 0 || files.programs.length === 0) return
+    const now = Date.now()
+    const known = this.games.find((game) => game.id === id)
+    if (known) {
+      if (known.running.length === 0) this.games = this.games.map((game) => (game === known ? { ...game, launchedAt: now } : game))
+      return
+    }
+    const list = await this.processes.list().catch(() => [])
+    this.games = [...this.games, track(id, files, now, list)]
+    await this.save()
+    this.pollIn(STARTING_POLL_MS)
+  }
+
+  private pollIn(ms: number): void {
+    clearTimeout(this.pollTimer)
+    if (this.closed) return
+    this.pollTimer = setTimeout(() => void this.inTurn(() => this.poll()), ms)
+    this.pollTimer.unref?.()
+  }
+
+  private async poll(): Promise<void> {
+    if (this.closed || this.displays.length === 0) return
+    const now = Date.now()
+    try {
+      const running = this.games.flatMap((game) => game.running)
+      const alive = new Set(running.length > 0 ? (await this.processes.alive(running)).map(({ pid }) => pid) : [])
+      let games = this.games.map((game) => observe(game, game.running.filter(({ pid }) => alive.has(pid)), now))
+      if (games.some((game) => game.running.length === 0)) {
+        const list = await this.processes.list()
+        games = games.map((game) => (game.running.length === 0 ? observe(game, findRunning(game, list), now) : game))
+      }
+      this.games = games.filter((game) => !hasClosed(game, now))
+    } catch {
+      // No answer says nothing about the games, so ask again later.
+      return this.pollIn(RUNNING_POLL_MS)
+    }
+    if (this.games.length === 0) return this.turnOff(false)
+    this.activeAt = now
+    if (now - this.savedAt >= SAVE_EVERY_MS) await this.save()
+    this.pollIn(this.games.every((game) => game.running.length > 0) ? RUNNING_POLL_MS : STARTING_POLL_MS)
+  }
+
+  /** `undo`: the game never opened, so the setting for afterwards does not matter. */
+  private async turnOff(undo: boolean): Promise<void> {
+    const mine = this.displays.filter(({ state }) => state === 'on')
+    const allowed = undo || (this.options.settings().hdrOffAfter && Date.now() - this.activeAt < FORGET_AFTER_MS)
+    if (mine.length === 0 || !allowed) return this.release([])
+    // Started outside this app, perhaps. PowerShell can wait until it has closed.
+    if (await this.processes.steamGameOpen()) return this.pollIn(RUNNING_POLL_MS)
+
+    const helper = this.open()
+    const timer = setTimeout(() => helper.close(), HELPER_LIMIT_MS)
+    let left = mine
+    let problem: string | undefined
+    try {
+      const displays = await helper.displays()
+      for (const held of mine) {
+        const display = displays.find(({ id }) => id === held.id)
+        // Not connected now. It gets another chance after the next game or start.
+        if (!display) continue
+        if (display.hdr === 'on' || display.hdr === 'waiting') await helper.setHdr(held.id, false)
+        left = left.filter((one) => one !== held)
+      }
+    } catch {
+      problem = NOTES.notTurnedOff
+    } finally {
+      clearTimeout(timer)
+      helper.close()
+    }
+    await this.release(left, problem)
+  }
+
+  private async release(left: HeldDisplay[], problem?: string): Promise<void> {
+    this.displays = left
+    this.games = []
+    clearTimeout(this.pollTimer)
+    for (const id of this.shown) if (!left.some((held) => held.id === id)) this.shown.delete(id)
+    this.problem = problem
+    await this.save()
+  }
+
+  private confirm(displayId: string): void {
+    this.displays = this.displays.map((held) => (held.id === displayId ? { ...held, state: 'on' } : held))
+  }
+
+  private screenChanged(): void {
+    this.unsupported = undefined
+    this.publish()
+    clearTimeout(this.screenTimer)
+    this.screenTimer = setTimeout(() => void this.inTurn(() => this.readScreen()), SCREEN_SETTLES_MS)
+  }
+
+  /** Notices when the user changes HDR during a game. From then on it is theirs. */
+  private async readScreen(): Promise<void> {
+    if (this.closed) return
+    const { screen } = this.options
+    if (this.displays.length === 0) return
+
+    const now = Date.now()
+    const kept = this.displays.flatMap((held): HeldDisplay[] => {
+      const hdr = screen.hdr(held.screenId)
+      if (hdr === undefined) return [held]
+      if (!hdr) return this.shown.has(held.id) ? [] : [held]
+      if (held.state === 'asked' && now - held.since > LATE_SWITCH_MS) return []
+      this.shown.add(held.id)
+      return [{ ...held, state: 'on' }]
+    })
+    if (kept.length === 0) return this.release([])
+    const changed = kept.length !== this.displays.length || kept.some((held, index) => held.state !== this.displays[index]!.state)
+    this.displays = kept
+    if (changed) await this.save()
+  }
+
+  private publish(): void {
+    const next = JSON.stringify(this.getState())
+    if (next === this.published) return
+    this.published = next
+    this.onChange?.()
+  }
+
+  /** Failing to save only means that a crash could leave HDR on. */
+  private async save(): Promise<void> {
+    this.savedAt = Date.now()
+    const { displays, games, activeAt } = this
+    await this.options.file.save(displays.length > 0 ? { displays, games, at: activeAt } : null).catch(() => undefined)
+    this.publish()
+  }
+
+  private open(): Helper {
+    return (this.options.openHelper ?? openHelper)()
+  }
+
+  /** One change at a time, in the order they were asked for. */
+  private inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const done = this.queue.then(work)
+    this.queue = done.catch(() => undefined)
+    return done
+  }
+}
+
+/** Mirrored displays share the main position, so prefer one that can show HDR. */
+function findMain<T extends { main: boolean; hdr: string }>(displays: T[]): T | undefined {
+  const main = displays.filter((display) => display.main)
+  return main.find(({ hdr }) => hdr !== 'unsupported') ?? main[0]
+}

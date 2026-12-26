@@ -1,0 +1,47 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import type { Game, LibraryApi, LibrarySnapshot, StoreStatus } from '../../../shared/types'
+import { Settings } from './Settings'
+
+const status = (over: Partial<StoreStatus>): StoreStatus => ({ store: 'steam', connection: 'connected', launcherInstalled: true, syncing: false, ...over })
+const settings = { market: 'SE', language: 'en-us', hdrOffAfter: true }
+const render = (...statuses: StoreStatus[]): string => renderWith({ statuses })
+function renderWith(over: Partial<LibrarySnapshot>): string {
+  const snapshot: LibrarySnapshot = { games: [], userData: {}, collections: [], statuses: [], settings, ...over }
+  return renderToStaticMarkup(createElement(Settings, { api: {} as LibraryApi, snapshot, pending: new Set<string>(), now: 0, run: async () => true }))
+}
+
+it('offers Disconnect while a key is saved, also when Steam rejected it', () => {
+  expect(render(status({ connection: 'connected', accountName: 'Player' }))).toMatch(/Connected as Player.*Disconnect/s)
+  expect(render(status({ connection: 'expired', accountName: 'Player' }))).toMatch(/no longer works.*Disconnect.*Add key/s)
+  expect(render(status({ connection: 'disconnected' }))).not.toContain('Disconnect')
+})
+it('asks for the key in a password field and says what it is used for', () => {
+  const html = render(status({ connection: 'disconnected' }))
+  expect(html).toMatch(/<input type="password"/)
+  expect(html).toMatch(/SteamID of the account that is signed in to Steam on this PC/)
+  expect(html).toMatch(/stored encrypted on this PC, is sent only to Steam/)
+})
+it('has no sign-in for Epic or Game Pass', () => {
+  const html = render(status({ store: 'epic', connection: 'not-required' }), status({ store: 'xbox', connection: 'not-required' }))
+  expect(html).toContain('only as current as the launcher')
+  expect(html).not.toMatch(/Disconnect|>Connect<|password/)
+})
+
+it('shows the version of the app', () => {
+  expect(renderWith({ version: '1.2.3' })).toContain('version 1.2.3')
+})
+
+describe('HDR', () => {
+  it('lists the games that use it, and only those', () => {
+    const games = ['B', 'A', 'C'].map((title, i): Game => ({ id: `steam:${i}`, store: 'steam', storeGameId: String(i), title, installed: true, access: 'owned', addedAt: '2026-01-01T00:00:00Z' }))
+    expect(renderWith({ games })).toContain('No games use HDR yet.')
+    expect(renderWith({ games, userData: { 'steam:0': { hdr: true }, 'steam:1': { hdr: true }, 'steam:2': { favourite: true } } })).toContain('HDR for: A, B.')
+  })
+  it('says what is known about the main display, and nothing about support before that', () => {
+    expect(renderWith({ hdr: { mainDisplay: 'off', turnedOn: false } })).toMatch(/HDR is off for your main monitor\.<\/p>/)
+    expect(renderWith({ hdr: { mainDisplay: 'unsupported', turnedOn: false } })).toContain('does not support HDR')
+    expect(renderWith({ hdr: { mainDisplay: 'on', turnedOn: true, problem: 'Not turned off.' } })).toMatch(/This app turned it on\..*role="alert">Not turned off\./s)
+  })
+})

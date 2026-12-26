@@ -1,0 +1,281 @@
+import type {
+  Collection,
+  GameAction,
+  LibraryApi,
+  LibrarySnapshot,
+  Provider,
+  Result,
+  Settings,
+  StoreId,
+  StoreStatus,
+  UserDataChange
+} from '../shared/types'
+import { runAction, type ActionSystem } from './actions'
+import { MARKETS } from '../shared/markets'
+import type { AuthStatus, SteamKeyController } from './auth-contract'
+import { describeError } from './errors'
+import type { HdrController } from './hdr/controller'
+import { STORES } from './ids'
+import { SyncCoordinator, toResult } from './library'
+import type { SteamLookup } from './providers/steam-lookup'
+import type { AppStore, StoreData } from './store'
+import { changeGames, createCollection, deleteCollection, updateCollection, type Change, type UserData } from './user-data'
+import { LauncherWatcher } from './watcher'
+
+export interface AppLibraryOptions {
+  store: AppStore
+  providers: Provider[]
+  steamKey: SteamKeyController
+  /** Adds what Steam's public store knows about games that their own store says little about. */
+  lookup?: Pick<SteamLookup, 'fill' | 'lookUp' | 'close'>
+  /** Turns HDR on before a game opens, and off after it closes. */
+  hdr?: Pick<HdrController, 'beforeLaunch' | 'getState' | 'close'>
+  system: Omit<ActionSystem, 'isLauncherInstalled' | 'beforePlay'>
+  /** The two-letter country set in Windows, which picks the Game Pass region on the first run. */
+  region(): Promise<string | undefined>
+  /** Shown in the interface. */
+  version?: string
+  now?(): Date
+  watcher?: (onSettled: (store: StoreId) => void) => LauncherWatcher
+}
+
+const STEAM_KEY_PAGE = 'https://steamcommunity.com/dev/apikey'
+
+/** Everything behind `window.library`, without Electron. Expects input that input.ts has already checked. */
+export class AppLibrary implements LibraryApi {
+  private readonly listeners = new Set<(snapshot: LibrarySnapshot) => void>()
+  private readonly watcher: LauncherWatcher
+  private steamConnection: AuthStatus = { connection: 'disconnected' }
+
+  private constructor(
+    private readonly options: AppLibraryOptions,
+    private readonly coordinator: SyncCoordinator,
+    private userData: UserData,
+    private readonly settings: { current: Settings }
+  ) {
+    const onSettled = (store: StoreId): void => {
+      // Epic's list of owned games is also a file on this PC.
+      if (store === 'epic') this.syncInBackground(store)
+      else this.rescan(store)
+    }
+    this.watcher = options.watcher?.(onSettled) ?? new LauncherWatcher(onSettled)
+  }
+
+  /** Loads saved data only, so the window can show it before any sync. */
+  static async open(options: AppLibraryOptions): Promise<AppLibrary> {
+    const { store } = options
+    const firstRun = await store.isFirstRun()
+    const [steam, epic, xbox, userData, loadedSettings] = await Promise.all([
+      store.library.steam.load(),
+      store.library.epic.load(),
+      store.library.xbox.load(),
+      store.userData.load(),
+      store.settings.load()
+    ])
+    const settings = { current: loadedSettings }
+    if (firstRun) {
+      const region = await options.region()
+      if (region && MARKETS.includes(region)) settings.current = { ...loadedSettings, market: region }
+      // Saved even when unchanged, so a later start does not choose again.
+      await store.settings.save(settings.current).catch(() => undefined)
+    }
+    const initial: Record<StoreId, StoreData> = { steam, epic, xbox }
+    const app: AppLibrary = new AppLibrary(
+      options,
+      new SyncCoordinator({
+        providers: options.providers,
+        initial,
+        save: (id, data) => store.library[id].save(data),
+        settings: () => settings.current,
+        onChange: () => app.publish(),
+        now: options.now
+      }),
+      userData,
+      settings
+    )
+    await app.refreshSteam()
+    return app
+  }
+
+  get currentSettings(): Settings {
+    return this.settings.current
+  }
+
+  /** Looks for installed games again, without a full sync. */
+  rescan(store: StoreId): void {
+    void this.coordinator.rescan(store)
+  }
+
+  /** Tells the interface about details that arrived in the background. */
+  refresh(): void {
+    this.publish()
+  }
+
+  async getSnapshot(): Promise<LibrarySnapshot> {
+    return this.snapshot()
+  }
+
+  onSnapshot(listener: (snapshot: LibrarySnapshot) => void): () => void {
+    this.listeners.add(listener)
+    return () => void this.listeners.delete(listener)
+  }
+
+  async sync(store?: StoreId): Promise<Result> {
+    const stores = store ? [store] : STORES
+    const results = await Promise.all(stores.map((id) => this.afterSync(id, this.coordinator.sync(id))))
+    return combine(results)
+  }
+
+  async updateGames(gameIds: string[], change: UserDataChange): Promise<Result> {
+    return this.changeUserData(changeGames(this.userData, gameIds, change))
+  }
+
+  async createCollection(collection: Collection): Promise<Result> {
+    return this.changeUserData(createCollection(this.userData, collection))
+  }
+
+  async updateCollection(name: string, collection: Collection): Promise<Result> {
+    return this.changeUserData(updateCollection(this.userData, name, collection))
+  }
+
+  async deleteCollection(name: string): Promise<Result> {
+    return this.changeUserData({ ok: true, data: deleteCollection(this.userData, name) })
+  }
+
+  async updateSettings(patch: Partial<Settings>): Promise<Result> {
+    const before = this.settings.current
+    const next = { ...before, ...patch }
+    if (JSON.stringify(next) === JSON.stringify(before)) return { ok: true }
+    this.settings.current = next
+    this.publish()
+    // Only the Game Pass catalogue depends on region and language.
+    if (next.market !== before.market || next.language !== before.language) this.syncInBackground('xbox')
+    return this.saved(this.options.store.settings.save(next))
+  }
+
+  async runAction(gameId: string, action: GameAction): Promise<Result> {
+    const game = this.coordinator.games().find(({ id }) => id === gameId)
+    if (!game) return { ok: false, error: 'This game is no longer in your library.' }
+    const { hdr } = this.options
+    return runAction(game, action, {
+      ...this.options.system,
+      beforePlay: hdr && ((played) => hdr.beforeLaunch(played, this.userData.games[played.id]?.hdr === true)),
+      isLauncherInstalled: async (store) => {
+        const provider = this.options.providers.find((candidate) => candidate.store === store)
+        return provider ? provider.isLauncherInstalled() : false
+      }
+    })
+  }
+
+  async openSteamKeyPage(): Promise<Result> {
+    return this.attempt(async () => {
+      await this.options.system.openUri(STEAM_KEY_PAGE)
+      return { ok: true }
+    })
+  }
+
+  async setSteamApiKey(key: string): Promise<Result> {
+    const result = await this.attempt(() => this.options.steamKey.setKey(key))
+    await this.refreshSteam()
+    if (result.ok) this.syncInBackground('steam')
+    return result
+  }
+
+  async disconnectSteam(): Promise<Result> {
+    const result = await this.attempt(() => this.options.steamKey.disconnect())
+    const forgotten = result.ok ? await this.coordinator.forgetLibrary('steam') : result
+    await this.refreshSteam()
+    return forgotten
+  }
+
+  /** Stops watching and waits for saves to finish. */
+  async close(): Promise<void> {
+    this.watcher.close()
+    this.options.lookup?.close()
+    await this.options.hdr?.close()
+    await Promise.all([this.options.store.flush(), this.options.steamKey.close()])
+  }
+
+  private snapshot(): LibrarySnapshot {
+    const notices = this.options.store.notices()
+    const games = this.coordinator.games()
+    const hdr = this.options.hdr?.getState()
+    return {
+      games: this.options.lookup?.fill(games) ?? games,
+      userData: this.userData.games,
+      collections: this.userData.collections,
+      statuses: STORES.map((store) => this.status(store)),
+      settings: this.settings.current,
+      ...(this.options.version && { version: this.options.version }),
+      ...(hdr && { hdr }),
+      ...(notices.length > 0 && { notices })
+    }
+  }
+
+  private status(store: StoreId): StoreStatus {
+    const { launcherInstalled, lastSyncAt, scanError, libraryError } = this.coordinator.data(store)
+    const lastError = [scanError, libraryError].filter(Boolean).join(' ')
+    return {
+      store,
+      ...(store === 'steam' ? this.steamConnection : { connection: 'not-required' }),
+      launcherInstalled,
+      syncing: this.coordinator.isSyncing(store),
+      ...(lastSyncAt && { lastSyncAt }),
+      ...(lastError && { lastError })
+    }
+  }
+
+  private publish(): void {
+    if (this.listeners.size === 0) return
+    const snapshot = this.snapshot()
+    for (const listener of this.listeners) listener(snapshot)
+  }
+
+  private syncInBackground(store: StoreId): void {
+    void this.afterSync(store, this.coordinator.syncAfterChange(store))
+  }
+
+  /** A sync can reveal a rejected key or a launcher folder that did not exist before. */
+  private async afterSync(store: StoreId, sync: Promise<Result>): Promise<Result> {
+    const result = await sync
+    const provider = this.options.providers.find((candidate) => candidate.store === store)
+    this.options.lookup?.lookUp(this.coordinator.games())
+    await Promise.all([this.refreshSteam(), provider && this.watcher.refresh(provider)])
+    return result
+  }
+
+  private async refreshSteam(): Promise<void> {
+    const next = await this.options.steamKey.getStatus().catch((): AuthStatus => ({ connection: 'disconnected' }))
+    if (JSON.stringify(next) === JSON.stringify(this.steamConnection)) return
+    this.steamConnection = next
+    this.publish()
+  }
+
+  private async changeUserData(change: Change): Promise<Result> {
+    if (!change.ok) return change
+    this.userData = change.data
+    this.publish()
+    return this.saved(this.options.store.userData.save(change.data))
+  }
+
+  private async saved(write: Promise<void>): Promise<Result> {
+    try {
+      await write
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, error: `Could not save this change. ${describeError(error)}` }
+    }
+  }
+
+  private async attempt(action: () => Promise<Result>): Promise<Result> {
+    try {
+      return await action()
+    } catch (error) {
+      return { ok: false, error: describeError(error) }
+    }
+  }
+}
+
+function combine(results: Result[]): Result {
+  return toResult(results.map((result) => (result.ok ? undefined : result.error)))
+}

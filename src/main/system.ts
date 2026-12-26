@@ -1,0 +1,25 @@
+import { execFile } from 'node:child_process'
+import { join } from 'node:path'
+import { shell } from 'electron'
+import type { ActionSystem } from './actions'
+import { readRegistry, realSystem } from './providers/system'
+
+/** The country chosen in Windows settings, for example `SE`. */
+export const windowsRegion = (): Promise<string | undefined> =>
+  readRegistry(realSystem.run, 'HKCU\\Control Panel\\International\\Geo', 'Name').catch(() => undefined)
+
+export const windowsSystem: Omit<ActionSystem, 'isLauncherInstalled'> = {
+  openUri: (uri) => shell.openExternal(uri),
+  startXboxApp: (appId) =>
+    new Promise((resolve, reject) => {
+      const explorer = join(process.env.SystemRoot ?? 'C:\\Windows', 'explorer.exe')
+      const child = execFile(explorer, [`shell:AppsFolder\\${appId}`])
+      // Explorer's exit code is non-zero even when the app starts, so only a failed start counts.
+      child.once('spawn', resolve)
+      child.once('error', reject)
+    }),
+  openFolder: async (path) => {
+    const error = await shell.openPath(path)
+    if (error) throw new Error(error)
+  }
+}

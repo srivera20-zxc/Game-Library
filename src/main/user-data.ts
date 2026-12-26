@@ -1,0 +1,134 @@
+import { parseCollection, sameName } from '../shared/collections'
+import type { Collection, UserDataChange, UserGameData } from '../shared/types'
+import { isGameId } from './ids'
+
+/** Everything the user made. Loaded and saved as one file, so one change is one save. */
+export interface UserData {
+  games: Record<string, UserGameData>
+  /** In the order they were made. Names are unique without regard to case. */
+  collections: Collection[]
+}
+
+export type Change = { ok: true; data: UserData } | { ok: false; error: string }
+
+export const MAX_COLLECTIONS = 200
+const GONE: Change = { ok: false, error: 'That collection no longer exists.' }
+
+export const emptyUserData = (): UserData => ({ games: {}, collections: [] })
+
+/** Drops empty values so untouched games leave no entry behind. */
+function compact(entry: UserGameData): UserGameData | undefined {
+  const next: UserGameData = {}
+  if (entry.favourite) next.favourite = true
+  if (entry.hidden) next.hidden = true
+  if (entry.finished) next.finished = true
+  if (entry.hdr) next.hdr = true
+  if (entry.collections?.length) next.collections = [...new Set(entry.collections)]
+  return Object.keys(next).length > 0 ? next : undefined
+}
+
+function mapNames(games: UserData['games'], change: (names: string[]) => string[]): UserData['games'] {
+  const next: UserData['games'] = {}
+  for (const [id, entry] of Object.entries(games)) {
+    const kept = entry.collections ? compact({ ...entry, collections: change(entry.collections) }) : entry
+    if (kept) next[id] = kept
+  }
+  return next
+}
+
+const find = (data: UserData, name: string): Collection | undefined => data.collections.find((collection) => sameName(collection.name, name))
+
+export function changeGames(data: UserData, ids: string[], change: UserDataChange): Change {
+  const { addToCollections = [], removeFromCollections = [], ...flags } = change
+  const added = addToCollections.map((name) => find(data, name)?.name)
+  if (!added.every((name) => name !== undefined)) return GONE
+  const games = { ...data.games }
+  for (const id of ids) {
+    const entry = games[id] ?? {}
+    const kept = (entry.collections ?? []).filter((name) => !removeFromCollections.some((removed) => sameName(removed, name)))
+    const next = compact({ ...entry, ...flags, collections: [...kept, ...added] })
+    if (next) games[id] = next
+    else delete games[id]
+  }
+  return { ok: true, data: { ...data, games } }
+}
+
+export function createCollection(data: UserData, collection: Collection): Change {
+  if (find(data, collection.name)) return { ok: false, error: `“${collection.name}” already exists.` }
+  if (data.collections.length >= MAX_COLLECTIONS) return { ok: false, error: `You can have up to ${MAX_COLLECTIONS} collections.` }
+  return { ok: true, data: { ...data, collections: [...data.collections, collection] } }
+}
+
+export function updateCollection(data: UserData, name: string, collection: Collection): Change {
+  const current = find(data, name)
+  if (!current) return GONE
+  const taken = find(data, collection.name)
+  if (taken && taken !== current) return { ok: false, error: `“${taken.name}” already exists.` }
+  return {
+    ok: true,
+    data: {
+      collections: data.collections.map((other) => (other === current ? collection : other)),
+      games: mapNames(data.games, (names) => names.map((other) => (sameName(other, current.name) ? collection.name : other)))
+    }
+  }
+}
+
+export function deleteCollection(data: UserData, name: string): UserData {
+  return {
+    collections: data.collections.filter((other) => !sameName(other.name, name)),
+    games: mapNames(data.games, (names) => names.filter((other) => !sameName(other, name)))
+  }
+}
+
+type Fields = Record<string, unknown>
+const isObject = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+function parseGames(raw: unknown): UserData['games'] | undefined {
+  if (!isObject(raw)) return undefined
+  const games: UserData['games'] = {}
+  const ok = Object.entries(raw).every(
+    ([id, entry]) =>
+      isGameId(id) &&
+      isObject(entry) &&
+      [entry.favourite, entry.hidden, entry.finished].every((flag) => flag === undefined || typeof flag === 'boolean') &&
+      [undefined, true, false, 'always', 'never'].includes(entry.hdr as string | boolean | undefined) &&
+      (entry.collections === undefined || (Array.isArray(entry.collections) && entry.collections.every((name) => typeof name === 'string')))
+  )
+  if (!ok) return undefined
+  // Version 0.1.3 had a setting for all games, and saved exceptions to it as words.
+  for (const [id, { hdr, ...entry }] of Object.entries(raw as Record<string, Fields>)) {
+    games[id] = { ...entry, ...((hdr === true || hdr === 'always') && { hdr: true }) }
+  }
+  return games
+}
+
+/** Lists every name that games use, and gives names that differ only in case the same spelling. */
+function withUsedNames(games: UserData['games'], collections: Collection[]): UserData {
+  const spelling = new Map(collections.map(({ name }) => [name.toLowerCase(), name]))
+  const all = [...collections]
+  const settled = mapNames(games, (names) =>
+    names.map((name) => {
+      const known = spelling.get(name.toLowerCase())
+      if (known !== undefined) return known
+      spelling.set(name.toLowerCase(), name)
+      all.push({ name })
+      return name
+    })
+  )
+  return { games: settled, collections: all }
+}
+
+/**
+ * Files from before automatic collections are the games alone, with collections known by the names on them.
+ * Every key in those files is a game id, so none can be `games`.
+ */
+export function parseUserData(raw: unknown): UserData | undefined {
+  if (!isObject(raw)) return undefined
+  const old = !('games' in raw)
+  const games = parseGames(old ? raw : raw.games)
+  if (!games) return undefined
+  if (old) return withUsedNames(games, [])
+  if (!Array.isArray(raw.collections)) return undefined
+  const collections = raw.collections.map(parseCollection)
+  return collections.every((collection) => collection !== undefined) ? withUsedNames(games, collections) : undefined
+}

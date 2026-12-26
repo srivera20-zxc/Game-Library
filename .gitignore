@@ -1,0 +1,25 @@
+node_modules/
+out/
+release/
+
+# Screenshots can show a real library
+/preview-*.png
+
+# Never commit keys, sign-ins or saved app data
+.env*
+*.bin
+*.key
+*.pem
+*.pfx
+sign-in-*
+user-data.json
+settings.json
+library-*.json
+hdr.json
+steam-lookups.json
+gamepass-catalogue.json
+xbox-sizes.json
+window.json
+
+*.log
+.claude/

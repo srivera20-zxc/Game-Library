@@ -1,0 +1,199 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import type { Game, GameAction } from '../shared/types'
+import { buildTarget, runAction, type ActionSystem } from './actions'
+import { HdrController, NOTES } from './hdr/controller'
+import type { Helper } from './hdr/helper'
+
+const steam: Game = { id: 'steam:570', store: 'steam', storeGameId: '570', title: 'Dota 2', access: 'owned', installed: true }
+const epic: Game = {
+  id: 'epic:Rocket',
+  store: 'epic',
+  storeGameId: 'Rocket',
+  title: 'Ratchet & Clank',
+  access: 'owned',
+  installed: true,
+  launch: { epicNamespace: 'ns1', epicCatalogItemId: 'cat1' }
+}
+const xbox: Game = {
+  id: 'xbox:9NBLGGH4R315',
+  store: 'xbox',
+  storeGameId: '9NBLGGH4R315',
+  title: 'Hades',
+  access: 'gamepass',
+  installed: true,
+  launch: { packageFamilyName: 'Vendor.Hades_8wekyb3d8bbwe', applicationId: 'Game' }
+}
+const absent = (game: Game): Game => ({ ...game, installed: false })
+
+describe('what an action opens', () => {
+  it.each<[string, Game, GameAction, string]>([
+    ['Steam play', steam, 'play', 'steam://rungameid/570'],
+    ['Steam install', absent(steam), 'install', 'steam://install/570'],
+    ['Steam uninstall', steam, 'uninstall', 'steam://uninstall/570'],
+    ['Steam page', steam, 'openStorePage', 'https://store.steampowered.com/app/570'],
+    ['Epic play', epic, 'play', 'com.epicgames.launcher://apps/ns1%3Acat1%3ARocket?action=launch&silent=true'],
+    ['Epic install', absent(epic), 'install', 'com.epicgames.launcher://apps/ns1%3Acat1%3ARocket?action=install'],
+    ['Epic uninstall', epic, 'uninstall', 'com.epicgames.launcher://store/library'],
+    ['Epic page', epic, 'openStorePage', 'https://store.epicgames.com/browse?q=Ratchet%20%26%20Clank'],
+    ['Xbox install', absent(xbox), 'install', 'ms-windows-store://pdp/?ProductId=9NBLGGH4R315'],
+    ['Xbox page', xbox, 'openStorePage', 'ms-windows-store://pdp/?ProductId=9NBLGGH4R315'],
+    ['Xbox uninstall', xbox, 'uninstall', 'ms-settings:appsfeatures'],
+    [
+      'Xbox page by package',
+      { ...xbox, storeGameId: 'Vendor.Hades_8wekyb3d8bbwe' },
+      'openStorePage',
+      'ms-windows-store://pdp/?PFN=Vendor.Hades_8wekyb3d8bbwe'
+    ]
+  ])('%s', (_name, game, action, uri) => {
+    expect(buildTarget(game, action)).toMatchObject({ ok: true, target: { kind: 'uri', uri } })
+  })
+
+  it('starts Xbox games by application id', () => {
+    expect(buildTarget(xbox, 'play')).toEqual({
+      ok: true,
+      target: { kind: 'xboxApp', appId: 'Vendor.Hades_8wekyb3d8bbwe!Game' }
+    })
+  })
+
+  it.each<[string, Game, GameAction]>([
+    ['Steam id with a path', { ...steam, storeGameId: '570/../1' }, 'play'],
+    ['Steam id with a line break', { ...steam, storeGameId: '570\n' }, 'play'],
+    ['Steam id with launch options', { ...steam, storeGameId: '570//-dev' }, 'openStorePage'],
+    ['Epic name with a query', { ...epic, storeGameId: 'a?action=install' }, 'play'],
+    ['Epic namespace that is encoded', { ...epic, launch: { ...epic.launch, epicNamespace: 'a%3Ab' } }, 'play'],
+    ['Epic details missing', { ...epic, launch: undefined }, 'play'],
+    ['Xbox package with a path', { ...xbox, launch: { ...xbox.launch, packageFamilyName: '..\\x_8wekyb3d8bbwe' } }, 'play'],
+    ['Xbox application with a space', { ...xbox, launch: { ...xbox.launch, applicationId: 'Game /x' } }, 'play'],
+    ['Xbox application missing', { ...xbox, launch: { packageFamilyName: 'Vendor.Hades_8wekyb3d8bbwe' } }, 'play'],
+    ['network folder', { ...steam, installPath: '\\\\server\\share' }, 'openFolder'],
+    ['relative folder', { ...steam, installPath: 'games' }, 'openFolder'],
+    ['play when not installed', absent(steam), 'play'],
+    ['install when installed', steam, 'install']
+  ])('refuses: %s', (_name, game, action) => {
+    expect(buildTarget(game, action).ok).toBe(false)
+  })
+})
+
+describe('running an action', () => {
+  let directory: string
+  beforeAll(async () => {
+    directory = await mkdtemp(join(tmpdir(), 'game-library-'))
+    await writeFile(join(directory, 'game.exe'), '')
+  })
+  afterAll(() => rm(directory, { recursive: true, force: true }))
+
+  function fakeSystem(overrides: Partial<ActionSystem> = {}): { system: ActionSystem; opened: string[] } {
+    const opened: string[] = []
+    const open = async (what: string): Promise<void> => void opened.push(what)
+    const system = { openUri: open, startXboxApp: open, openFolder: open, isLauncherInstalled: async () => true }
+    return { opened, system: { ...system, ...overrides } }
+  }
+
+  it('opens the link once', async () => {
+    const { system, opened } = fakeSystem()
+    expect(await runAction(steam, 'play', system)).toEqual({ ok: true })
+    expect(opened).toEqual(['steam://rungameid/570'])
+  })
+
+  it('names the missing launcher and opens nothing', async () => {
+    const { system, opened } = fakeSystem({ isLauncherInstalled: async () => false })
+    expect(await runAction(epic, 'play', system)).toEqual({
+      ok: false,
+      error: 'The Epic Games Launcher is not installed on this PC.'
+    })
+    expect(opened).toEqual([])
+    expect(await runAction(steam, 'openStorePage', system)).toEqual({ ok: true })
+  })
+
+  it('opens only folders that exist', async () => {
+    const { system, opened } = fakeSystem()
+    const at = (installPath: string): Game => ({ ...steam, installPath })
+    expect((await runAction(at(join(directory, 'gone')), 'openFolder', system)).ok).toBe(false)
+    expect((await runAction(at(join(directory, 'game.exe')), 'openFolder', system)).ok).toBe(false)
+    expect(await runAction(at(directory), 'openFolder', system)).toEqual({ ok: true })
+    expect(opened).toEqual([directory])
+  })
+
+  it('reports when Windows refuses', async () => {
+    const { system } = fakeSystem({ openUri: async () => Promise.reject(new Error('No handler for steam://x?token=abc')) })
+    const result = await runAction(steam, 'play', system)
+    expect(result).toEqual({ ok: false, error: 'Windows could not open this. No handler for [link]' })
+  })
+
+  describe('with HDR', () => {
+    const steps: string[] = []
+    const beforePlay = async (): Promise<{ note?: string; cancel(): Promise<void> }> => {
+      steps.push('hdr')
+      await Promise.resolve()
+      steps.push('hdr done')
+      return { note: 'A note.', cancel: async () => void steps.push('cancel') }
+    }
+    const open = async (what: string): Promise<void> => void steps.push(what)
+    const run = (game: Game, action: GameAction, over: Partial<ActionSystem> = {}) => {
+      steps.length = 0
+      return runAction(game, action, fakeSystem({ openUri: open, startXboxApp: open, beforePlay, ...over }).system)
+    }
+
+    it.each([
+      [steam, 'steam://rungameid/570'],
+      [xbox, 'Vendor.Hades_8wekyb3d8bbwe!Game']
+    ])('finishes before the game opens, and passes the note on', async (game, target) => {
+      expect(await run(game, 'play')).toEqual({ ok: true, note: 'A note.' })
+      expect(steps).toEqual(['hdr', 'hdr done', target])
+    })
+
+    it('stays out of every other action, and of games that cannot open', async () => {
+      await run(absent(steam), 'install')
+      await run(steam, 'uninstall')
+      await run(steam, 'openStorePage')
+      expect(steps).not.toContain('hdr')
+      await run(steam, 'play', { isLauncherInstalled: async () => false })
+      await run({ ...steam, storeGameId: 'x' }, 'play')
+      expect(steps).toEqual([])
+    })
+
+    it('is undone when the launcher does not open', async () => {
+      expect((await run(steam, 'play', { openUri: async () => Promise.reject(new Error('No handler')) })).ok).toBe(false)
+      expect(steps).toEqual(['hdr', 'hdr done', 'cancel'])
+    })
+
+    it('never stops the game when it fails', async () => {
+      expect(await run(steam, 'play', { beforePlay: async () => Promise.reject(new Error('broken')) })).toEqual({ ok: true })
+      expect(steps).toEqual(['steam://rungameid/570'])
+    })
+
+    const never = new Promise<never>(() => undefined)
+    const answers = {
+      'PowerShell never answers': () => never,
+      'PowerShell cannot start': () => Promise.reject(new Error('blocked'))
+    }
+    it.each([
+      ['PowerShell never answers', NOTES.slow, 3_000],
+      ['PowerShell cannot start', NOTES.failed, 0]
+    ] as const)('opens the game when %s', async (problem, note, afterMs) => {
+      vi.useFakeTimers()
+      try {
+        const answer = answers[problem]
+        const hdr = new HdrController({
+          screen: { main: () => ({ id: 1, hdr: false }), hdr: () => false, onChange: () => () => undefined },
+          settings: () => ({ hdrOffAfter: true }),
+          file: { load: async () => null, save: async () => undefined },
+          openHelper: (): Helper => ({ displays: answer, processes: answer, setHdr: answer, close: () => undefined }),
+          processes: { list: async () => [], alive: async () => [], steamGameOpen: async () => false },
+          findFiles: async () => ({ folders: [], programs: ['game.exe'] })
+        })
+        const result = run(steam, 'play', { beforePlay: (game) => hdr.beforeLaunch(game, true) })
+        await vi.advanceTimersByTimeAsync(Math.max(0, afterMs - 1))
+        expect(steps).toEqual(afterMs > 0 ? [] : ['steam://rungameid/570'])
+        await vi.advanceTimersByTimeAsync(1)
+        expect(steps).toEqual(['steam://rungameid/570'])
+        expect(await result).toEqual({ ok: true, note })
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+  })
+})

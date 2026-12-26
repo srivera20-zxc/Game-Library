@@ -1,0 +1,274 @@
+import { asksForCatalogue, createMatcher, isCatalogueOnly, isInByHand, LIMITS, normalise, parseAutomatic, PLAYERS, sameName, startOfDay, type Players } from '../../shared/collections'
+import type { Collection, CollectionRule, Game, StoreId, UserDataChange, UserGameData } from '../../shared/types'
+
+export type UserData = Record<string, UserGameData>
+
+export const FIXED_VIEWS = ['library', 'installed', 'favourites', 'recent', 'finished', 'gamepass', 'hidden'] as const
+export type FixedView = (typeof FIXED_VIEWS)[number]
+export type View = { kind: FixedView } | { kind: 'collection'; name: string }
+
+export const SORT_KEYS = ['name', 'added', 'playtime', 'lastPlayed', 'size'] as const
+export type SortKey = (typeof SORT_KEYS)[number]
+export interface Sort {
+  key: SortKey
+  descending: boolean
+}
+
+/** Playtime choices in minutes. Both ends are included. */
+export const PLAYTIMES = {
+  none: { label: 'Not played', min: 0, max: 0 },
+  short: { label: 'Up to 2 hours', min: 0, max: 120 },
+  medium: { label: '2 to 10 hours', min: 120, max: 600 },
+  long: { label: '10 to 50 hours', min: 600, max: 3000 },
+  huge: { label: '50 hours or more', min: 3000, max: undefined }
+} as const
+
+export interface Filters {
+  search: string
+  store: StoreId | 'any'
+  install: 'any' | 'installed' | 'notInstalled'
+  finished: 'any' | 'finished' | 'notFinished'
+  playtime: keyof typeof PLAYTIMES | 'any'
+  players: Players | 'any'
+  indie: 'any' | 'indie' | 'notIndie'
+  /** A game with any one of these matches. */
+  genres: string[]
+}
+
+export const NO_FILTERS: Filters = { search: '', store: 'any', install: 'any', finished: 'any', playtime: 'any', players: 'any', indie: 'any', genres: [] }
+export const RECENT_DAYS = 90
+
+/** The direction people expect first: A to Z, but most played, latest and largest. */
+export const naturalSort = (key: SortKey): Sort => ({ key, descending: key !== 'name' })
+
+/** What each view would be as rules. My Library needs none, because collections leave out the catalogue too. */
+const VIEW_RULES: Record<Exclude<FixedView, 'hidden'>, CollectionRule[]> = {
+  library: [],
+  installed: [{ field: 'installed', is: true }],
+  favourites: [{ field: 'favourite', is: true }],
+  recent: [{ field: 'lastPlayed', is: 'within', days: RECENT_DAYS }],
+  finished: [{ field: 'finished', is: true }],
+  gamepass: [{ field: 'gamePass', is: true }]
+}
+
+/** Drops filters that a view already decides, which have no control there and must not act on it. */
+export function filtersFor(view: View, filters: Filters): Filters {
+  switch (view.kind) {
+    case 'gamepass':
+      return { ...filters, store: 'any' }
+    case 'installed':
+      return { ...filters, install: 'any' }
+    case 'finished':
+      return { ...filters, finished: 'any' }
+    default:
+      return filters
+  }
+}
+
+export function filterRules(filters: Filters): CollectionRule[] {
+  const rules: CollectionRule[] = []
+  if (filters.genres.length > 0) rules.push({ field: 'genre', anyOf: filters.genres })
+  if (filters.players !== 'any') rules.push({ field: 'players', is: filters.players })
+  if (filters.indie !== 'any') rules.push({ field: 'indie', is: filters.indie === 'indie' })
+  if (normalise(filters.search)) rules.push({ field: 'title', contains: filters.search.trim().slice(0, LIMITS.title) })
+  if (filters.store !== 'any') rules.push({ field: 'store', anyOf: [filters.store] })
+  if (filters.install !== 'any') rules.push({ field: 'installed', is: filters.install === 'installed' })
+  if (filters.finished !== 'any') rules.push({ field: 'finished', is: filters.finished === 'finished' })
+  if (filters.playtime !== 'any') {
+    const { min, max } = PLAYTIMES[filters.playtime]
+    if (min > 0) rules.push({ field: 'playtime', is: 'atLeast', minutes: min })
+    if (max !== undefined) rules.push({ field: 'playtime', is: 'atMost', minutes: max })
+  }
+  return rules
+}
+
+/**
+ * Rules that hold the games shown now. undefined when rules cannot say it:
+ * hidden games, and a collection that is filled by hand or matches any of several rules.
+ */
+export function rulesForView(view: View, collections: Collection[], filters: Filters): Collection['automatic'] {
+  if (view.kind === 'hidden') return undefined
+  let base: CollectionRule[]
+  if (view.kind === 'collection') {
+    const automatic = collections.find(({ name }) => sameName(name, view.name))?.automatic
+    if (!automatic || (automatic.match === 'any' && automatic.rules.length > 1)) return undefined
+    base = automatic.rules
+  } else {
+    base = VIEW_RULES[view.kind]
+  }
+  const rules = [...base, ...filterRules(filtersFor(view, filters))]
+  // Naming Xbox in a rule brings in the catalogue, which this view leaves out.
+  if (rules.some(asksForCatalogue) && !base.some(asksForCatalogue) && filters.finished !== 'finished') rules.push({ field: 'installed', is: true })
+  const seen = new Set<string>()
+  const unique = rules.filter((rule) => !seen.has(JSON.stringify(rule)) && seen.add(JSON.stringify(rule)))
+  return parseAutomatic({ match: 'all', rules: unique })
+}
+
+export function inView(game: Game, data: UserGameData | undefined, view: View, members: ReadonlySet<string> | undefined, now: number): boolean {
+  if (view.kind === 'hidden') return data?.hidden === true
+  if (data?.hidden) return false
+  switch (view.kind) {
+    case 'library':
+      return !isCatalogueOnly(game)
+    case 'installed':
+      return game.installed
+    case 'favourites':
+      return data?.favourite === true
+    case 'finished':
+      return data?.finished === true
+    case 'recent':
+      return Date.parse(game.lastPlayedAt ?? '') >= startOfDay(now, RECENT_DAYS)
+    case 'gamepass':
+      return game.access === 'gamepass'
+    case 'collection':
+      return members?.has(game.id) ?? false
+  }
+}
+
+const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
+export const compareNames = collator.compare
+
+function sortValue(game: Game, key: Exclude<SortKey, 'name'>): number | undefined {
+  if (key === 'playtime') return game.playtimeMinutes
+  if (key === 'size') return game.sizeBytes
+  const time = Date.parse((key === 'added' ? game.addedAt : game.lastPlayedAt) ?? '')
+  return Number.isNaN(time) ? undefined : time
+}
+
+/** Unknown values go last in both directions. Ties fall back to the title. */
+export function sortGames(games: Game[], sort: Sort): Game[] {
+  const sign = sort.descending ? -1 : 1
+  const byName = (a: Game, b: Game) => collator.compare(a.title, b.title) || collator.compare(a.id, b.id)
+  const { key } = sort
+  if (key === 'name') return [...games].sort((a, b) => sign * byName(a, b))
+  const values = new Map(games.map((game) => [game, sortValue(game, key)]))
+  return [...games].sort((a, b) => {
+    const left = values.get(a)
+    const right = values.get(b)
+    if (left === right) return byName(a, b)
+    if (left === undefined) return 1
+    if (right === undefined) return -1
+    return sign * (left - right)
+  })
+}
+
+/** Filters and collections use the same matcher, so a saved filter holds what the filter showed. */
+export function filterGames(games: Game[], userData: UserData, filters: Filters, now: number): Game[] {
+  const rules = filterRules(filters)
+  if (rules.length === 0) return games
+  const matcher = createMatcher({ match: 'all', rules }, now)
+  return games.filter((game) => matcher.matches(game, userData[game.id]))
+}
+
+export function gamesInView(games: Game[], userData: UserData, view: View, members: Map<string, Set<string>>, now: number): Game[] {
+  const inCollection = view.kind === 'collection' ? members.get(view.name) : undefined
+  return games.filter((game) => inView(game, userData[game.id], view, inCollection, now))
+}
+
+export type Counts = Record<FixedView, number>
+
+export function countGames(games: Game[], userData: UserData, now: number): Counts {
+  const counts = Object.fromEntries(FIXED_VIEWS.map((kind) => [kind, 0])) as Counts
+  for (const game of games) {
+    const data = userData[game.id]
+    for (const kind of FIXED_VIEWS) if (inView(game, data, { kind }, undefined, now)) counts[kind]++
+  }
+  return counts
+}
+
+/** The filters shown as buttons, with every choice in view. */
+export const CHIP_FILTERS = { players: PLAYERS, indie: ['indie', 'notIndie'], finished: ['notFinished', 'finished'] } as const
+export type ChipKey = keyof typeof CHIP_FILTERS
+/** Games per choice, and how many are left out of every choice because the value is unknown. */
+export interface ChoiceCounts {
+  choices: Record<string, number>
+  unknown: number
+}
+
+/** For each filter, the games that the other filters leave. */
+export function countChoices(games: Game[], userData: UserData, filters: Filters, now: number): Record<ChipKey, ChoiceCounts> {
+  const count = (key: ChipKey): ChoiceCounts => {
+    const left = filterGames(games, userData, { ...filters, [key]: 'any' }, now)
+    const choices = CHIP_FILTERS[key].map((value) => [value, filterGames(left, userData, { ...NO_FILTERS, [key]: value }, now).length])
+    const unknown = key === 'finished' ? 0 : left.filter((game) => game[key === 'players' ? 'modes' : 'indie'] === undefined).length
+    return { choices: Object.fromEntries(choices), unknown }
+  }
+  return { players: count('players'), indie: count('indie'), finished: count('finished') }
+}
+
+export interface GenreCount {
+  name: string
+  count: number
+}
+
+/** Genres on these games, most common first. */
+/** Stores also give Indie as a genre. The indie status covers it, so it is not offered twice. Saved rules for it still work. */
+export const isGenre = (name: string): boolean => name.toLowerCase() !== 'indie'
+
+export function countGenres(games: Game[]): GenreCount[] {
+  const byKey = new Map<string, GenreCount>()
+  for (const { genres } of games) {
+    for (const name of (genres ?? []).filter(isGenre)) {
+      const known = byKey.get(name.toLowerCase())
+      if (known) known.count++
+      else byKey.set(name.toLowerCase(), { name, count: 1 })
+    }
+  }
+  return [...byKey.values()].sort((a, b) => b.count - a.count || collator.compare(a.name, b.name))
+}
+
+export type NameCheck = { ok: true; name: string } | { ok: false; error: string }
+
+export function checkCollectionName(input: string, existing: string[], current?: string): NameCheck {
+  const name = input.trim().replace(/\s+/g, ' ')
+  if (!name) return { ok: false, error: 'Enter a name.' }
+  if (name.length > LIMITS.name) return { ok: false, error: `Use ${LIMITS.name} characters or fewer.` }
+  const taken = existing.some((other) => other !== current && sameName(other, name))
+  return taken ? { ok: false, error: `“${name}” already exists.` } : { ok: true, name }
+}
+
+export interface Edit {
+  /** Only the games that really change, so that undoing leaves the others as they were. */
+  ids: string[]
+  change: UserDataChange
+  undo: UserDataChange
+}
+
+export type Flag = 'favourite' | 'hidden' | 'finished' | 'hdr'
+
+export const planFlag = (userData: UserData, ids: string[], flag: Flag, on: boolean): Edit => ({
+  ids: ids.filter((id) => (userData[id]?.[flag] === true) !== on),
+  change: { [flag]: on },
+  undo: { [flag]: !on }
+})
+
+export function planMembership(userData: UserData, ids: string[], name: string, member: boolean): Edit {
+  const add: UserDataChange = { addToCollections: [name] }
+  const remove: UserDataChange = { removeFromCollections: [name] }
+  return {
+    ids: ids.filter((id) => isInByHand(name, userData[id]) !== member),
+    change: member ? add : remove,
+    undo: member ? remove : add
+  }
+}
+
+export interface Selection {
+  ids: ReadonlySet<string>
+  /** Where a Shift range starts, and what was selected before it. */
+  anchor?: { id: string; before: ReadonlySet<string> }
+}
+
+export const NOTHING_SELECTED: Selection = { ids: new Set() }
+
+export function toggleGame({ ids }: Selection, id: string): Selection {
+  const next = new Set(ids)
+  if (!next.delete(id)) next.add(id)
+  return { ids: next, anchor: { id, before: next } }
+}
+
+/** Repeating this with another end resizes the range instead of adding a second one. */
+export function selectRange({ ids, anchor }: Selection, listed: string[], from: string, to: string): Selection {
+  const start = anchor && listed.includes(anchor.id) ? anchor : { id: from, before: ids }
+  const [first, last] = [listed.indexOf(start.id), listed.indexOf(to)].sort((a, b) => a - b) as [number, number]
+  return { ids: new Set([...start.before, ...listed.slice(Math.max(0, first), last + 1)]), anchor: start }
+}

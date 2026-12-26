@@ -1,0 +1,540 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { collectionMembers, createMatcher, reasons, startOfDay, type Automatic } from '../../shared/collections'
+import type { Collection, Game, GameAction, LibraryApi, LibrarySnapshot } from '../../shared/types'
+import { CollectionEditor } from './components/CollectionEditor'
+import { Details } from './components/Details'
+import { Dialog, NameDialog } from './components/Dialog'
+import { Games } from './components/Games'
+import { Icon } from './components/Icon'
+import { MenuList, type Anchor, type MenuItem } from './components/Popup'
+import { SelectionBar } from './components/SelectionBar'
+import { Settings } from './components/Settings'
+import { Sidebar, viewTitle } from './components/Sidebar'
+import { FirstRun, Loading, Notices, State, Toasts, type Notice } from './components/States'
+import { Toolbar } from './components/Toolbar'
+import { gameCount, STORES } from './format'
+import {
+  checkCollectionName, compareNames, countChoices, countGames, countGenres, filterGames, filterRules, filtersFor, gamesInView, NO_FILTERS, NOTHING_SELECTED, planFlag, planMembership,
+  RECENT_DAYS, rulesForView, sortGames, type Edit, type Filters, type Flag, type Selection, type Sort, type View
+} from './library'
+import { loadPrefs, savePrefs, type Prefs } from './prefs'
+import { describeRule, describeRules, freeName, suggestName } from './rules'
+import { useLibrary, useRequests, type ToastAction } from './useLibrary'
+
+export function App({ api }: { api: LibraryApi }) {
+  const [state, retry] = useLibrary(api)
+  switch (state.phase) {
+    case 'loading':
+      return <Loading />
+    case 'failed':
+      return (
+        <div className="state-full">
+          <State alert title="Your library could not be opened" text={state.error}>
+            <button type="button" className="button primary" onClick={retry}>Try again</button>
+          </State>
+        </div>
+      )
+    case 'ready':
+      return <Library api={api} snapshot={state.snapshot} />
+  }
+}
+
+type OpenDialog =
+  | { kind: 'create'; automatic?: Automatic }
+  | { kind: 'edit'; collection: Collection }
+  /** `ids`: games to put in the new collection. */
+  | { kind: 'createWith'; ids: string[] }
+  | { kind: 'saveView'; automatic: Automatic }
+  | { kind: 'saveCopy'; ids: string[] }
+  | { kind: 'rename'; collection: Collection }
+  | { kind: 'delete'; collection: Collection }
+  | { kind: 'heldByRules'; collection: Collection; automatic: Automatic; ids: string[] }
+  | { kind: 'uninstall'; game: Game }
+
+interface GameMenu {
+  game: Game
+  anchor: Anchor
+  step: 'actions' | 'collections'
+}
+
+const STEAM_HINT = 'steam-hint'
+const UNDO = 'Undo'
+const CONTROLS = ['players', 'indie', 'finished', 'store', 'install', 'playtime'] as const
+/** Every filter set to something, to see which ones a view turns off. */
+const ALL_SET: Filters = { ...NO_FILTERS, store: 'steam', install: 'installed', finished: 'finished', playtime: 'none', players: 'single', indie: 'indie' }
+const FLAG_TEXT: Record<Flag, [on: string, off: string]> = {
+  finished: ['marked as finished', 'marked as not finished'],
+  favourite: ['added to favourites', 'removed from favourites'],
+  hdr: ['set to turn on HDR', 'set to start without HDR'],
+  hidden: ['hidden. Find hidden games under Hidden', 'put back in the library']
+}
+
+function useNow(): number {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(timer)
+  }, [])
+  return now
+}
+
+function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot }) {
+  const { games, userData, statuses } = snapshot
+  const { toasts, dismiss, pending, run } = useRequests()
+  const [prefs, setPrefs] = useState(loadPrefs)
+  const [filters, setFilters] = useState(NO_FILTERS)
+  const [openId, setOpenId] = useState<string>()
+  const [selected, setSelected] = useState<Selection>()
+  const [menu, setMenu] = useState<GameMenu>()
+  const [inSettings, setInSettings] = useState(false)
+  const [dialog, setDialog] = useState<OpenDialog>()
+  const [dismissed, setDismissed] = useState<string[]>([])
+  const searchRef = useRef<HTMLInputElement>(null)
+  const now = useNow()
+  // Views and rules count whole days, so they are worked out again at midnight, not every minute.
+  const today = startOfDay(now)
+
+  const patchPrefs = (patch: Partial<Prefs>) => setPrefs((old) => ({ ...old, ...patch }))
+  useEffect(() => savePrefs(prefs), [prefs])
+
+  const collections = useMemo(() => [...snapshot.collections].sort((a, b) => compareNames(a.name, b.name)), [snapshot.collections])
+  const names = useMemo(() => collections.map(({ name }) => name), [collections])
+  const members = useMemo(() => collectionMembers(collections, games, userData, today), [collections, games, userData, today])
+  const counts = useMemo(() => countGames(games, userData, today), [games, userData, today])
+  const byId = useMemo(() => new Map(games.map((game) => [game.id, game])), [games])
+
+  // The saved view can name a collection that has since gone.
+  const saved = prefs.view
+  const collection = saved.kind === 'collection' ? collections.find(({ name }) => name === saved.name) : undefined
+  const view: View = saved.kind === 'collection' && !collection ? { kind: 'library' } : saved
+  const viewKey = view.kind === 'collection' ? `collection:${view.name}` : view.kind
+  const applied = useMemo(() => filtersFor(view, filters), [viewKey, filters])
+  const filtered = filterRules(applied).length > 0
+  const sort = view.kind === 'recent' ? prefs.recentSort : prefs.sort
+  const setSort = (next: Sort) => patchPrefs(view.kind === 'recent' ? { recentSort: next } : { sort: next })
+
+  const viewed = useMemo(() => gamesInView(games, userData, view, members, today), [games, userData, viewKey, members, today])
+  const shown = useMemo(() => sortGames(filterGames(viewed, userData, applied, today), sort), [viewed, userData, applied, sort, today])
+  const genres = useMemo(() => countGenres(filterGames(viewed, userData, { ...applied, genres: [] }, today)), [viewed, userData, applied, today])
+  const choices = useMemo(() => countChoices(viewed, userData, applied, today), [viewed, userData, applied, today])
+  const open = openId === undefined ? undefined : byId.get(openId)
+
+  // Changes reach only the selected games that are on show.
+  const selectedIds = useMemo(() => (selected ? shown.filter(({ id }) => selected.ids.has(id)).map(({ id }) => id) : []), [selected, shown])
+  const selecting = selected !== undefined && (selected.ids.size === 0 || selectedIds.length > 0)
+
+  const goTo = (next: View) => {
+    setInSettings(false)
+    setOpenId(undefined)
+    setSelected(undefined)
+    // A filter left over from another view would contradict the count in the sidebar.
+    setFilters(NO_FILTERS)
+    patchPrefs({ view: next })
+  }
+  const focusGames = () => document.querySelector<HTMLElement>('.canvas [data-active="true"]')?.focus()
+  const openGame = (id: string) => {
+    if (id === openId) document.querySelector<HTMLElement>('.details-main')?.focus()
+    else setOpenId(id)
+  }
+  const select = (next: Selection) => {
+    setSelected(next)
+    setOpenId(undefined)
+  }
+  const selectAll = () => select({ ids: new Set(shown.map(({ id }) => id)) })
+  const stopSelecting = () => {
+    setSelected(undefined)
+    requestAnimationFrame(focusGames)
+  }
+
+  const undoLast = () => {
+    const toast = toasts.findLast(({ actions }) => actions?.some(({ label }) => label === UNDO))
+    if (!toast) return false
+    dismiss(toast.id)
+    toast.actions?.find(({ label }) => label === UNDO)?.onSelect()
+    return true
+  }
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || document.querySelector('dialog[open]')) return
+    const typing = event.target instanceof Element && event.target.matches('input:not([type="checkbox"]), select')
+    const shortcut = event.ctrlKey || event.metaKey ? event.key.toLowerCase() : ''
+    if (shortcut === 'f') {
+      event.preventDefault()
+      setInSettings(false)
+      requestAnimationFrame(() => searchRef.current?.select())
+    } else if (shortcut === 'a' && !typing && !inSettings) {
+      event.preventDefault()
+      if (shown.length > 0) selectAll()
+    } else if (shortcut === 'z' && !typing) {
+      if (undoLast()) event.preventDefault()
+    } else if (event.key === 'Escape') {
+      if (inSettings) setInSettings(false)
+      else if (selecting) stopSelecting()
+      else if (openId) {
+        setOpenId(undefined)
+        requestAnimationFrame(focusGames)
+      }
+    }
+  }
+  const latestKeyDown = useRef(onKeyDown)
+  latestKeyDown.current = onKeyDown
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => latestKeyDown.current(event)
+    window.addEventListener('keydown', listener)
+    return () => window.removeEventListener('keydown', listener)
+  }, [])
+
+  const nameGames = (ids: string[]) => (ids.length === 1 ? (byId.get(ids[0]!)?.title ?? 'The game') : gameCount(ids.length))
+  /** One save for all games. `outcome` completes a sentence such as "Hades was …". */
+  const apply = (edit: Edit, outcome: string, more: { note?: string; actions?: ToastAction[] } = {}) => {
+    const { ids } = edit
+    const key = (change: object) => `games:${JSON.stringify(change)}:${ids[0]}`
+    const undo = () => void run(key(edit.undo), () => api.updateGames(ids, edit.undo), 'Undone.')
+    const text = `${nameGames(ids)} ${ids.length === 1 ? 'was' : 'were'} ${outcome}.${more.note ? ` ${more.note}` : ''}`
+    return run(key(edit.change), () => api.updateGames(ids, edit.change), { text, actions: [...(more.actions ?? []), { label: UNDO, onSelect: undo }] })
+  }
+  const setFlag = (ids: string[], flag: Flag, on: boolean) => {
+    const edit = planFlag(userData, ids, flag, on)
+    if (edit.ids.length > 0) void apply(edit, FLAG_TEXT[flag][on ? 0 : 1])
+  }
+  const addToCollection = (ids: string[], name: string) => {
+    const edit = planMembership(userData, ids, name, true)
+    if (edit.ids.length > 0) return apply(edit, `added to ${name}`)
+    return run('already-there', async () => ({ ok: true }), `Already added to ${name}.`)
+  }
+  const removeFromCollection = (ids: string[], from: Collection) => {
+    const { name, automatic } = from
+    const edit = planMembership(userData, ids, name, false)
+    if (edit.ids.length === 0) {
+      if (automatic) setDialog({ kind: 'heldByRules', collection: from, automatic, ids })
+      return
+    }
+    const matcher = automatic && createMatcher(automatic, today)
+    const held = ids.filter((id) => matcher?.check(byId.get(id)!, userData[id]) === 'in').length
+    void apply(edit, held === 0 ? `removed from ${name}` : `removed from the games added to ${name} by hand`, held === 0 ? {} : {
+      note: `${ids.length === 1 ? 'It is' : `${gameCount(held)} ${held === 1 ? 'is' : 'are'}`} still there because of the rules.`,
+      actions: [{ label: 'Edit rules', onSelect: () => setDialog({ kind: 'edit', collection: from }) }]
+    })
+  }
+  const collectionItems = (ids: string[], offered: Collection[]): MenuItem[] => [
+    { label: 'New collection…', icon: 'plus', onSelect: () => setDialog({ kind: 'createWith', ids }) },
+    ...offered.map(({ name, automatic }): MenuItem => ({ label: name, icon: automatic ? 'automatic' : 'folder', onSelect: () => void addToCollection(ids, name) }))
+  ]
+
+  const act = (game: Game, action: GameAction) => {
+    const { installs, uninstalls } = STORES[game.store]
+    const messages: Partial<Record<GameAction, string>> = {
+      play: `Starting ${game.title}.`,
+      install: `Opening ${installs} to install ${game.title}.`,
+      uninstall: `Opening ${uninstalls}.`
+    }
+    void run(`action:${game.id}`, () => api.runAction(game.id, action), messages[action])
+  }
+  const syncAll = () => void run('sync', () => api.sync())
+
+  const checkName = (input: string) => checkCollectionName(input, names)
+  const closeDialog = () => setDialog(undefined)
+  /** `ids`: games to add by hand. */
+  const createCollection = async (next: Collection, ids: string[] = []) => {
+    if (!(await run('collections', () => api.createCollection(next)))) return
+    closeDialog()
+    if (ids.length > 0) await run('collections', () => api.updateGames(ids, { addToCollections: [next.name] }))
+    goTo({ kind: 'collection', name: next.name })
+    // The button that opened the dialog is often gone in the new view.
+    requestAnimationFrame(focusGames)
+  }
+  const updateCollection = async (from: Collection, next: Collection, keep: string[] = []) => {
+    // First, so that no game is missing in between.
+    if (keep.length > 0 && !(await run('collections', () => api.updateGames(keep, { addToCollections: [from.name] })))) return
+    if (!(await run('collections', () => api.updateCollection(from.name, next)))) return
+    closeDialog()
+    setPrefs((old) => (old.view.kind === 'collection' && old.view.name === from.name ? { ...old, view: { kind: 'collection', name: next.name } } : old))
+  }
+  const saveView = () => {
+    const automatic = rulesForView(view, collections, filters)
+    setDialog(automatic ? { kind: 'saveView', automatic } : { kind: 'saveCopy', ids: shown.map(({ id }) => id) })
+  }
+
+  const steam = statuses.find(({ store }) => store === 'steam')
+  const syncNotices: Notice[] = statuses
+    .filter((status) => status.connection === 'expired' || status.lastError)
+    .map(({ store, lastError }) => ({
+      key: `${store}:${lastError ?? 'expired'}`,
+      problem: true,
+      settings: true,
+      text: `${STORES[store].name}: ${lastError ?? 'The saved key was not accepted.'} Saved games are still shown.`
+    }))
+  const notices: Notice[] = [
+    ...(snapshot.notices ?? []).map((text) => ({ key: `saved:${text}`, problem: true, settings: false, text })),
+    ...syncNotices
+  ]
+  if (view.kind === 'library' && counts.library > 0 && steam?.connection === 'disconnected' && !prefs.steamHintDismissed) {
+    notices.push({ key: STEAM_HINT, problem: false, settings: true, text: 'Steam shows only the games installed on this PC. Add a free Steam Web API key in Settings to see the rest.' })
+  }
+
+  const syncing = statuses.some((status) => status.syncing)
+  const connected = steam?.connection === 'connected'
+
+  function emptyState() {
+    if (filtered) {
+      const search = applied.search.trim()
+      const elsewhere = (['library', 'gamepass'] as const)
+        .filter((kind) => kind !== view.kind)
+        .map((kind) => ({ kind, count: search ? filterGames(gamesInView(games, userData, { kind }, members, today), userData, { ...NO_FILTERS, search }, today).length : 0 }))
+        .filter(({ count }) => count > 0)
+      return (
+        <State title="No games match" text={search ? `Nothing in ${viewTitle(view)} matches “${search}” with these filters.` : 'No games fit these filters.'}>
+          <button type="button" className="button" onClick={() => setFilters(NO_FILTERS)}>Clear search and filters</button>
+          {elsewhere.map(({ kind, count }) => (
+            <button key={kind} type="button" className="button" onClick={() => { goTo({ kind }); setFilters({ ...NO_FILTERS, search: filters.search }) }}>
+              {`${viewTitle({ kind })} (${count})`}
+            </button>
+          ))}
+        </State>
+      )
+    }
+    if (view.kind === 'library' && !connected) return <FirstRun statuses={statuses} pending={pending} onSettings={() => setInSettings(true)} onScan={syncAll} />
+    if (syncing && view.kind !== 'collection') return <State title="Looking for games" text="Games appear here as each store finishes." />
+    switch (view.kind) {
+      case 'library':
+        return <State title="No games found" text="Your stores returned no games, and none are installed on this PC."><button type="button" className="button" onClick={syncAll}>Sync now</button></State>
+      case 'installed':
+        return <State title="Nothing installed" text="Games you install through Steam, Epic or the Xbox app appear here." />
+      case 'favourites':
+        return <State title="No favourites yet" text="Select the star on a game to keep it here." />
+      case 'recent':
+        return <State title="Nothing played recently" text={`Games played in the last ${RECENT_DAYS} days appear here.`} />
+      case 'finished':
+        return <State title="No finished games yet" text="Right-click a game and choose Mark as finished. To mark many at once, use Select." />
+      case 'gamepass':
+        return <State title="The catalogue is empty" text="Sync to download it, or check the region in settings."><button type="button" className="button" onClick={syncAll}>Sync now</button></State>
+      case 'hidden':
+        return <State title="No hidden games" text="Games you hide are kept here, out of every other view." />
+      case 'collection':
+        return collection?.automatic ? (
+          <State title="No games match right now" text="Games appear here by themselves when they match the rules above." />
+        ) : (
+          <State title="This collection is empty" text="Add rules and it fills itself, or right-click a game and choose Add to collection." />
+        )
+    }
+  }
+
+  function gameMenuItems({ game, anchor, step }: GameMenu): MenuItem[] {
+    const many = selecting && selectedIds.includes(game.id) && selectedIds.length > 1
+    const ids = many ? selectedIds : [game.id]
+    if (step === 'collections') return collectionItems(ids, collections)
+    const installed = ids.filter((id) => byId.get(id)?.installed)
+    const allHdr = installed.every((id) => userData[id]?.hdr === true)
+    const all = (flag: Flag) => ids.every((id) => userData[id]?.[flag] === true)
+    const what = many ? `${gameCount(ids.length)} ` : ''
+    const forOne: MenuItem[] = [
+      game.installed
+        ? { label: 'Play', icon: 'play', onSelect: () => act(game, 'play') }
+        : { label: 'Install', icon: 'installed', onSelect: () => act(game, 'install') },
+      { label: 'Show details', icon: 'list', onSelect: () => { setSelected(undefined); setOpenId(game.id) } }
+    ]
+    const shared: MenuItem[] = [
+      { label: `Mark ${what}as ${all('finished') ? 'not finished' : 'finished'}`, icon: 'flag', onSelect: () => setFlag(ids, 'finished', !all('finished')) },
+      { label: all('favourite') ? `Remove ${what}from favourites` : `Add ${what}to favourites`, icon: 'star', onSelect: () => setFlag(ids, 'favourite', !all('favourite')) },
+      ...(installed.length > 0
+        ? [{ label: `Turn ${allHdr ? 'off' : 'on'} HDR${many ? ` for ${gameCount(installed.length)}` : ' for this game'}`, icon: 'screen' as const, onSelect: () => setFlag(installed, 'hdr', !allHdr) }]
+        : []),
+      { label: `Add ${what}to collection…`, icon: 'plus', onSelect: () => setMenu({ game, anchor, step: 'collections' }) },
+      { label: all('hidden') ? `Show ${what}in library` : `Hide ${what}`.trim(), icon: 'hidden', onSelect: () => setFlag(ids, 'hidden', !all('hidden')) }
+    ]
+    if (collection) shared.splice(-1, 0, { label: `Remove ${what}from this collection`, icon: 'close', onSelect: () => removeFromCollection(ids, collection) })
+    if (many) return shared
+    return [...forOne, ...shared, { label: 'Select', icon: 'check', onSelect: () => select({ ids: new Set([...(selected?.ids ?? []), game.id]) }) }]
+  }
+
+  const selectedInstalled = selectedIds.filter((id) => byId.get(id)?.installed)
+  const allSelected = (flag: Flag) => selectedIds.length > 0 && selectedIds.every((id) => userData[id]?.[flag] === true)
+
+  return (
+    <div className="app">
+      <Sidebar
+        view={inSettings ? 'settings' : view}
+        version={snapshot.version}
+        counts={counts}
+        collections={collections}
+        members={members}
+        statuses={statuses}
+        now={now}
+        onView={goTo}
+        onSettings={() => setInSettings(true)}
+        onSync={syncAll}
+        onCreate={() => setDialog({ kind: 'create' })}
+        onEdit={(target) => setDialog({ kind: 'edit', collection: target })}
+        onRename={(target) => setDialog({ kind: 'rename', collection: target })}
+        onDelete={(target) => setDialog({ kind: 'delete', collection: target })}
+      />
+      {inSettings ? (
+        <Settings api={api} snapshot={snapshot} pending={pending} now={now} run={run} />
+      ) : (
+        <main className="main">
+          <Toolbar
+            title={viewTitle(view)}
+            count={shown.length}
+            filters={applied}
+            // filtersFor turns off the ones that this view already decides.
+            controls={CONTROLS.filter((key) => filtersFor(view, ALL_SET)[key] !== 'any')}
+            choices={choices}
+            genres={genres}
+            sort={sort}
+            layout={prefs.layout}
+            selecting={selecting}
+            onSaveView={filtered && view.kind !== 'hidden' ? saveView : undefined}
+            searchRef={searchRef}
+            onFilters={(patch: Partial<Filters>) => setFilters((old) => ({ ...old, ...patch }))}
+            onSort={setSort}
+            onLayout={(layout) => patchPrefs({ layout })}
+            onSelecting={() => (selecting ? setSelected(undefined) : select(NOTHING_SELECTED))}
+            onLeaveSearch={focusGames}
+          />
+          {collection && (
+            <div className="view-rules">
+              <Icon name={collection.automatic ? 'automatic' : 'folder'} />
+              <span title={collection.automatic && describeRules(collection.automatic)}>{collection.automatic ? describeRules(collection.automatic) : 'Filled by hand'}</span>
+              <button type="button" className="link" onClick={() => setDialog({ kind: 'edit', collection })}>{collection.automatic ? 'Edit rules' : 'Add rules'}</button>
+            </div>
+          )}
+          <Notices
+            notices={notices.filter(({ key }) => !dismissed.includes(key))}
+            onSettings={() => setInSettings(true)}
+            onDismiss={(key) => (key === STEAM_HINT ? patchPrefs({ steamHintDismissed: true }) : setDismissed((all) => [...all, key]))}
+          />
+          <div className="content">
+            {shown.length === 0 ? (
+              emptyState()
+            ) : (
+              <Games
+                label={viewTitle(view)}
+                resetKey={JSON.stringify([viewKey, applied, sort, prefs.layout])}
+                games={shown}
+                userData={userData}
+                layout={prefs.layout}
+                sort={sort}
+                now={now}
+                openId={open?.id}
+                selection={selecting ? selected : undefined}
+                onSelection={select}
+                onMenu={(game, anchor) => setMenu({ game, anchor, step: 'actions' })}
+                onSort={setSort}
+                onOpen={openGame}
+                onFavourite={(game) => setFlag([game.id], 'favourite', !userData[game.id]?.favourite)}
+              />
+            )}
+            {open && (
+              <Details
+                key={open.id}
+                game={open}
+                data={userData[open.id] ?? {}}
+                status={statuses.find((status) => status.store === open.store)}
+                memberships={collections
+                  .filter(({ name }) => members.get(name)?.has(open.id))
+                  .map((target) => ({ collection: target, because: target.automatic ? reasons(target.automatic, open, userData[open.id], today) : [] }))}
+                addTo={collectionItems([open.id], collections.filter(({ name }) => !members.get(name)?.has(open.id)))}
+                now={now}
+                busy={pending.has(`action:${open.id}`)}
+                onAction={(action) => act(open, action)}
+                onUninstall={() => setDialog({ kind: 'uninstall', game: open })}
+                onFlag={(flag, on) => setFlag([open.id], flag, on)}
+                onRemove={(target) => removeFromCollection([open.id], target)}
+                onEdit={(target) => setDialog({ kind: 'edit', collection: target })}
+                onClose={() => { setOpenId(undefined); requestAnimationFrame(focusGames) }}
+              />
+            )}
+          </div>
+          {selecting && (
+            <SelectionBar
+              count={selectedIds.length}
+              total={shown.length}
+              all={{ favourite: allSelected('favourite'), finished: allSelected('finished'), hidden: allSelected('hidden'), hdr: selectedInstalled.every((id) => userData[id]?.hdr === true) }}
+              installed={selectedInstalled.length > 0}
+              collections={collectionItems(selectedIds, collections)}
+              onFlag={(flag, on) => setFlag(flag === 'hdr' ? selectedInstalled : selectedIds, flag, on)}
+              onRemove={collection && (() => removeFromCollection(selectedIds, collection))}
+              onSelectAll={selectAll}
+              onClear={stopSelecting}
+            />
+          )}
+        </main>
+      )}
+
+      {menu && (
+        <MenuList
+          key={menu.step}
+          label={menu.step === 'actions' ? `Actions for ${menu.game.title}` : 'Add to collection'}
+          items={gameMenuItems(menu)}
+          anchor={menu.anchor}
+          onClose={(refocus) => {
+            setMenu(undefined)
+            if (refocus) focusGames()
+          }}
+        />
+      )}
+
+      {(dialog?.kind === 'create' || dialog?.kind === 'edit') && (
+        <CollectionEditor
+          {...(dialog.kind === 'edit' ? { current: dialog.collection } : { automatic: dialog.automatic })}
+          games={games}
+          userData={userData}
+          names={names}
+          now={today}
+          checkName={(input) => checkCollectionName(input, names, dialog.kind === 'edit' ? dialog.collection.name : undefined)}
+          onSave={(next, keep) => void (dialog.kind === 'edit' ? updateCollection(dialog.collection, next, keep) : createCollection(next))}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog?.kind === 'createWith' && (
+        <NameDialog title="New collection" confirm="Create and add" check={checkName} onClose={closeDialog} onSubmit={(name) => void createCollection({ name }, dialog.ids)}>
+          <p>{nameGames(dialog.ids)} will be in it. You can add rules later so that it fills itself.</p>
+        </NameDialog>
+      )}
+      {dialog?.kind === 'saveView' && (
+        <NameDialog
+          title="Save as collection"
+          confirm="Save collection"
+          initial={suggestName(dialog.automatic, names)}
+          check={checkName}
+          aside={<button type="button" className="link" onClick={() => setDialog({ kind: 'create', automatic: dialog.automatic })}>Edit rules first</button>}
+          onClose={closeDialog}
+          onSubmit={(name) => void createCollection({ name, automatic: dialog.automatic })}
+        >
+          <p>It holds the games that match these rules, and updates by itself.</p>
+          <ul className="rule-list">{dialog.automatic.rules.map((rule) => <li key={JSON.stringify(rule)}>{describeRule(rule)}</li>)}</ul>
+        </NameDialog>
+      )}
+      {dialog?.kind === 'saveCopy' && (
+        <NameDialog title="Save as collection" confirm="Save collection" initial={freeName(viewTitle(view), names)} check={checkName} onClose={closeDialog} onSubmit={(name) => void createCollection({ name }, dialog.ids)}>
+          <p>This copies the {gameCount(dialog.ids.length)} shown now. It will not update by itself, because {viewTitle(view)} {collection?.automatic ? 'matches any of several rules' : 'is filled by hand'}.</p>
+        </NameDialog>
+      )}
+      {dialog?.kind === 'rename' && (
+        <NameDialog title="Rename collection" confirm="Rename" initial={dialog.collection.name} check={(input) => checkCollectionName(input, names, dialog.collection.name)} onClose={closeDialog}
+          onSubmit={(name) => (name === dialog.collection.name ? closeDialog() : void updateCollection(dialog.collection, { ...dialog.collection, name }))} />
+      )}
+      {dialog?.kind === 'delete' && (
+        <Dialog title={`Delete “${dialog.collection.name}”?`} confirm="Delete collection" danger onClose={closeDialog} onConfirm={() => { closeDialog(); void run('collections', () => api.deleteCollection(dialog.collection.name)) }}>
+          <p>Only the collection is deleted. Its games stay in your library.</p>
+        </Dialog>
+      )}
+      {dialog?.kind === 'heldByRules' && (
+        <Dialog title={`${nameGames(dialog.ids)} can’t be removed by hand`} confirm="Edit rules" onClose={closeDialog} onConfirm={() => setDialog({ kind: 'edit', collection: dialog.collection })}>
+          <p>{dialog.ids.length === 1 ? 'It is' : 'They are'} in {dialog.collection.name} because of {dialog.automatic.match === 'any' && dialog.ids.length > 1 ? 'one or more of these rules' : 'these rules'}:</p>
+          <ul className="rule-list">
+            {(dialog.ids.length === 1 ? reasons(dialog.automatic, byId.get(dialog.ids[0]!)!, userData[dialog.ids[0]!], today) : dialog.automatic.rules)
+              .map((rule) => <li key={JSON.stringify(rule)}>{describeRule(rule)}</li>)}
+          </ul>
+          <p>Change the rules to leave {dialog.ids.length === 1 ? 'it' : 'them'} out.</p>
+        </Dialog>
+      )}
+      {dialog?.kind === 'uninstall' && (
+        <Dialog title={`Uninstall ${dialog.game.title}?`} confirm={`Open ${STORES[dialog.game.store].uninstalls.replace('the ', '')}`} onClose={closeDialog} onConfirm={() => { act(dialog.game, 'uninstall'); closeDialog() }}>
+          <p>This opens {STORES[dialog.game.store].uninstalls}, where you finish the uninstall. Game Library does not delete game files itself.</p>
+        </Dialog>
+      )}
+      <Toasts toasts={toasts} onDismiss={dismiss} />
+    </div>
+  )
+}

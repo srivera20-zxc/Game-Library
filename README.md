@@ -1,0 +1,98 @@
+# Game Library
+
+A Windows app that shows your Steam, Epic and PC Game Pass games in one list. You can search, filter and sort them, mark favourites and finished games, and group them in collections that fill themselves by rules. Filters and rules include single-player, co-op and indie, to help you choose what to play next. Play, install and uninstall open the store's own app, which does the work. Play can also turn on HDR first, for the games you choose.
+
+## Run, test and build
+
+You need Windows 10 or 11 and Node.js 22.12 or later.
+
+```
+npm install
+npm run dev         # with live reload
+npm start           # builds, then runs without installing
+npm test
+npm run typecheck
+npm run dist        # builds the installer in release/
+```
+
+`npm run dist` needs a project folder with a path of 173 characters or fewer. In a deeper folder the installer tool stops with `could not open file: ...allowOnlyOneInstallerInstance.nsh`.
+
+The first `npm run dist` downloads Electron and the installer tools. The installer is for one user and does not ask for administrator rights. It is not code-signed, so Windows SmartScreen may warn about it.
+
+`node scripts/make-icon.mjs` draws `build/icon.ico` again.
+
+## Where your data is
+
+Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm start`. Uninstalling keeps it. Delete the folder to remove it.
+
+| File | Contents |
+| --- | --- |
+| `user-data.json` | Favourites, hidden and finished games, collections, games that use HDR |
+| `settings.json` | Game Pass region and language, HDR switch |
+| `sign-in-steam.bin` | Your Steam key, encrypted for your Windows account |
+| `library-*.json`, `gamepass-catalogue.json`, `steam-lookups.json`, `xbox-sizes.json` | Copies of the last sync |
+| `window.json` | Window position |
+| `hdr.json` | Which display to turn HDR off on, while the app has it turned on |
+
+To move to another PC, copy `user-data.json` and `settings.json`. The Steam key cannot be decrypted there, so add it again.
+
+## Where the games come from
+
+- **Steam.** Installed games come from Steam's files on this PC. For your whole library, add a free Steam Web API key in Settings. The app sends it only to `api.steampowered.com`. Anyone with the key can use it in your name, so do not share it. You can revoke it on Steam's key page.
+- **Epic.** Epic has no official way to read a library. The app reads the list that the Epic Games Launcher keeps on this PC, for the account that used the launcher last. It does not sign in to Epic or read the launcher's sign-in files. Open the launcher to update the list.
+- **PC Game Pass.** The app shows the public PC Game Pass catalogue for your region, and Xbox games installed on this PC. It does not sign in to Microsoft.
+
+### Player modes and indie
+
+Player modes are what each store lists for a game. **Single-player only** means that the store lists no way to play with others.
+
+| Shown as | When |
+| --- | --- |
+| Indie | Many Steam players tag it Indie. Or no large company made it, and the developer lists it as Indie on Steam or Epic gives it the Indie tag. |
+| Not indie | A large company made or published it, and few or no players call it indie. The companies are listed in `src/main/providers/indie.ts`. |
+| Not known | There is no evidence either way. Filters and rules leave these games out, and say how many. |
+
+After a sync, the app looks up the titles of your Epic games and of the public Game Pass catalogue on Steam, because Epic marks few indie games and Microsoft marks none. It needs the same title and a company in common. The first time takes several minutes in the background, and the answers are then kept for weeks. Steam gets only the titles, without your name or Epic account. The app never sends the titles of Xbox games outside that catalogue to anyone.
+
+### Undocumented sources
+
+These can change or stop without notice. If a sync fails, the app keeps the last good list.
+
+- The Epic launcher's cache files
+- `catalog.gamepass.com` and `displaycatalog.mp.microsoft.com`, for the Game Pass catalogue
+- `IStoreBrowseService`, `IStoreQueryService` and `IStoreService/GetTagList` on Steam, for names, art, genres, player modes and tags
+- `store.steampowered.com/api/appdetails`, for whether a developer lists a game as Indie
+- Steam's and Xbox's local files, for installed games
+
+## HDR
+
+HDR is off for every game until you choose it. Right-click an installed game or open its details to turn it on; Select does this for many games at once. Settings lists the games you chose.
+
+When you press Play on one of them, the app turns on HDR on your main monitor, waits up to 3 seconds for Windows to confirm, and then opens the store's app. A problem with HDR never stops the game. After the last game you started here closes, the app turns HDR off again.
+
+- HDR that was already on is never turned off. If you change HDR yourself during a game, the app leaves it alone.
+- To keep HDR on after a game closes, use the switch in Settings.
+- Turning HDR off takes about 15 seconds after a game closes. It takes up to 90 seconds if the game ran for less than a minute, and 5 minutes if it never started.
+- If the app was closed or crashed during a game, it turns HDR off at the next start. After 12 hours it leaves HDR as it is.
+
+HDR stays on, or is not turned on, in these cases:
+
+- **The app does not know a game's install folder or program files.** HDR turns on and stays on, and the app says so. This can happen with some Xbox games.
+- **Steam says that a game is already open when you press Play.** HDR stays as it is.
+- **The game takes more than 5 minutes to start.** HDR is turned off before it opens.
+- **The game was started outside this app.** The app does not follow it.
+- **Another program with the same file name starts at the same time as the game.** HDR stays on until that program closes.
+- **Wallpaper Engine or a similar program is started with Play.** HDR stays on until it closes, so do not choose HDR for it.
+
+Windows offers HDR only through functions that this app cannot call directly, so it runs Windows PowerShell for about a second to change it. [Steam asks players to close PowerShell](https://help.steampowered.com/en/faqs/view/22C0-03D0-AE4B-04E8) while they play games with Valve Anti-Cheat. The app therefore ends PowerShell before it opens a game, and does not start it while Steam has a game open. It cannot tell when a game from another store, started outside this app, is open. While a game runs, the app only checks Windows' list of programs, every 10 seconds. If your PC blocks PowerShell scripts, HDR does not change.
+
+Syncing uses PowerShell too, apart from HDR: the app asks it for the list of installed Xbox games at every start, at every sync, and when an Xbox game folder changes. While Steam has a game open, the app keeps the last list instead and asks again after that game closes.
+
+## Known limits
+
+- The app cannot tell whether you have a Game Pass subscription, and does not list Xbox games that you bought but have not installed.
+- Xbox games have no playtime, because Microsoft does not offer it.
+- Epic playtime and last-played dates appear only when the launcher has saved them.
+- Epic marks few games as indie, so many small Epic games are "not known".
+- Epic's store button opens a search for the game's title.
+- There are no automatic updates. Run a newer installer to update.

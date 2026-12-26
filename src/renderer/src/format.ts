@@ -1,0 +1,99 @@
+import type { Players } from '../../shared/collections'
+import type { Game, PlayMode, StoreId, StoreStatus } from '../../shared/types'
+
+export const NOT_AVAILABLE = 'Not available'
+
+interface StoreText {
+  name: string
+  launcher: string
+  /** What the main process opens for each action. Xbox games are handled by Windows. */
+  installs: string
+  uninstalls: string
+}
+export const STORES: Record<StoreId, StoreText> = {
+  steam: { name: 'Steam', launcher: 'Steam', installs: 'Steam', uninstalls: 'Steam' },
+  epic: { name: 'Epic', launcher: 'the Epic Games Launcher', installs: 'the Epic Games Launcher', uninstalls: 'the Epic Games Launcher' },
+  xbox: { name: 'Xbox', launcher: 'the Xbox app', installs: 'the Microsoft Store', uninstalls: 'Windows settings' }
+}
+export const capitalise = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
+export const STORE_IDS: StoreId[] = ['steam', 'epic', 'xbox']
+
+export const storeLabel = (game: Pick<Game, 'store' | 'access'>): string =>
+  game.access === 'gamepass' ? 'Game Pass' : STORES[game.store].name
+
+export const PLAYERS_TEXT: Record<Players, string> = {
+  single: 'Single-player',
+  singleOnly: 'Single-player only',
+  multiplayer: 'Multiplayer',
+  coop: 'Co-op',
+  couch: 'Couch play'
+}
+
+export function formatModes(modes: PlayMode[]): string {
+  return modes.every((mode) => mode === 'single') ? PLAYERS_TEXT.singleOnly : modes.map((mode) => PLAYERS_TEXT[mode]).join(', ')
+}
+
+const plural = (n: number, unit: string) => `${n.toLocaleString('en')} ${unit}${n === 1 ? '' : 's'}`
+export const gameCount = (n: number): string => plural(n, 'game')
+
+export function formatPlaytime(minutes: number | undefined): string {
+  if (minutes === undefined) return NOT_AVAILABLE
+  if (minutes <= 0) return 'Not played'
+  if (minutes < 60) return `${Math.max(1, Math.round(minutes))} min`
+  const hours = minutes / 60
+  return plural(hours < 10 ? Math.round(hours * 10) / 10 : Math.round(hours), 'hour')
+}
+
+export function formatSize(bytes: number | undefined): string {
+  if (bytes === undefined) return NOT_AVAILABLE
+  const gb = bytes / 1024 ** 3
+  if (gb >= 1) return `${gb.toFixed(gb < 10 ? 1 : 0)} GB`
+  return `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`
+}
+
+const startOfDay = (time: number) => new Date(time).setHours(0, 0, 0, 0)
+
+export function formatDay(iso: string | undefined, now: number): string {
+  const time = Date.parse(iso ?? '')
+  if (Number.isNaN(time)) return NOT_AVAILABLE
+  const days = Math.round((startOfDay(now) - startOfDay(time)) / 86_400_000)
+  if (days <= 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  if (days < 30) return `${days} days ago`
+  return new Date(time).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+export function formatLastPlayed(game: Pick<Game, 'lastPlayedAt' | 'playtimeMinutes'>, now: number): string {
+  if (!game.lastPlayedAt && game.playtimeMinutes === 0) return 'Never'
+  return formatDay(game.lastPlayedAt, now)
+}
+
+export function formatSince(iso: string | undefined, now: number): string {
+  const time = Date.parse(iso ?? '')
+  if (Number.isNaN(time)) return 'Never'
+  const minutes = Math.floor((now - time) / 60_000)
+  if (minutes < 1) return 'Just now'
+  if (minutes < 60) return `${minutes} min ago`
+  if (minutes < 24 * 60) return `${plural(Math.floor(minutes / 60), 'hour')} ago`
+  return formatDay(iso, now)
+}
+
+export function connectionLabel(status: StoreStatus): string {
+  switch (status.connection) {
+    case 'connected':
+      return status.accountName ? `Connected as ${status.accountName}` : 'Connected'
+    case 'expired':
+      return 'Key not accepted'
+    case 'disconnected':
+      return 'Not connected'
+    case 'not-required':
+      return 'No sign-in needed'
+  }
+}
+
+/** A stable hue so a game without a cover keeps the same colour. */
+export function hueFor(id: string): number {
+  let hash = 0
+  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) | 0
+  return Math.abs(hash) % 360
+}

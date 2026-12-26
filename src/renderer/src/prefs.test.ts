@@ -1,0 +1,48 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_PREFS, loadPrefs, moveEmptyCollections, parsePrefs, savePrefs } from './prefs'
+
+it('restores what was saved', () => {
+  const saved = { ...DEFAULT_PREFS, layout: 'list' as const, sort: { key: 'size' as const, descending: true }, view: { kind: 'collection' as const, name: 'RPG' } }
+  expect(parsePrefs(JSON.stringify(saved))).toEqual(saved)
+  expect(parsePrefs('{"view":{"kind":"finished"},"sort":{"key":"added","descending":true}}')).toMatchObject({ view: { kind: 'finished' }, sort: { key: 'added' } })
+})
+it('falls back per field when the saved data is damaged', () => {
+  expect(parsePrefs('{oops')).toEqual(DEFAULT_PREFS)
+  expect(parsePrefs(null)).toEqual(DEFAULT_PREFS)
+  expect(parsePrefs('{"layout":"list","sort":{"key":"colour"},"view":{"kind":"x"}}')).toEqual({ ...DEFAULT_PREFS, layout: 'list' })
+})
+
+describe('collections that older versions kept in the browser storage', () => {
+  let storage: Map<string, string>
+  beforeEach(() => {
+    storage = new Map([['game-library.view', '{"layout":"list","emptyCollections":["Later",7,"Co-op"]}']])
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => void storage.set(key, value),
+      removeItem: (key: string) => void storage.delete(key)
+    })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+  const run = async (works: (name: string) => boolean) => {
+    const asked: string[] = []
+    const moving = moveEmptyCollections(async (name) => {
+      asked.push(name)
+      return works(name)
+    })
+    // The app saves its preferences right away, while the names are still being moved.
+    savePrefs(loadPrefs())
+    await moving
+    return asked
+  }
+
+  it('move across once', async () => {
+    expect(await run(() => true)).toEqual(['Later', 'Co-op'])
+    expect(await run(() => true)).toEqual([])
+    expect(loadPrefs().layout).toBe('list')
+  })
+  it('are tried again at the next start when that failed', async () => {
+    await run((name) => name !== 'Co-op')
+    expect(await run(() => true)).toEqual(['Co-op'])
+    expect(await run(() => true)).toEqual([])
+  })
+})
