@@ -447,6 +447,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
                 userData={userData}
                 layout={prefs.layout}
                 coverSize={prefs.coverSize}
+                onCoverSize={(coverSize) => patchPrefs({ coverSize })}
                 sort={sort}
                 now={now}
                 openId={open?.id}

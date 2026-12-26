@@ -92,6 +92,10 @@ Windows offers HDR only through functions that this app cannot call directly, so
 
 Syncing uses PowerShell too, apart from HDR: the app asks it for the list of installed Xbox games at every start, at every sync, and when an Xbox game folder changes. While Steam has a game open, the app keeps the last list instead and asks again after that game closes.
 
+## Cover size
+
+Use the slider above the grid, or hold Ctrl and scroll over the games. One notch of the wheel is one step, and the game under the pointer stays in view.
+
 ## Known limits
 
 - The app cannot tell whether you have a Game Pass subscription, and does not list Xbox games that you bought but have not installed.

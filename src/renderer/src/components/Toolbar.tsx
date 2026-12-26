@@ -139,7 +139,7 @@ export function Toolbar(props: Props) {
           <span className="direction">{direction}</span>
         </button>
         {layout === 'grid' && (
-          <input type="range" className="cover-size" aria-label="Cover size" title="Cover size. Smaller covers show more games at once" min={0} max={TILE_SCALES.length - 1} step={1} value={props.coverSize} onChange={(event) => props.onCoverSize(Number(event.target.value))} />
+          <input type="range" className="cover-size" aria-label="Cover size" title="Cover size. Smaller covers show more games at once. You can also hold Ctrl and scroll over the games" min={0} max={TILE_SCALES.length - 1} step={1} value={props.coverSize} onChange={(event) => props.onCoverSize(Number(event.target.value))} />
         )}
         <div className="segmented" role="group" aria-label="Layout">
           <button type="button" aria-label="Grid" title="Grid" aria-pressed={layout === 'grid'} onClick={() => onLayout('grid')}><Icon name="catalogue" /></button>
