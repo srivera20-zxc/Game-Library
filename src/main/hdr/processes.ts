@@ -16,12 +16,15 @@ export interface ProcessSource {
 
 /** qprocess shortens long names, and tasklist writes other alphabets in an older encoding. */
 const SHORT_NAME = 12
-const plain = (name: string): string => name.toLowerCase().replace(/[^\x20-\x7e]/g, '?')
+export const plain = (name: string): string => name.toLowerCase().replace(/[^\x20-\x7e]/g, '?')
 
 export const sameFileName = (a: string, b: string): boolean => plain(a) === plain(b)
 
+/** The part of a name that every source gives. */
+export const shortName = (name: string): string => plain(name).slice(0, SHORT_NAME)
+
 /** Works when one of the names, or both, came from qprocess. */
-export const sameShortName = (a: string, b: string): boolean => plain(a).slice(0, SHORT_NAME) === plain(b).slice(0, SHORT_NAME)
+export const sameShortName = (a: string, b: string): boolean => shortName(a) === shortName(b)
 
 export function parseTasklist(output: string): Process[] {
   return [...output.matchAll(/^"([^"]+)","(\d+)"/gm)].map(([, name, pid]) => ({ name: name!, pid: Number(pid) }))
@@ -60,8 +63,8 @@ export function createProcessSource(run: Run = realSystem.run, heard?: (list: Pr
     list,
     names,
     alive: async (processes) => {
-      const running = new Map((await names()).map(({ pid, name }) => [pid, plain(name).slice(0, SHORT_NAME)]))
-      return processes.filter(({ pid, name }) => running.get(pid) === plain(name).slice(0, SHORT_NAME))
+      const running = new Map((await names()).map(({ pid, name }) => [pid, shortName(name)]))
+      return processes.filter(({ pid, name }) => running.get(pid) === shortName(name))
     },
     steamGameOpen: () => steamGameOpen(run)
   }

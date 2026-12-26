@@ -384,6 +384,40 @@ describe('HdrController', () => {
     })
   })
 
+  describe('when Steam says that the game has closed', () => {
+    async function playFor(ms: number): Promise<void> {
+      const hdr = pc.start()
+      await settle(hdr.beforeLaunch(game('steam:a'), true))
+      const pid = pc.run('steam:a')
+      pc.steamGameOpen = true
+      await pass(ms)
+      pc.stop(pid)
+      pc.steamGameOpen = false
+    }
+
+    it.each([[51 * SECOND, 8], [60 * MINUTE, 8], [12 * SECOND, 14]])('turns HDR off soon after %i ms of play', async (played, seconds) => {
+      await playFor(played)
+      expect(pc.switches).toEqual(['tv on'])
+      await pass(seconds * SECOND)
+      expect(pc.switches).toEqual(['tv on', 'tv off'])
+    })
+
+    it('keeps HDR on when Steam opens the game again at once', async () => {
+      await playFor(8 * SECOND)
+      await pass(5 * SECOND)
+      pc.run('steam:a')
+      pc.steamGameOpen = true
+      await pass(10 * MINUTE)
+      expect(pc.switches).toEqual(['tv on'])
+    })
+  })
+
+  it('turns HDR off within 13 seconds when the store does not say', async () => {
+    pc.stop(await playLong(pc.start(), 'a'))
+    await pass(13 * SECOND)
+    expect(pc.switches).toEqual(['tv on', 'tv off'])
+  })
+
   it('follows a start-up program that closes before the game opens', async () => {
     const hdr = pc.start()
     await settle(hdr.beforeLaunch(game('a'), true))

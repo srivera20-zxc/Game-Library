@@ -39,7 +39,9 @@ const TURN_ON_LIMIT_MS = 3_000
 const HELPER_LIMIT_MS = 5_000
 const CONFIRM_EVERY_MS = 100
 const STARTING_POLL_MS = 5_000
-const RUNNING_POLL_MS = 10_000
+const RUNNING_POLL_MS = 3_000
+/** A game is gone, and may have closed for good. */
+const CLOSING_POLL_MS = 2_000
 const SAVE_EVERY_MS = 5 * 60_000
 /** After a start, for Electron to learn about the displays. */
 const RESUME_AFTER_MS = 5_000
@@ -253,9 +255,9 @@ export class HdrController {
         const list = await this.processes.list()
         games = games.map((game) => (game.running.length === 0 ? observe(game, findRunning(game, list), now) : game))
       }
-      const tools = games.filter((game) => mayBeTool(game, now))
-      const ignored = tools.length > 0 && !(await this.processes.steamGameOpen()) ? tools : []
-      this.games = games.filter((game) => !hasClosed(game, now) && !ignored.includes(game))
+      const steamOpen = games.some(fromSteam) ? await this.processes.steamGameOpen() : undefined
+      if (steamOpen) games = games.map((game) => (fromSteam(game) && game.running.length > 0 ? { ...game, steamKnows: true } : game))
+      this.games = games.filter((game) => !hasClosed(game, now, steamOpen) && !(steamOpen === false && mayBeTool(game, now)))
     } catch {
       // No answer says nothing about the games, so ask again later.
       return this.pollIn(RUNNING_POLL_MS)
@@ -263,7 +265,8 @@ export class HdrController {
     if (this.games.length === 0) return this.turnOff(false)
     this.activeAt = now
     if (now - this.savedAt >= SAVE_EVERY_MS) await this.save()
-    this.pollIn(this.games.every((game) => game.running.length > 0) ? RUNNING_POLL_MS : STARTING_POLL_MS)
+    const closing = this.games.some(({ running, seen, launchedAt }) => running.length === 0 && seen && seen.last >= launchedAt)
+    this.pollIn(closing ? CLOSING_POLL_MS : this.games.every((game) => game.running.length > 0) ? RUNNING_POLL_MS : STARTING_POLL_MS)
   }
 
   /** `undo`: the game never opened, so the setting for afterwards does not matter. */
@@ -364,12 +367,14 @@ export class HdrController {
   }
 }
 
+const fromSteam = ({ id }: TrackedGame): boolean => id.startsWith('steam:')
+
 /**
  * Wallpaper Engine and the like never close, so HDR would stay on for good. They were open before Play,
  * and Steam does not count them as a game. The caller asks Steam.
  */
-const mayBeTool = ({ id, before, running, launchedAt }: TrackedGame, now: number): boolean =>
-  id.startsWith('steam:') && before.length > 0 && running.length > 0 && now - launchedAt >= START_LIMIT_MS
+const mayBeTool = (game: TrackedGame, now: number): boolean =>
+  fromSteam(game) && game.before.length > 0 && game.running.length > 0 && now - game.launchedAt >= START_LIMIT_MS
 
 /** Mirrored displays share the main position, so prefer one that can show HDR. */
 function findMain<T extends { main: boolean; hdr: string }>(displays: T[]): T | undefined {

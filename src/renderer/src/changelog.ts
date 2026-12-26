@@ -5,6 +5,16 @@ export interface Release {
 
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
+  {
+    version: '0.4.4',
+    changes: [
+      'Games that are open now are marked Running, however you started them.',
+      'Just start typing to search, without clicking the search box first.',
+      'In a collection, middle-click a game to remove it. Undo brings it back.',
+      'HDR turns off within seconds after a Steam game closes, instead of up to a minute and a half.',
+      'Fixed: Open store page showed the front page of the Epic Games Launcher instead of the game.'
+    ]
+  },
   { version: '0.4.3', changes: ['Right-click a game under Excluded games to see which rules leave it out, and why.'] },
   { version: '0.4.2', changes: ['Rules no longer have to leave out games whose value is not known: choose Include them under the rules of a collection.'] },
   {

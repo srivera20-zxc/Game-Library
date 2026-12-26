@@ -23,6 +23,8 @@ The first `npm run dist` downloads Electron and the installer tools. The install
 
 ## Filters
 
+Start typing anywhere in the library to search it. New text replaces the last search.
+
 Each choice under Filters shows how many games it would leave. Games that a choice cannot place, because the value is missing, are counted as "not known". Without a Steam key, that includes the playtime of most Steam games.
 
 Next to Genre, **Any of these** shows games with at least one of the ticked genres, and **All of these** only games that have every one. With "All", the number next to a genre is what would be left after ticking it.
@@ -61,7 +63,7 @@ To move to another PC, copy `user-data.json`, `settings.json` and `playtime.json
 
 ### Leaving a game out of a collection
 
-Removing a game that the rules added also excludes it, so the rules do not add it again. Edit the rules of the collection to see its excluded games and let them back in. Adding an excluded game by hand puts it back too. **Move to another collection** adds a game to one collection and removes it from the one on screen in a single step.
+Removing a game that the rules added also excludes it, so the rules do not add it again. Edit the rules of the collection to see its excluded games and let them back in. Adding an excluded game by hand puts it back too. You can also middle-click a game in the collection to remove it, and **Undo** brings it back. **Move to another collection** adds a game to one collection and removes it from the one on screen in a single step.
 
 ### Tools and extras
 
@@ -104,6 +106,10 @@ These can change or stop without notice. If a sync fails, the app keeps the last
 - `store.steampowered.com/api/appdetails`, for whether a developer lists a game as Indie
 - Steam's and Xbox's local files, for installed games
 
+## Running games
+
+A game that is open is marked **Running**, whoever started it. The app checks every 5 seconds while its window shows, using Steam's own answer and Windows' list of programs. A program name that is very common, or that two of your games share, does not count, so an Epic or Game Pass game can lack the mark. Games outside your library are never marked.
+
 ## HDR
 
 HDR is off for every game until you choose it. Right-click an installed game or open its details to turn it on; Select does this for many games at once. The switch at the top of a collection turns it on for every installed game in it, including games that join later. A choice for a single game always wins over its collections. Settings lists what you chose.
@@ -114,7 +120,7 @@ When you press Play on one of them, the app turns on HDR on your main monitor, w
 
 - HDR that was already on is never turned off. If you change HDR yourself during a game, the app leaves it alone.
 - To keep HDR on after a game closes, use the switch in Settings.
-- Turning HDR off takes about 15 seconds after a game closes. It takes up to 90 seconds if the game ran for less than a minute, and 5 minutes if it never started.
+- HDR turns off about 5 to 10 seconds after a Steam game closes, because Steam says so. For Epic and Game Pass games it takes up to 15 seconds, or up to 90 seconds if the game ran for less than 30 seconds: that can be a launcher which is still opening the game. If the game never starts, HDR turns off after 5 minutes.
 - If the app was closed or crashed during a game, it turns HDR off at the next start. After 12 hours it leaves HDR as it is.
 
 HDR stays on, or is not turned on, in these cases:

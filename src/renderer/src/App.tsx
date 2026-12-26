@@ -19,7 +19,7 @@ import { gameCount, itemCount, STORES } from './format'
 import {
   checkCollectionName, compareNames, countChoices, countGames, countGenreChoices, filterGames, filtersFor, gamesInView, gamesWithHdr, hasGenre, isFiltering, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove, movesOf, planIsGame,
   RECENT_DAYS, rulesForView, sortGames, type Edit, type Filters, type Flag, type Selection, type Sort, type View,
-  notInCollection, planExceptions
+  notInCollection, planExceptions, startsSearch
 } from './library'
 import { loadPrefs, savePrefs, type Prefs } from './prefs'
 import { describeRule, describeRules, freeName, suggestName } from './rules'
@@ -112,6 +112,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   /** The games whose collections turn HDR on. */
   const hdrDefaults = useMemo(() => new Set(collections.flatMap(({ name, hdr }) => (hdr ? [...members.get(name)!] : []))), [collections, members])
   const withHdr = useMemo(() => gamesWithHdr(games, collections, userData, today), [games, collections, userData, today])
+  const running = useMemo(() => new Set(snapshot.running), [snapshot.running])
   const usesHdr = (id: string) => withHdr.has(id)
   const counts = useMemo(() => countGames(games, userData, today), [games, userData, today])
   const byId = useMemo(() => new Map(games.map((game) => [game.id, game])), [games])
@@ -170,7 +171,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.defaultPrevented || document.querySelector('dialog[open]')) return
-    const typing = event.target instanceof Element && event.target.matches('input:not([type="checkbox"]), select')
+    const typing = event.target instanceof Element && event.target.matches('input:not([type="checkbox"], [type="range"]), select')
     const shortcut = event.ctrlKey || event.metaKey ? event.key.toLowerCase() : ''
     if (shortcut === 'f') {
       event.preventDefault()
@@ -181,6 +182,9 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       if (shown.length > 0) selectAll()
     } else if (shortcut === 'z' && !typing) {
       if (undoLast()) event.preventDefault()
+    } else if (!typing && startsSearch(event) && !document.querySelector('[role="menu"], [role="dialog"]')) {
+      // Focused before Windows delivers the letter, which then lands in the box. That also keeps accents working.
+      searchRef.current?.select()
     } else if (event.key === 'Escape') {
       if (inSettings) setInSettings(false)
       else if (selecting) stopSelecting()
@@ -507,6 +511,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
                 games={shown}
                 userData={userData}
                 withHdr={withHdr}
+                running={running}
+                onMiddleClick={collection && ((game) => removeFromCollection([game.id], collection))}
                 layout={prefs.layout}
                 coverSize={prefs.coverSize}
                 onCoverSize={(coverSize) => patchPrefs({ coverSize })}
@@ -526,6 +532,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
                 key={open.id}
                 game={open}
                 data={userData[open.id] ?? {}}
+                running={running.has(open.id)}
                 status={statuses.find((status) => status.store === open.store)}
                 memberships={collections
                   .filter(({ name }) => members.get(name)?.has(open.id))

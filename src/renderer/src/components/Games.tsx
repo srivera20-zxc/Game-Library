@@ -23,6 +23,8 @@ interface Props {
   userData: UserData
   /** The games that start with HDR. */
   withHdr: ReadonlySet<string>
+  /** The games that are open now. */
+  running: ReadonlySet<string>
   layout: 'grid' | 'list'
   coverSize: number
   onCoverSize: (size: number) => void
@@ -36,9 +38,16 @@ interface Props {
   onSort: (sort: Sort) => void
   onOpen: (id: string) => void
   onFavourite: (game: Game) => void
+  /** Missing where a middle click does nothing. */
+  onMiddleClick?: (game: Game) => void
 }
 
-export function Games({ label, resetKey, games, userData, withHdr, layout, coverSize, onCoverSize, sort, now, openId, selection, onSelection, onMenu, onSort, onOpen, onFavourite }: Props) {
+export function Installed({ game, running }: { game: Game; running: boolean }) {
+  if (running) return <span className="installed running"><Icon name="play" /><span>Running</span></span>
+  return game.installed && <span className="installed"><Icon name="check" /><span>Installed</span></span>
+}
+
+export function Games({ label, resetKey, games, userData, withHdr, running, layout, coverSize, onCoverSize, sort, now, openId, selection, onSelection, onMenu, onSort, onOpen, onFavourite, onMiddleClick }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState({ width: 0, height: 0 })
@@ -204,6 +213,9 @@ export function Games({ label, resetKey, games, userData, withHdr, layout, cover
       if (selection || event.ctrlKey || event.metaKey || event.shiftKey) select(game.id, event.shiftKey)
       else onOpen(game.id)
     },
+    // Otherwise the middle button starts scrolling.
+    onMouseDown: (event: React.MouseEvent) => { if (event.button === 1 && onMiddleClick) event.preventDefault() },
+    onAuxClick: (event: React.MouseEvent) => { if (event.button === 1) onMiddleClick?.(game) },
     onContextMenu: (event: React.MouseEvent) => {
       event.preventDefault()
       setActiveId(game.id)
@@ -236,7 +248,7 @@ export function Games({ label, resetKey, games, userData, withHdr, layout, cover
   }
 
   const tile = (game: Game, index: number) => (
-    <div key={game.id} role="gridcell" className="tile" style={{ width: tileWidth }} aria-label={`${game.title}, ${storeLabel(game)}${game.installed ? ', installed' : ''}${finished(game) ? ', finished' : ''}${withHdr.has(game.id) ? ', starts with HDR' : ''}`} {...cellProps(game, index)}>
+    <div key={game.id} role="gridcell" className="tile" style={{ width: tileWidth }} aria-label={`${game.title}, ${storeLabel(game)}${running.has(game.id) ? ', running' : game.installed ? ', installed' : ''}${finished(game) ? ', finished' : ''}${withHdr.has(game.id) ? ', starts with HDR' : ''}`} {...cellProps(game, index)}>
       <div className="tile-cover">
         <Cover game={game} />
         {tick}
@@ -247,7 +259,7 @@ export function Games({ label, resetKey, games, userData, withHdr, layout, cover
       <div className="tile-title" title={game.title}>{game.title}</div>
       <div className="tile-meta">
         <span className="badge">{storeLabel(game)}</span>
-        {game.installed && <span className="installed"><Icon name="check" />Installed</span>}
+        <Installed game={game} running={running.has(game.id)} />
       </div>
     </div>
   )
@@ -264,7 +276,7 @@ export function Games({ label, resetKey, games, userData, withHdr, layout, cover
         {finished(game) && <span className="finished" title="Finished"><Icon name="flag" /><span>Finished</span></span>}
         {hdrMark(game)}
         <span className="badge">{storeLabel(game)}</span>
-        {game.installed && <span className="installed"><Icon name="check" /><span>Installed</span></span>}
+        <Installed game={game} running={running.has(game.id)} />
       </span>
       {cell(formatPlaytime(game.playtimeMinutes), 'col-playtime')}
       {cell(formatLastPlayed(game, now), 'col-lastPlayed')}

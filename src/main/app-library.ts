@@ -23,6 +23,7 @@ import { STORES } from './ids'
 import { SyncCoordinator, toResult } from './library'
 import type { SteamLength } from './providers/steam-length'
 import type { PlaytimeCounter } from './playtime/counter'
+import type { RunningGames } from './running'
 import type { SteamLookup } from './providers/steam-lookup'
 import type { AppStore, StoreData } from './store'
 import { changeGames, createCollection, deleteCollection, updateCollection, type Change, type UserData } from './user-data'
@@ -40,6 +41,8 @@ export interface AppLibraryOptions {
   hdr?: Pick<HdrController, 'beforeLaunch' | 'getState' | 'close'>
   /** Counts the hours of games whose store gives none. */
   playtime?: Pick<PlaytimeCounter, 'beforeLaunch' | 'fill' | 'count' | 'clear' | 'close'>
+  /** Knows which games are open, whoever started them. */
+  running?: Pick<RunningGames, 'ids'>
   /** Whether Windows starts the app at sign-in. Read each time, because Task Manager can change it too. */
   startup?: { isOn(): boolean; set(on: boolean): void }
   dlssManager?: Pick<DlssManager, 'installed' | 'show'>
@@ -114,6 +117,10 @@ export class AppLibrary implements LibraryApi {
     return this.settings.current
   }
 
+  get games(): Game[] {
+    return this.coordinator.games()
+  }
+
   /** Looks for installed games again, without a full sync. */
   rescan(store: StoreId): void {
     void this.coordinator.rescan(store)
@@ -173,6 +180,7 @@ export class AppLibrary implements LibraryApi {
     return runAction(game, action, {
       ...this.options.system,
       beforePlay: (played) => this.beforePlay(played),
+      epicPage: async (namespace) => this.options.providers.find(({ store }) => store === 'epic')?.pageName?.(namespace),
       isLauncherInstalled: async (store) => {
         const provider = this.options.providers.find((candidate) => candidate.store === store)
         return provider ? provider.isLauncherInstalled() : false
@@ -261,6 +269,7 @@ export class AppLibrary implements LibraryApi {
   private snapshot(): LibrarySnapshot {
     const notices = this.options.store.notices()
     const hdr = this.options.hdr?.getState()
+    const running = this.options.running?.ids ?? []
     return {
       games: this.filled(this.coordinator.games()),
       userData: this.userData.games,
@@ -269,6 +278,7 @@ export class AppLibrary implements LibraryApi {
       settings: this.settings.current,
       ...(this.options.version && { version: this.options.version }),
       ...(hdr && { hdr }),
+      ...(running.length > 0 && { running }),
       ...(this.options.playtime && { countedGames: this.options.playtime.count }),
       ...(this.options.dlssManager?.installed && { dlssManager: true }),
       ...(this.options.startup && { startsWithWindows: this.options.startup.isOn() }),

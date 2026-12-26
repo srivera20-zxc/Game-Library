@@ -3,6 +3,7 @@ import { capitalise, formatDate, formatLastPlayed, formatLength, formatModes, fo
 import { isGenre, type Flag } from '../library'
 import { describeRule } from '../rules'
 import { Hero } from './Cover'
+import { Installed } from './Games'
 import { Icon } from './Icon'
 import { Menu, type MenuItem } from './Popup'
 
@@ -16,6 +17,7 @@ interface Props {
   addTo: MenuItem[]
   /** `from`: the collections that turn it on. `own`: this game goes against them. */
   hdr: { on: boolean; from: string[]; own: boolean }
+  running: boolean
   now: number
   busy: boolean
   onAction: (action: GameAction) => void
@@ -28,7 +30,7 @@ interface Props {
 }
 
 export function Details(props: Props) {
-  const { game, data, status, hdr, now, onAction, onFlag } = props
+  const { game, data, status, hdr, running, now, onAction, onFlag } = props
   const store = STORES[game.store]
   const genres = (game.genres ?? []).filter(isGenre)
 
@@ -42,13 +44,13 @@ export function Details(props: Props) {
         <h2>{game.title}</h2>
         <p className="tile-meta">
           <span className="badge">{storeLabel(game)}</span>
-          {game.installed && <span className="installed"><Icon name="check" />Installed</span>}
+          <Installed game={game} running={running} />
         </p>
 
         <div className="details-actions">
-          <button type="button" className="button primary details-main" disabled={props.busy} onClick={() => onAction(game.installed ? 'play' : 'install')}>
+          <button type="button" className="button primary details-main" disabled={props.busy} title={running ? 'This game is open. Click to ask the store to open it again.' : undefined} onClick={() => onAction(game.installed ? 'play' : 'install')}>
             <Icon name={game.installed ? 'play' : 'installed'} />
-            {game.installed ? 'Play' : 'Install'}
+            {running ? 'Running' : game.installed ? 'Play' : 'Install'}
           </button>
           <button type="button" className="button square" aria-pressed={data.favourite === true} aria-label="Favourite" title={data.favourite ? 'Remove from favourites' : 'Add to favourites'} onClick={() => onFlag('favourite', !data.favourite)}>
             <Icon name="star" />

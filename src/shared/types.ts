@@ -211,6 +211,8 @@ export interface LibrarySnapshot {
   /** The version of this app, for example `0.1.4`. */
   version?: string
   hdr?: HdrState
+  /** The ids of the games that are open now. Only kept up to date while the window shows. */
+  running?: string[]
   /** DLSS 5 Manager is on this PC. */
   dlssManager?: boolean
   /** What Windows is set to do. Missing when this copy cannot start with Windows. */
@@ -260,6 +262,8 @@ export interface Provider {
   scanInstalled(): Promise<InstalledGame[]>
   /** Returns null when there is no source yet: no Steam key, or no Epic launcher list. */
   fetchLibrary(settings: Pick<Settings, 'market' | 'language'>): Promise<LibraryGame[] | null>
+  /** The name of a game's page in the store, by the id that the store groups it under. */
+  pageName?(namespace: string): Promise<string | undefined>
   /** Files or folders whose changes should trigger a rescan. */
   watchPaths(): Promise<string[]>
 }

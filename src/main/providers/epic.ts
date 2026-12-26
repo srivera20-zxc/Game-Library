@@ -334,6 +334,13 @@ export function createEpicProvider(options: EpicOptions = {}): Provider {
       return items.length === 0 ? null : mapEpicLibrary(items, catalog, await readAccount(dataPath, account))
     },
 
+    /** The launcher keeps this list for itself. It lacks some newer games. */
+    async pageName(namespace) {
+      const { mapping } = await optionalJson(join(await findDataPath(), 'cache', 'prod', 'product-mapping-cache.json'))
+      const pages = asObject(mapping)
+      return Object.hasOwn(pages, namespace) ? asText(pages[namespace]) : undefined
+    },
+
     async watchPaths() {
       const dataPath = await findDataPath()
       const prod = join(dataPath, 'cache', 'prod')

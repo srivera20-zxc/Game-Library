@@ -209,6 +209,7 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var
 .badge { padding: 0 6px; border-radius: 4px; background: var(--raised); color: var(--badge-text); font-size: var(--small); line-height: 18px; white-space: nowrap; }
 .installed { display: inline-flex; align-items: center; gap: 3px; color: var(--accent); font-size: var(--small); }
 .installed .icon { width: 14px; height: 14px; }
+.installed.running { padding: 0 6px 0 4px; border-radius: 4px; background: var(--accent); color: var(--on-accent); font-weight: 500; line-height: 18px; }
 .favourite { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius); color: var(--muted); }
 .favourite:hover { color: var(--text); }
 .favourite[aria-pressed='true'] { color: var(--accent); }

@@ -37,9 +37,12 @@ export async function readRegistry(run: Run, key: string, name?: string): Promis
 }
 
 /** Whether Steam counts a game as open, no matter who started it. Wallpaper Engine does not count. Takes about 0.02 seconds. */
-export async function steamGameOpen(run: Run): Promise<boolean> {
+export const steamGameOpen = async (run: Run): Promise<boolean> => (await openSteamApp(run)) > 0
+
+/** Steam's number of the open game, or 0. */
+export async function openSteamApp(run: Run): Promise<number> {
   const id = await readRegistry(run, 'HKCU\\Software\\Valve\\Steam', 'RunningAppID').catch(() => undefined)
-  return Number(id ?? 0) > 0
+  return Number(id ?? 0) || 0
 }
 
 /** The importer must not look right now, and asks for a rescan later. Not a failure: the last list stays. */

@@ -5,7 +5,7 @@ import { describeError } from './errors'
 
 export type ActionTarget =
   /** needsLauncher: only the store's own launcher can answer this link. */
-  | { kind: 'uri'; uri: string; needsLauncher: boolean; /** Opened when the launcher is not on this PC. */ website?: string }
+  | { kind: 'uri'; uri: string; needsLauncher: boolean; /** Opened when the launcher is not on this PC. */ website?: string; note?: string }
   | { kind: 'xboxApp'; appId: string }
   | { kind: 'folder'; path: string }
 
@@ -15,6 +15,7 @@ const STEAM_APP_ID = /^[1-9]\d{0,9}$/
 const EPIC_ID = /^[A-Za-z0-9_-]{1,64}$/
 const EPIC_APP_NAME = /^[A-Za-z0-9._-]{1,128}$/
 const PACKAGE_FAMILY_NAME = /^[A-Za-z0-9.-]{3,50}_[a-z0-9]{13}$/i
+const EPIC_PAGE = /^[a-z0-9][a-z0-9-]{0,127}$/i
 const APPLICATION_ID = /^[A-Za-z][A-Za-z0-9.]{0,63}$/
 const STORE_PRODUCT_ID = /^[A-Z0-9]{12}$/i
 
@@ -27,14 +28,14 @@ const link = (uri: string): TargetResult => ({ ok: true, target: { kind: 'uri', 
 
 type LinkAction = Exclude<GameAction, 'openFolder'>
 
-/** Decides what an action opens. Every id is checked before it becomes part of a link. */
-export function buildTarget(game: Game, action: GameAction): TargetResult {
+/** Decides what an action opens. Every id is checked before it becomes part of a link. `epicPage`: see ActionSystem. */
+export function buildTarget(game: Game, action: GameAction, epicPage?: string): TargetResult {
   if ((action === 'play' || action === 'uninstall' || action === 'openFolder') && !game.installed) {
     return fail(`${game.title} is not installed.`)
   }
   if (action === 'install' && game.installed) return fail(`${game.title} is already installed.`)
   if (action === 'openFolder') return folderTarget(game)
-  return LINKS[game.store](game, action)
+  return LINKS[game.store](game, action, epicPage)
 }
 
 function folderTarget({ installPath, title }: Game): TargetResult {
@@ -44,7 +45,7 @@ function folderTarget({ installPath, title }: Game): TargetResult {
     : fail(`The install folder for ${title} is not known.`)
 }
 
-const LINKS: Record<StoreId, (game: Game, action: LinkAction) => TargetResult> = {
+const LINKS: Record<StoreId, (game: Game, action: LinkAction, epicPage?: string) => TargetResult> = {
   steam: ({ storeGameId: id }, action) => {
     if (!STEAM_APP_ID.test(id)) return fail('This Steam game has an id that cannot be used.')
     switch (action) {
@@ -59,13 +60,14 @@ const LINKS: Record<StoreId, (game: Game, action: LinkAction) => TargetResult> =
     }
   },
 
-  epic: ({ storeGameId: appName, title, launch }, action) => {
+  epic: ({ storeGameId: appName, title, launch }, action, page = '') => {
     // Epic has no uninstall link that works reliably, so its library is opened instead.
     if (action === 'uninstall') return launcherLink(EPIC_LIBRARY)
-    // Epic's ids do not lead to a store page, so search for the title.
     if (action === 'openStorePage') {
-      const search = `browse?q=${encodeURIComponent(title)}`
-      return storePage(`com.epicgames.launcher://store/${search}`, `https://store.epicgames.com/${search}`)
+      if (EPIC_PAGE.test(page)) return storePage(`com.epicgames.launcher://store/product/${page}`, `https://store.epicgames.com/p/${page}`)
+      // The launcher opens its front page for a search link, so only the website can search.
+      const uri = `https://store.epicgames.com/browse?q=${encodeURIComponent(title)}`
+      return { ok: true, target: { kind: 'uri', uri, needsLauncher: false, note: `Epic's launcher does not list a page for ${title}, so a search opened in your browser.` } }
     }
     const namespace = launch?.epicNamespace ?? ''
     const catalogItemId = launch?.epicCatalogItemId ?? ''
@@ -103,6 +105,8 @@ export interface ActionSystem {
   startXboxApp(appId: string): Promise<void>
   openFolder(path: string): Promise<void>
   isLauncherInstalled(store: StoreId): Promise<boolean>
+  /** The name of a game's page in Epic's store, for example `borderlands-3`. */
+  epicPage?(namespace: string): Promise<string | undefined>
   /** Runs last before a game is opened. `cancel` undoes it when opening fails. */
   beforePlay?(game: Game): Promise<{ note?: string; cancel(): Promise<void> }>
 }
@@ -114,7 +118,8 @@ const LAUNCHER_NAME: Record<StoreId, string> = {
 }
 
 export async function runAction(game: Game, action: GameAction, system: ActionSystem): Promise<Result> {
-  const built = buildTarget(game, action)
+  const namespace = game.store === 'epic' && action === 'openStorePage' ? game.launch?.epicNamespace : undefined
+  const built = buildTarget(game, action, namespace && (await system.epicPage?.(namespace).catch(() => undefined)))
   if (!built.ok) return built
   const { target } = built
   let launch: Awaited<ReturnType<NonNullable<ActionSystem['beforePlay']>>> | undefined
@@ -146,7 +151,8 @@ export async function runAction(game: Game, action: GameAction, system: ActionSy
         await system.openFolder(target.path)
         break
     }
-    return { ok: true, ...(launch?.note && { note: launch.note }) }
+    const note = launch?.note ?? (target.kind === 'uri' ? target.note : undefined)
+    return { ok: true, ...(note && { note }) }
   } catch (error) {
     // Not awaited, so the message does not wait for the display.
     void launch?.cancel().catch(() => undefined)

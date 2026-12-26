@@ -420,6 +420,12 @@ export interface Selection {
   anchor?: { id: string; before: ReadonlySet<string> }
 }
 
+/** Whether a key is the start of a word. Space opens or selects a game, and AltGr writes letters on some keyboards. */
+export function startsSearch(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'altKey' | 'metaKey' | 'getModifierState'>): boolean {
+  if ((event.ctrlKey || event.altKey || event.metaKey) && !event.getModifierState('AltGraph')) return false
+  return event.key === 'Dead' || (event.key !== ' ' && [...event.key].length === 1)
+}
+
 export const NOTHING_SELECTED: Selection = { ids: new Set() }
 
 export function toggleGame({ ids }: Selection, id: string): Selection {

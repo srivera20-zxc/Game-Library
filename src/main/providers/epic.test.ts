@@ -241,3 +241,12 @@ test('a missing or empty list says nothing about what is owned', async () => {
   const none = await provider({ [PLAYTIME('me')]: '{}' })
   expect(await none.epic.fetchLibrary(SETTINGS)).toBeNull()
 })
+
+test("finds a store page in the launcher's own list", async () => {
+  const { epic } = await provider({ 'data/cache/prod/product-mapping-cache.json': JSON.stringify({ mapping: { ns: 'a-game' } }) })
+  expect(await epic.pageName!('ns')).toBe('a-game')
+  expect(await epic.pageName!('other')).toBeUndefined()
+  expect(await epic.pageName!('constructor')).toBeUndefined()
+  const { epic: empty } = await provider({})
+  expect(await empty.pageName!('ns')).toBeUndefined()
+})

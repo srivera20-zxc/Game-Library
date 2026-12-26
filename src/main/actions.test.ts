@@ -37,7 +37,7 @@ describe('what an action opens', () => {
     ['Epic play', epic, 'play', 'com.epicgames.launcher://apps/ns1%3Acat1%3ARocket?action=launch&silent=true'],
     ['Epic install', absent(epic), 'install', 'com.epicgames.launcher://apps/ns1%3Acat1%3ARocket?action=install'],
     ['Epic uninstall', epic, 'uninstall', 'com.epicgames.launcher://store/library'],
-    ['Epic page', epic, 'openStorePage', 'com.epicgames.launcher://store/browse?q=Ratchet%20%26%20Clank'],
+    ['Epic page', epic, 'openStorePage', 'https://store.epicgames.com/browse?q=Ratchet%20%26%20Clank'],
     ['Xbox install', absent(xbox), 'install', 'ms-windows-store://pdp/?ProductId=9NBLGGH4R315'],
     ['Xbox page', xbox, 'openStorePage', 'ms-windows-store://pdp/?ProductId=9NBLGGH4R315'],
     ['Xbox uninstall', xbox, 'uninstall', 'ms-settings:appsfeatures'],
@@ -56,6 +56,10 @@ describe('what an action opens', () => {
       ok: true,
       target: { kind: 'xboxApp', appId: 'Vendor.Hades_8wekyb3d8bbwe!Game' }
     })
+  })
+
+  it("opens the game's own page in Epic's launcher", () => {
+    expect(buildTarget(epic, 'openStorePage', 'ratchet')).toMatchObject({ ok: true, target: { uri: 'com.epicgames.launcher://store/product/ratchet', needsLauncher: true } })
   })
 
   it.each<[string, Game, GameAction]>([
@@ -108,10 +112,19 @@ describe('running an action', () => {
   })
 
   it('opens store pages on the website when the launcher is missing', async () => {
-    const { system, opened } = fakeSystem({ isLauncherInstalled: async () => false })
+    const { system, opened } = fakeSystem({ isLauncherInstalled: async () => false, epicPage: async () => 'ratchet' })
     expect(await runAction(steam, 'openStorePage', system)).toEqual({ ok: true })
     expect(await runAction(epic, 'openStorePage', system)).toEqual({ ok: true })
-    expect(opened).toEqual(['https://store.steampowered.com/app/570', 'https://store.epicgames.com/browse?q=Ratchet%20%26%20Clank'])
+    expect(opened).toEqual(['https://store.steampowered.com/app/570', 'https://store.epicgames.com/p/ratchet'])
+  })
+
+  it("searches the website when Epic's launcher does not know the page", async () => {
+    const search = 'https://store.epicgames.com/browse?q=Ratchet%20%26%20Clank'
+    for (const epicPage of [async () => undefined, async () => 'a/../b?c', async () => Promise.reject(new Error('gone'))]) {
+      const { system, opened } = fakeSystem({ epicPage })
+      expect(await runAction(epic, 'openStorePage', system)).toMatchObject({ ok: true, note: expect.stringContaining('browser') })
+      expect(opened).toEqual([search])
+    }
   })
 
   it('opens only folders that exist', async () => {

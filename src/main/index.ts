@@ -18,6 +18,7 @@ import { SteamLookup } from './providers/steam-lookup'
 import { openStore, type AppStore } from './store'
 import { windowsRegion, windowsSystem } from './system'
 import { dressPage, WindowTheme } from './theme'
+import { RunningGames } from './running'
 import { QUIT_FLAG, STARTUP_FLAG, TrayWindow } from './tray'
 import { placeWindow } from './window-state'
 
@@ -123,6 +124,7 @@ async function start(): Promise<void> {
     // One question about the running programs serves both.
     processes: createProcessSource(undefined, (list, full) => playtime.hear(list, full))
   })
+  const running = new RunningGames({ games: () => library.games, onChange: () => library.refresh() })
   const library: AppLibrary = await AppLibrary.open({
     store,
     providers: createProviders({
@@ -138,6 +140,7 @@ async function start(): Promise<void> {
     lengths,
     hdr,
     playtime,
+    running,
     ...(app.isPackaged && { startup }),
     dlssManager: await DlssManager.open({ run: realSystem.run, start: windowsSystem.openFolder }),
     system: windowsSystem,
@@ -170,6 +173,12 @@ async function start(): Promise<void> {
   const { maximised, ...bounds } = placeWindow(savedWindow, [main.workArea, ...others.map(({ workArea }) => workArea)])
   const created = createWindow(library, bounds, theme)
   rememberWindow(created, store.window)
+  const watchGames = (): void => running.watch(created.isVisible() && !created.isMinimized())
+  created.on('show', watchGames)
+  created.on('restore', watchGames)
+  created.on('hide', watchGames)
+  created.on('minimize', watchGames)
+  created.on('closed', () => running.watch(false))
   const opened = new TrayWindow(created, () => library.currentSettings, maximised)
   window = opened
   created.once('ready-to-show', () => opened.ready(process.argv))

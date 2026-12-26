@@ -3,6 +3,7 @@ import { changeGames, type UserData as SavedData } from '../../main/user-data'
 import { collectionMembers } from '../../shared/collections'
 import type { Collection, Game, UserDataChange } from '../../shared/types'
 import {
+  startsSearch,
   checkCollectionName, countChoices, countGames, countGenreChoices, countGenres, filterGames, filtersFor, gamesInView, gamesWithHdr, isFiltering, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove, FIXED_VIEWS, movesOf, planIsGame, planExceptions, notInCollection,
   rulesForView, selectRange, sortGames, toggleGame, type Edit, type Filters, type Sort, type UserData, type View
 } from './library'
@@ -362,4 +363,12 @@ describe('collections', () => {
     expect(checkCollectionName('rpg', ['RPG']).ok).toBe(false)
     expect(checkCollectionName('rpg', ['RPG'], 'RPG')).toEqual({ ok: true, name: 'rpg' })
   })
+})
+
+it.each([
+  ['a', {}, true], ['7', {}, true], ['é', {}, true], ['Dead', {}, true], ['ł', { ctrlKey: true, altKey: true, altGraph: true }, true],
+  [' ', {}, false], ['Enter', {}, false], ['F5', {}, false], ['c', { ctrlKey: true }, false], ['f', { altKey: true }, false]
+])('the key %s starts a search: %o %s', (key, held, expected) => {
+  const { altGraph = false, ...keys } = held as { altGraph?: boolean; ctrlKey?: boolean; altKey?: boolean }
+  expect(startsSearch({ key, ctrlKey: false, altKey: false, metaKey: false, ...keys, getModifierState: () => altGraph })).toBe(expected)
 })

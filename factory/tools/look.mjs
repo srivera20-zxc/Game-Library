@@ -79,6 +79,11 @@ try {
   if (open === 'app') await run(GUARD)
   for (const [i, step] of steps.entries()) {
     if (step.js) console.log(`step ${i + 1}:`, JSON.stringify(await run(step.js)))
+    // Real key presses, unlike events made in the page.
+    for (const text of step.type ?? '') {
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', key: text, text })
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', key: text })
+    }
     await sleep((step.wait ?? 0.5) * 1000)
     if (step.shot) {
       const { result, error } = await send('Page.captureScreenshot', { format: 'png' })
