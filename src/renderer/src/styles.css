@@ -108,8 +108,9 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var
 .unknown, .chip-heading { font-size: var(--small); }
 .chip-choice > .unknown { margin-left: var(--space-1); }
 .chip-heading { width: 100%; }
-.genre-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: var(--space-4) 0 var(--space-2); }
+.genre-head { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-4) 0 var(--space-2); }
 .popover .genre-head h3 { margin: 0; }
+.genre-head .segmented { margin-left: auto; }
 .chip:disabled { opacity: 0.45; }
 .filter-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); margin-top: var(--space-1); gap: var(--space-3); }
 .filter-choices select { width: 100%; min-width: 0; }
@@ -175,6 +176,7 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var
 .segmented button { display: grid; place-items: center; width: 32px; height: 28px; border-radius: 4px; color: var(--muted); }
 .segmented button:hover { color: var(--text); }
 .segmented button[aria-pressed='true'] { background: #41484f; color: var(--text); }
+.segmented.words button { width: auto; height: 24px; padding: 0 var(--space-3); }
 .segmented button > .icon path { fill: none; }
 
 .notice { display: flex; align-items: center; gap: var(--space-3); margin: 0 var(--space-5) var(--space-2); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }

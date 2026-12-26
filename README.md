@@ -25,6 +25,8 @@ The first `npm run dist` downloads Electron and the installer tools. The install
 
 Each choice under Filters shows how many games it would leave. Games that a choice cannot place, because the value is missing, are counted as "not known". Without a Steam key, that includes the playtime of most Steam games.
 
+Next to Genre, **Any of these** shows games with at least one of the ticked genres, and **All of these** only games that have every one. With "All", the number next to a genre is what would be left after ticking it.
+
 ## Where your data is
 
 Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm start`. Uninstalling keeps it. Delete the folder to remove it.

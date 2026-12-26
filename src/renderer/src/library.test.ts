@@ -103,7 +103,7 @@ describe('sorting', () => {
 describe('saving a view as a collection', () => {
   const xbox = { store: 'xbox', access: 'gamepass' } as const
   const games = [
-    game('rpgInstalled', { modes: ['single'], indie: true, genres: ['Role-playing'], installed: true, playtimeMinutes: 30, lastPlayedAt: new Date(2026, 5, 1).toISOString() }),
+    game('rpgInstalled', { modes: ['single'], indie: true, genres: ['Role-playing', 'Stealth'], installed: true, playtimeMinutes: 30, lastPlayedAt: new Date(2026, 5, 1).toISOString() }),
     game('rpgOwned', { modes: ['single', 'multiplayer'], indie: false, genres: ['Role-playing'], playtimeMinutes: 0 }),
     game('rpgFinished', { genres: ['Role-playing'], playtimeMinutes: 900 }),
     game('puzzle', { genres: ['Puzzle'], store: 'epic' }),
@@ -128,6 +128,7 @@ describe('saving a view as a collection', () => {
     { store: 'xbox' },
     { store: 'xbox', genres: ['Role-playing'], install: 'notInstalled' },
     { genres: ['Role-playing', 'Puzzle'], install: 'notInstalled' },
+    { genres: ['Role-playing', 'Stealth'], genreMatch: 'all' },
     { finished: 'notFinished', playtime: 'short' },
     { finished: 'finished', store: 'steam' },
     { players: 'single', indie: 'indie', finished: 'notFinished' },
@@ -166,6 +167,24 @@ describe('saving a view as a collection', () => {
     const some = [game('a', { genres: ['Puzzle'], playtimeMinutes: 5 }), game('b', { genres: ['Indie'], playtimeMinutes: 5 }), game('c', { playtimeMinutes: 5 }), game('d')]
     expect(countGenreChoices(some, {}, { ...NO_FILTERS, playtime: 'short', genres: ['Puzzle'] }, NOW)).toEqual({ options: [{ name: 'Puzzle', count: 1 }], unknown: 2 })
     expect(countGenreChoices(some, {}, { ...NO_FILTERS, playtime: 'huge' }, NOW)).toEqual({ options: [], unknown: 0 })
+  })
+  describe('with all of the ticked genres', () => {
+    const some = [game('a', { genres: ['Horror', 'Stealth', 'Action'] }), game('b', { genres: ['Horror', 'stealth'] }), game('c', { genres: ['Horror', 'Racing'] }), game('d', { genres: ['Stealth'] }), game('e')]
+    const both = { genres: ['Horror', 'Stealth'], genreMatch: 'all' } as const satisfies Partial<Filters>
+    it('shows only the games that have every one', () => {
+      expect(ids(some, undefined, { ...both, genres: [...both.genres] })).toEqual(['a', 'b'])
+      expect(ids(some, undefined, { ...both, genreMatch: 'any' })).toEqual(['a', 'b', 'c', 'd'])
+      expect(ids(some, undefined, { genreMatch: 'all' })).toHaveLength(5)
+    })
+    it.each([[[]], [['Horror']], [['Horror', 'Stealth']]])('counts what is left after ticking one more than %j', (genres) => {
+      const { options, unknown } = countGenreChoices(some, {}, { ...NO_FILTERS, genres, genreMatch: 'all' }, NOW)
+      expect(unknown).toBe(1)
+      for (const { name, count } of options) expect([name, count]).toEqual([name, ids(some, undefined, { genres: [...new Set([...genres, name])], genreMatch: 'all' }).length])
+      expect(options.some(({ name }) => name === 'Racing')).toBe(genres.length < 2)
+    })
+    it('saves one rule per genre', () => {
+      expect(rulesForView({ kind: 'library' }, [], { ...NO_FILTERS, ...both })).toEqual({ match: 'all', rules: [{ field: 'genre', anyOf: ['Horror'] }, { field: 'genre', anyOf: ['Stealth'] }] })
+    })
   })
   it('gives short rules for the common case', () => {
     expect(rulesForView({ kind: 'library' }, [], { ...NO_FILTERS, genres: ['Role-playing'] })).toEqual({ match: 'all', rules: [{ field: 'genre', anyOf: ['Role-playing'] }] })

@@ -1,5 +1,5 @@
 import type { RefObject } from 'react'
-import { gameCount, PLAYERS_TEXT, STORE_IDS, STORES } from '../format'
+import { gameCount, listed, PLAYERS_TEXT, STORE_IDS, STORES } from '../format'
 import { CHIP_FILTERS, naturalSort, NO_FILTERS, PLAYTIMES, type ChipKey, type ChoiceCounts, type Filters, type GenreChoices, type Sort, type SortKey } from '../library'
 import { GenrePicker } from './GenrePicker'
 import { Icon } from './Icon'
@@ -75,7 +75,9 @@ export function Toolbar(props: Props) {
     ...controls.flatMap((key) => {
       return filters[key] === 'any' ? [] : [{ key, label: labelOf(key, filters[key]), clear: () => onFilters({ [key]: 'any' }) }]
     }),
-    ...filters.genres.map((genre) => ({ key: `genre:${genre}`, label: genre, clear: () => onFilters({ genres: filters.genres.filter((other) => other !== genre) }) }))
+    ...(filters.genreMatch === 'all' && filters.genres.length > 0
+      ? [{ key: 'genres', label: listed(filters.genres, 'and'), clear: () => onFilters({ genres: [] }) }]
+      : filters.genres.map((genre) => ({ key: `genre:${genre}`, label: genre, clear: () => onFilters({ genres: filters.genres.filter((other) => other !== genre) }) })))
   ]
   const inPanel = chips.length - (search ? 1 : 0)
 
@@ -133,6 +135,10 @@ export function Toolbar(props: Props) {
               <div className="genre-head">
                 <h3>Genre</h3>
                 <Unknown count={props.genres.unknown} why="Their store lists no genre, so no genre here shows them." />
+                <div className="segmented words" role="group" aria-label="Genres to match">
+                  <button type="button" aria-pressed={filters.genreMatch === 'any'} title="Games with one or more of the ticked genres" onClick={() => onFilters({ genreMatch: 'any' })}>Any of these</button>
+                  <button type="button" aria-pressed={filters.genreMatch === 'all'} title="Only games with every ticked genre" onClick={() => onFilters({ genreMatch: 'all' })}>All of these</button>
+                </div>
               </div>
               <GenrePicker options={props.genres.options} known={props.genresKnown} selected={filters.genres} onChange={(genres) => onFilters({ genres })} />
             </>
@@ -162,7 +168,7 @@ export function Toolbar(props: Props) {
       {chips.length > 0 && (
         <div className="toolbar-row chips" role="group" aria-label="Active filters">
           {chips.map(({ key, label, clear }) => (
-            <button key={key} type="button" className="chip" aria-label={`Remove filter ${label}`} title="Remove" onClick={clear}><span>{label}</span><Icon name="close" /></button>
+            <button key={key} type="button" className="chip" aria-label={`Remove filter ${label}`} title={`Remove ${label}`} onClick={clear}><span>{label}</span><Icon name="close" /></button>
           ))}
           <button type="button" className="link" onClick={() => onFilters(NO_FILTERS)}>Clear all</button>
           <span className="toolbar-gap" />

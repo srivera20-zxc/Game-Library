@@ -31,11 +31,12 @@ export interface Filters {
   playtime: keyof typeof PLAYTIMES | 'any'
   players: Players | 'any'
   indie: 'any' | 'indie' | 'notIndie'
-  /** A game with any one of these matches. */
   genres: string[]
+  /** Whether a game needs one of the genres, or every one. */
+  genreMatch: 'any' | 'all'
 }
 
-export const NO_FILTERS: Filters = { search: '', store: 'any', install: 'any', finished: 'any', playtime: 'any', players: 'any', indie: 'any', genres: [] }
+export const NO_FILTERS: Filters = { search: '', store: 'any', install: 'any', finished: 'any', playtime: 'any', players: 'any', indie: 'any', genres: [], genreMatch: 'any' }
 export const RECENT_DAYS = 90
 
 /** The direction people expect first: A to Z, but most played, latest and largest. */
@@ -67,7 +68,8 @@ export function filtersFor(view: View, filters: Filters): Filters {
 
 export function filterRules(filters: Filters): CollectionRule[] {
   const rules: CollectionRule[] = []
-  if (filters.genres.length > 0) rules.push({ field: 'genre', anyOf: filters.genres })
+  if (filters.genreMatch === 'all') rules.push(...filters.genres.map((genre): CollectionRule => ({ field: 'genre', anyOf: [genre] })))
+  else if (filters.genres.length > 0) rules.push({ field: 'genre', anyOf: filters.genres })
   if (filters.players !== 'any') rules.push({ field: 'players', is: filters.players })
   if (filters.indie !== 'any') rules.push({ field: 'indie', is: filters.indie === 'indie' })
   if (normalise(filters.search)) rules.push({ field: 'title', contains: filters.search.trim().slice(0, LIMITS.title) })
@@ -236,9 +238,11 @@ export interface GenreChoices {
   unknown: number
 }
 
+/** With "any", the games that have each genre. With "all", those that would be left after ticking it too. */
 export function countGenreChoices(games: Game[], userData: UserData, filters: Filters, now: number): GenreChoices {
   const left = filterGames(games, userData, { ...filters, genres: [] }, now)
-  return { options: countGenres(left), unknown: left.filter((game) => !hasGenre(game)).length }
+  const options = countGenres(filters.genreMatch === 'all' ? filterGames(left, userData, { ...NO_FILTERS, genres: filters.genres, genreMatch: 'all' }, now) : left)
+  return { options, unknown: left.filter((game) => !hasGenre(game)).length }
 }
 
 export type NameCheck = { ok: true; name: string } | { ok: false; error: string }

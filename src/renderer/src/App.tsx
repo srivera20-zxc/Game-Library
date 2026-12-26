@@ -46,7 +46,8 @@ type OpenDialog =
   /** `ids`: games to put in the new collection. `from`: the one they leave. */
   | { kind: 'createWith'; ids: string[]; from?: Collection }
   | { kind: 'saveView'; automatic: Automatic; excluded: string[] }
-  | { kind: 'saveCopy'; ids: string[] }
+  /** `why`: what keeps the games shown from being rules. */
+  | { kind: 'saveCopy'; ids: string[]; why: string }
   | { kind: 'rename'; collection: Collection }
   | { kind: 'delete'; collection: Collection }
   | { kind: 'uninstall'; game: Game }
@@ -279,7 +280,11 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   }
   const saveView = () => {
     const automatic = rulesForView(view, collections, filters)
-    setDialog(automatic ? { kind: 'saveView', automatic, excluded: collection ? excludedFrom(collection.name) : [] } : { kind: 'saveCopy', ids: shown.map(({ id }) => id) })
+    if (automatic) return setDialog({ kind: 'saveView', automatic, excluded: collection ? excludedFrom(collection.name) : [] })
+    const why = collection && !collection.automatic ? `${collection.name} is filled by hand`
+      : collection?.automatic?.match === 'any' ? `${collection.name} matches any of several rules`
+      : 'the filters need more rules than a collection can have'
+    setDialog({ kind: 'saveCopy', ids: shown.map(({ id }) => id), why })
   }
 
   const steam = statuses.find(({ store }) => store === 'steam')
@@ -555,7 +560,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       )}
       {dialog?.kind === 'saveCopy' && (
         <NameDialog title="Save as collection" confirm="Save collection" initial={freeName(viewTitle(view), names)} check={checkName} onClose={closeDialog} onSubmit={(name) => void createCollection({ name }, dialog.ids)}>
-          <p>This copies the {gameCount(dialog.ids.length)} shown now. It will not update by itself, because {viewTitle(view)} {collection?.automatic ? 'matches any of several rules' : 'is filled by hand'}.</p>
+          <p>This copies the {gameCount(dialog.ids.length)} shown now. It will not update by itself, because {dialog.why}.</p>
         </NameDialog>
       )}
       {dialog?.kind === 'rename' && (
