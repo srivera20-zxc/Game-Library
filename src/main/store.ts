@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { isAccent, isThemeChoice } from '../shared/themes'
 import type { Access, InstalledGame, LibraryGame, Settings, StoreId } from '../shared/types'
 import { parseHdrRecord, type HdrRecord } from './hdr/record'
 import { isGameId } from './ids'
@@ -277,6 +278,14 @@ function parseSettings(raw: unknown): Settings | undefined {
   if (!isObject(raw)) return undefined
   const { market, language } = raw
   if (!isMarket(market) || !isLanguage(language)) return undefined
-  // Files from earlier versions do not have the switches.
-  return { market, language, hdrOffAfter: raw.hdrOffAfter !== false, gameLengths: raw.gameLengths !== false, ...(raw.countPlaytime === false && { countPlaytime: false }) }
+  // Files from earlier versions do not have the rest.
+  return {
+    market,
+    language,
+    hdrOffAfter: raw.hdrOffAfter !== false,
+    gameLengths: raw.gameLengths !== false,
+    ...(raw.countPlaytime === false && { countPlaytime: false }),
+    ...(isThemeChoice(raw.theme) && { theme: raw.theme }),
+    ...(isAccent(raw.accent) && { accent: raw.accent })
+  }
 }

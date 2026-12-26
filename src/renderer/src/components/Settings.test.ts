@@ -9,7 +9,7 @@ const settings = { market: 'SE', language: 'en-us', hdrOffAfter: true, gameLengt
 const render = (...statuses: StoreStatus[]): string => renderWith({ statuses })
 function renderWith(over: Partial<LibrarySnapshot>): string {
   const snapshot: LibrarySnapshot = { games: [], userData: {}, collections: [], statuses: [], settings, ...over }
-  return renderToStaticMarkup(createElement(Settings, { api: {} as LibraryApi, snapshot, pending: new Set<string>(), now: 0, run: async () => true }))
+  return renderToStaticMarkup(createElement(Settings, { api: {} as LibraryApi, snapshot, pending: new Set<string>(), now: 0, run: async () => true, theme: 'light' }))
 }
 
 it('offers Disconnect while a key is saved, also when Steam rejected it', () => {
@@ -27,6 +27,20 @@ it('has no sign-in for Epic or Game Pass', () => {
   const html = render(status({ store: 'epic', connection: 'not-required' }), status({ store: 'xbox', connection: 'not-required' }))
   expect(html).toContain('only as current as the launcher')
   expect(html).not.toMatch(/Disconnect|>Connect<|password/)
+})
+
+describe('Appearance', () => {
+  const chosen = (html: string) => [...html.matchAll(/<input[^>]*>/g)].filter(([input]) => input.includes('type="radio"') && input.includes('checked')).map(([input]) => /value="(\w+)"/.exec(input)![1])
+  it('comes first and says what is chosen, with Graphite until then', () => {
+    expect(renderWith({}).indexOf('Appearance')).toBeLessThan(renderWith({}).indexOf('Stores'))
+    expect(chosen(renderWith({}))).toEqual(['graphite', 'own'])
+    expect(chosen(renderWith({ settings: { ...settings, theme: 'system', accent: 'pink' } }))).toEqual(['system', 'pink'])
+  })
+  it('shows each theme in its own colours, and accents in the shade of the theme on screen', () => {
+    const html = renderWith({ settings: { ...settings, accent: 'pink' } })
+    expect(html).toContain('class="theme-picture" data-theme="ember" data-accent="pink"')
+    expect(html).toContain('class="accent-dot" data-theme="light" data-accent="blue"')
+  })
 })
 
 it('shows the version of the app', () => {

@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import type { HdrState, LibraryApi, LibrarySnapshot, StoreId, StoreStatus } from '../../../shared/types'
 import { MARKETS } from '../../../shared/markets'
+import type { Theme } from '../../../shared/themes'
 import { capitalise, formatSince, STORES } from '../format'
 import type { Run } from '../useLibrary'
 import { Playtime } from './Playtime'
+import { Appearance } from './Appearance'
 
 const regionName = new Intl.DisplayNames('en', { type: 'region' })
 
@@ -20,13 +22,17 @@ interface Props {
   pending: ReadonlySet<string>
   now: number
   run: Run
+  /** On screen now, also when the choice is to match Windows. */
+  theme: Theme
 }
 
-export function Settings({ api, snapshot, pending, now, run }: Props) {
+export function Settings({ api, snapshot, pending, now, run, theme }: Props) {
   return (
     <main className="settings">
       <div className="settings-inner">
         <h1>Settings</h1>
+        <h2 className="section-title" id="appearance-title">Appearance</h2>
+        <Appearance api={api} settings={snapshot.settings} shown={theme} run={run} />
         <h2 className="section-title">Stores</h2>
         {snapshot.statuses.map((status) => (
           <StoreCard key={status.store} {...{ api, status, pending, now, run }}>
@@ -64,7 +70,7 @@ function connectionText({ store, connection, accountName }: StoreStatus): string
   }
 }
 
-export function StoreCard({ api, status, pending, now, run, children }: Omit<Props, 'snapshot'> & { status: StoreStatus; children?: React.ReactNode }) {
+export function StoreCard({ api, status, pending, now, run, children }: Omit<Props, 'snapshot' | 'theme'> & { status: StoreStatus; children?: React.ReactNode }) {
   const { store, connection } = status
   const { name, launcher } = STORES[store]
   const syncing = status.syncing || pending.has(`sync:${store}`)
@@ -93,7 +99,7 @@ export function StoreCard({ api, status, pending, now, run, children }: Omit<Pro
   )
 }
 
-function Region({ api, snapshot, pending, run }: Omit<Props, 'now'>) {
+function Region({ api, snapshot, pending, run }: Omit<Props, 'now' | 'theme'>) {
   const { market } = snapshot.settings
   const markets = [...new Set([...MARKETS, market])].map((code) => ({ code, name: regionName.of(code) ?? code })).sort((a, b) => a.name.localeCompare(b.name))
   return (
@@ -113,7 +119,7 @@ const HDR_TEXT: Record<HdrState['mainDisplay'], string> = {
   unavailable: 'Windows did not let the app read or change HDR.'
 }
 
-function Hdr({ api, snapshot, pending, run }: Omit<Props, 'now'>) {
+function Hdr({ api, snapshot, pending, run }: Omit<Props, 'now' | 'theme'>) {
   const { games, settings, hdr, userData } = snapshot
   const chosen = (on: boolean) => games.filter(({ id }) => userData[id]?.hdr === on).map(({ title }) => title).sort((a, b) => a.localeCompare(b)).join(', ')
   const lists = [
@@ -143,7 +149,7 @@ function Hdr({ api, snapshot, pending, run }: Omit<Props, 'now'>) {
   )
 }
 
-function Lengths({ api, snapshot, pending, run }: Omit<Props, 'now'>) {
+function Lengths({ api, snapshot, pending, run }: Omit<Props, 'now' | 'theme'>) {
   return (
     <section className="card" aria-labelledby="length-title">
       <div className="switch-row">

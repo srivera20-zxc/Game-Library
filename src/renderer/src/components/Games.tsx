@@ -1,8 +1,9 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Game } from '../../../shared/types'
 import { formatLastPlayed, formatPlaytime, formatSize, gameCount, NOT_AVAILABLE, storeLabel } from '../format'
 import { naturalSort, NOTHING_SELECTED, selectRange, toggleGame, type Selection, type Sort, type SortKey, type UserData } from '../library'
-import { GAP, gridLayout, listLayout, followPlace, moveIndex, placeAt, visibleRows, type Place } from '../windowing'
+import { GAP, gridLayout, listLayout, followPlace, moveIndex, placeAt, TILE_SCALES, visibleRows, type Place } from '../windowing'
+import { gameAt, placeUnder, wheelSteps, type Held, type WheelInput } from '../zoom'
 import { Cover } from './Cover'
 import { Icon } from './Icon'
 import type { Anchor } from './Popup'
@@ -24,6 +25,7 @@ interface Props {
   withHdr: ReadonlySet<string>
   layout: 'grid' | 'list'
   coverSize: number
+  onCoverSize: (size: number) => void
   sort: Sort
   now: number
   openId: string | undefined
@@ -36,7 +38,7 @@ interface Props {
   onFavourite: (game: Game) => void
 }
 
-export function Games({ label, resetKey, games, userData, withHdr, layout, coverSize, sort, now, openId, selection, onSelection, onMenu, onSort, onOpen, onFavourite }: Props) {
+export function Games({ label, resetKey, games, userData, withHdr, layout, coverSize, onCoverSize, sort, now, openId, selection, onSelection, onMenu, onSort, onOpen, onFavourite }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState({ width: 0, height: 0 })
@@ -45,7 +47,8 @@ export function Games({ label, resetKey, games, userData, withHdr, layout, cover
   const moveFocus = useRef(false)
 
   const list = layout === 'list'
-  const { columns, tileWidth, rowHeight } = list ? listLayout(box.width) : gridLayout(box.width, coverSize)
+  const tiles = list ? listLayout(box.width) : gridLayout(box.width, coverSize)
+  const { columns, tileWidth, rowHeight } = tiles
   const rowCount = Math.ceil(games.length / columns)
   const active = Math.max(0, games.findIndex((game) => game.id === activeId))
   const activeRow = Math.floor(active / columns)
@@ -58,10 +61,14 @@ export function Games({ label, resetKey, games, userData, withHdr, layout, cover
     return () => observer.disconnect()
   }, [])
 
+  /** The game under the pointer when Ctrl and the wheel last changed the size. `waiting` until the new size is drawn. */
+  const zoom = useRef<Held & { x: number; y: number; waiting: boolean }>(undefined)
+
   const lastReset = useRef(resetKey)
   useLayoutEffect(() => {
     if (lastReset.current === resetKey) return
     lastReset.current = resetKey
+    zoom.current = undefined
     scroller.current!.scrollTop = 0
     // The scroll event comes a frame later, which would leave the grid blank until then.
     setScrollTop(0)
@@ -72,6 +79,14 @@ export function Games({ label, resetKey, games, userData, withHdr, layout, cover
   const place = useRef<Place>(undefined)
   const ownScroll = useRef(0)
   const drawn = useRef({ games, columns, resetKey })
+  const scrollToPlace = (next: ReturnType<typeof followPlace>) => {
+    if (!next) return
+    const view = scroller.current!
+    view.scrollTop = next.scrollTop
+    place.current = next.place
+    ownScroll.current = view.scrollTop
+    setScrollTop(view.scrollTop)
+  }
   useLayoutEffect(() => {
     const before = drawn.current
     drawn.current = { games, columns, resetKey }
@@ -82,22 +97,43 @@ export function Games({ label, resetKey, games, userData, withHdr, layout, cover
     if (before.games === games || scrollTop === 0) return
     const idsBefore = before.games.map((game) => game.id)
     const mark = place.current ?? placeAt(idsBefore, scrollTop, rowHeight, columns)
-    const next = mark && followPlace(mark, idsBefore, games.map((game) => game.id), rowHeight, columns)
-    if (!next) return
-    const view = scroller.current!
-    view.scrollTop = next.scrollTop
-    place.current = next.place
-    ownScroll.current = view.scrollTop
-    setScrollTop(view.scrollTop)
+    scrollToPlace(mark && followPlace(mark, idsBefore, games.map((game) => game.id), rowHeight, columns))
   })
   const onScroll = () => {
     const top = scroller.current!.scrollTop
     if (Math.abs(top - ownScroll.current) > 1) {
       place.current = undefined
+      zoom.current = undefined
       ownScroll.current = -1
     }
     setScrollTop(top)
   }
+
+  const onWheel = (event: WheelEvent & WheelInput, takeStep: (event: WheelInput) => number) => {
+    if (!event.ctrlKey) return
+    event.preventDefault()
+    if (list) return
+    const size = Math.max(0, Math.min(TILE_SCALES.length - 1, coverSize + takeStep(event)))
+    if (size === coverSize) return
+    const { left, top } = canvas.current!.getBoundingClientRect()
+    const { clientX: x, clientY: y } = event
+    const last = zoom.current
+    // While the pointer rests, every step holds the same game, so going back returns to where it was.
+    const resting = last?.x === x && last.y === y && games.some((game) => game.id === last.id)
+    const held = resting ? last : gameAt(games.map((game) => game.id), x - left, y - top, tiles)
+    if (held) zoom.current = { ...held, x, y, waiting: true }
+    onCoverSize(size)
+  }
+  const latestWheel = useRef(onWheel)
+  latestWheel.current = onWheel
+  useEffect(() => {
+    const view = scroller.current!
+    const steps = wheelSteps()
+    const listener = (event: WheelEvent) => latestWheel.current(event as WheelEvent & WheelInput, steps)
+    // React's own wheel listeners are passive, so they cannot stop the page from zooming.
+    view.addEventListener('wheel', listener, { passive: false })
+    return () => view.removeEventListener('wheel', listener)
+  }, [])
 
   const reveal = useCallback((row: number) => {
     const view = scroller.current!
@@ -110,8 +146,18 @@ export function Games({ label, resetKey, games, userData, withHdr, layout, cover
 
   // Opening the panel narrows the grid. Keep the chosen game on screen when the rows change.
   const revealActive = useRef(() => {})
-  revealActive.current = () => { if (activeId) reveal(activeRow) }
+  revealActive.current = () => {
+    const held = zoom.current
+    if (!held?.waiting) {
+      if (activeId) reveal(activeRow)
+      return
+    }
+    const ids = games.map((game) => game.id)
+    const height = held.y - scroller.current!.getBoundingClientRect().top - canvas.current!.offsetTop
+    scrollToPlace(followPlace(placeUnder(held, height, rowHeight), ids, ids, rowHeight, columns))
+  }
   useLayoutEffect(() => revealActive.current(), [columns, rowHeight])
+  useLayoutEffect(() => { if (zoom.current) zoom.current.waiting = false }, [coverSize])
 
   useLayoutEffect(() => {
     if (!moveFocus.current) return

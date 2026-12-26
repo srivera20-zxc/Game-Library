@@ -32,12 +32,12 @@ describe('saved data', () => {
     await store.library.steam.save(steamData)
     const mine = { games: { 'steam:570': { favourite: true, collections: ['MOBA'] } }, collections: [{ name: 'MOBA' }, { name: 'Empty' }] }
     await store.userData.save(mine)
-    await store.settings.save({ market: 'SE', language: 'sv-se', hdrOffAfter: false, gameLengths: false })
+    await store.settings.save({ market: 'SE', language: 'sv-se', hdrOffAfter: false, gameLengths: false, theme: 'plum', accent: 'blue' })
 
     const reopened = openStore(join(directory, 'new', 'folder'))
     expect(await reopened.library.steam.load()).toEqual(steamData)
     expect(await reopened.userData.load()).toEqual(mine)
-    expect(await reopened.settings.load()).toEqual({ market: 'SE', language: 'sv-se', hdrOffAfter: false, gameLengths: false })
+    expect(await reopened.settings.load()).toEqual({ market: 'SE', language: 'sv-se', hdrOffAfter: false, gameLengths: false, theme: 'plum', accent: 'blue' })
   })
 
   it('keeps the playtime switch and the counted hours, and says so when those were damaged', async () => {
@@ -61,7 +61,7 @@ describe('saved data', () => {
     expect(await openStore(directory).userData.load()).toEqual({ games: {}, collections: [{ name: 'c24' }] })
   })
 
-  it.each(['', ',"hdrOnPlay":true'])('reads settings from earlier versions: %s', async (more) => {
+  it.each(['', ',"hdrOnPlay":true', ',"theme":"sepia","accent":7'])('reads settings from earlier versions: %s', async (more) => {
     const path = join(directory, 'settings.json')
     await writeFile(path, `{"market":"SE","language":"sv-se"${more}}`)
     const store = openStore(directory)

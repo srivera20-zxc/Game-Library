@@ -20,6 +20,7 @@ describe('input from the interface', () => {
     expect(readSettingsPatch({ gameLengths: false })).toEqual({ gameLengths: false })
     expect(readCollection({ name: 'Short', automatic: { match: 'all', rules: [{ field: 'length', is: 'short' }] } }).automatic?.rules).toEqual([{ field: 'length', is: 'short' }])
     expect(readSettingsPatch({ countPlaytime: false })).toEqual({ countPlaytime: false })
+    expect(readSettingsPatch({ theme: 'system', accent: 'own' })).toEqual({ theme: 'system', accent: 'own' })
     expect(readUserDataChange({ hdr: true })).toEqual({ hdr: true })
     expect(readUserDataChange({ hdr: null, excludeFrom: [' RPG '], includeIn: ['Next'] })).toEqual({ hdr: null, excludeFrom: ['RPG'], includeIn: ['Next'] })
     expect([true, false, null].map((isGame) => readUserDataChange({ isGame }))).toEqual([{ isGame: true }, { isGame: false }, { isGame: null }])
@@ -52,6 +53,9 @@ describe('input from the interface', () => {
     ['HDR switch', () => readSettingsPatch({ hdrOffAfter: 'yes' })],
     ['length switch', () => readSettingsPatch({ gameLengths: 1 })],
     ['length rule', () => readCollection({ name: 'x', automatic: { match: 'all', rules: [{ field: 'length', is: 'tiny' }] } })],
+    ['theme', () => readSettingsPatch({ theme: 'sepia' })],
+    ['inherited name as a theme', () => readSettingsPatch({ theme: 'constructor' })],
+    ['accent', () => readSettingsPatch({ accent: '#ff0000' })],
     ['setting that is gone', () => readSettingsPatch({ hdrOnPlay: true })],
     ['HDR choice', () => readUserDataChange({ hdr: 'sometimes' })],
     ['word on whether it is a game', () => readUserDataChange({ isGame: 'yes' })],

@@ -1,6 +1,6 @@
 /**
  * Stand-in for the main process, for running the interface in an ordinary browser.
- * Development only. Try ?state=first-run|empty|loading|error|notice, ?hdr=on|off|unsupported|unavailable|problem, ?games=2000 and ?collections=30.
+ * Development only. Try ?state=first-run|empty|loading|error|notice, ?hdr=on|off|unsupported|unavailable|problem, ?games=2000, ?collections=30, and ?invented for no real titles.
  */
 import { changeGames, createCollection, deleteCollection, updateCollection, type Change, type UserData } from '../../main/user-data'
 import type { Collection, CollectionRule, Game, HdrState, LibraryApi, PlayMode, LibrarySnapshot, Result, StoreId, StoreStatus, UserGameData } from '../../shared/types'
@@ -45,9 +45,11 @@ function random(seed: number): () => number {
   }
 }
 
-function makeGames(count: number): Game[] {
+function makeGames(count: number, invented: boolean): Game[] {
   const next = random(7)
-  return Array.from({ length: count }, (_, i): Game => {
+  const skipped = invented ? REAL.length : 0
+  return Array.from({ length: count }, (_, place): Game => {
+    const i = place + skipped
     const real = REAL[i]
     const roll = next()
     const store: StoreId = i < REAL.length ? (i % 7 === 3 ? 'xbox' : i % 5 === 2 ? 'epic' : 'steam') : roll < 0.62 ? 'xbox' : roll < 0.8 ? 'epic' : 'steam'
@@ -121,7 +123,7 @@ export function createMock(): LibraryApi {
     store, connection: 'disconnected', launcherInstalled: true, syncing: false, ...over
   })
   const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
-  const games = fresh ? [] : makeGames(Number(query.get('games')) || 600)
+  const games = fresh ? [] : makeGames(Number(query.get('games')) || 600, query.has('invented'))
   const userData: Record<string, UserGameData> = {}
   if (!fresh) {
     for (const i of [1, 7, 9, 16]) userData[games[i]!.id] = { favourite: true }

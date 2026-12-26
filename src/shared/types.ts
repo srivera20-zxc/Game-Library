@@ -3,6 +3,8 @@
  * Owned by the orchestrator: workers propose changes instead of editing it.
  */
 
+import type { Accent, ThemeChoice } from './themes'
+
 export type StoreId = 'steam' | 'epic' | 'xbox'
 
 /**
@@ -154,6 +156,9 @@ export interface Settings {
   gameLengths: boolean
   /** Count how long games run whose store does not say. Missing means yes. */
   countPlaytime?: boolean
+  /** Missing until the user has chosen: Graphite, with its own accent. */
+  theme?: ThemeChoice
+  accent?: Accent
 }
 
 export interface HdrState {

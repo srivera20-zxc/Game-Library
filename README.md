@@ -34,7 +34,7 @@ Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm st
 | File | Contents |
 | --- | --- |
 | `user-data.json` | Favourites, hidden and finished games, what you called a game or not a game, collections and the games excluded from them, HDR choices |
-| `settings.json` | Game Pass region and language, HDR, playtime and game length switches |
+| `settings.json` | Theme and accent colour, Game Pass region and language, HDR, playtime and game length switches |
 | `playtime.json` | Hours and last played dates that the app counted itself |
 | `sign-in-steam.bin` | Your Steam key, encrypted for your Windows account |
 | `library-*.json`, `gamepass-catalogue.json`, `steam-lookups.json`, `steam-lengths.json`, `xbox-sizes.json` | Copies of the last sync |
@@ -128,6 +128,14 @@ Some stores give no hours: Game Pass always, and Steam without a key. When you s
 - Time while the PC sleeps does not count.
 - If you close the app during a game, the time until then counts. If the game still runs when you open the app again, it goes on from there. After a crash of the app, up to 2 minutes are missing.
 - Settings has a switch to turn this off, and a button that deletes the counted numbers.
+
+## Themes
+
+**Appearance**, at the top of Settings, has six themes: Graphite, Black for OLED screens, Midnight, Plum, Ember and Light. **Match Windows** uses Graphite or Light, and changes when Windows does. Each theme has its own accent colour, and you can choose another. The colours are in `src/renderer/src/themes.css`. A test checks that text is easy to read in every combination.
+
+## Cover size
+
+Use the slider above the grid, or hold Ctrl and scroll over the games. One notch of the wheel is one step, and the game under the pointer stays in view.
 
 ## Known limits
 

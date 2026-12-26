@@ -54,7 +54,8 @@ export function registerScheme(): void {
   ])
 }
 
-export function servePage(): void {
+/** `dress` gets the page before it is sent. The dev server sends its own, which the interface then changes. */
+export function servePage(dress: (html: string) => string): void {
   const policy = contentSecurityPolicy()
   if (devUrl) {
     const pattern = `${new URL(devUrl).origin}/*`
@@ -70,7 +71,7 @@ export function servePage(): void {
       const path = resolve(ROOT, `.${decodeURIComponent(new URL(request.url).pathname)}`)
       const type = MIME[extname(path)]
       if (!path.startsWith(ROOT + sep) || !type) return missing()
-      return new Response(await readFile(path), {
+      return new Response(type === MIME['.html'] ? dress(await readFile(path, 'utf8')) : await readFile(path), {
         headers: { 'Content-Type': type, 'Content-Security-Policy': policy, 'X-Content-Type-Options': 'nosniff' }
       })
     } catch {
