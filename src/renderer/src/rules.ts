@@ -1,13 +1,12 @@
 /** Rules in words, and ready-made ones. */
 import { createMatcher, isCatalogueOnly, LIMITS, sameName, type Automatic, type RuleField } from '../../shared/collections'
 import type { CollectionRule, Game } from '../../shared/types'
-import { capitalise, formatPlaytime, formatSize, PLAYERS_TEXT, STORES } from './format'
+import { capitalise, formatPlaytime, formatSize, listed, PLAYERS_TEXT, STORES } from './format'
 import { countGenres, type UserData } from './library'
 
 const GB = 1024 ** 3
 
-const either = (items: string[]): string =>
-  items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} or ${items.at(-1)}`
+const either = (items: string[]): string => listed(items, 'or')
 
 function formatDays(days: number): string {
   if (days === 1) return 'day'

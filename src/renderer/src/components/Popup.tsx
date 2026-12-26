@@ -14,6 +14,8 @@ function usePopup(panel: RefObject<HTMLElement | null>, anchor: Anchor, alignEnd
     const top = anchor.bottom + 4 <= lowest ? anchor.bottom + 4 : above >= EDGE ? above : Math.max(EDGE, lowest)
     const left = alignEnd ? anchor.right - width : anchor.left
     style.top = `${top}px`
+    // The contents of a panel can grow while it is open.
+    style.setProperty('--room', `${window.innerHeight - EDGE - top}px`)
     style.left = `${Math.max(EDGE, Math.min(left, window.innerWidth - EDGE - width))}px`
   }, [panel, anchor, alignEnd])
 

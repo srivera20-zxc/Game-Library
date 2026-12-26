@@ -3,7 +3,7 @@ import { changeGames, type UserData as SavedData } from '../../main/user-data'
 import { collectionMembers } from '../../shared/collections'
 import type { Collection, Game, UserDataChange } from '../../shared/types'
 import {
-  checkCollectionName, countChoices, countGames, countGenres, filterGames, filtersFor, gamesInView, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove,
+  checkCollectionName, countChoices, countGames, countGenreChoices, countGenres, filterGames, filtersFor, gamesInView, gamesWithHdr, isFiltering, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove,
   rulesForView, selectRange, sortGames, toggleGame, type Edit, type Filters, type Sort, type UserData, type View
 } from './library'
 
@@ -103,7 +103,7 @@ describe('sorting', () => {
 describe('saving a view as a collection', () => {
   const xbox = { store: 'xbox', access: 'gamepass' } as const
   const games = [
-    game('rpgInstalled', { modes: ['single'], indie: true, genres: ['Role-playing'], installed: true, playtimeMinutes: 30, lastPlayedAt: new Date(2026, 5, 1).toISOString() }),
+    game('rpgInstalled', { modes: ['single'], indie: true, genres: ['Role-playing', 'Stealth'], installed: true, playtimeMinutes: 30, lastPlayedAt: new Date(2026, 5, 1).toISOString() }),
     game('rpgOwned', { modes: ['single', 'multiplayer'], indie: false, genres: ['Role-playing'], playtimeMinutes: 0 }),
     game('rpgFinished', { genres: ['Role-playing'], playtimeMinutes: 900 }),
     game('puzzle', { genres: ['Puzzle'], store: 'epic' }),
@@ -128,6 +128,7 @@ describe('saving a view as a collection', () => {
     { store: 'xbox' },
     { store: 'xbox', genres: ['Role-playing'], install: 'notInstalled' },
     { genres: ['Role-playing', 'Puzzle'], install: 'notInstalled' },
+    { genres: ['Role-playing', 'Stealth'], genreMatch: 'all' },
     { finished: 'notFinished', playtime: 'short' },
     { finished: 'finished', store: 'steam' },
     { players: 'single', indie: 'indie', finished: 'notFinished' },
@@ -157,6 +158,56 @@ describe('saving a view as a collection', () => {
     expect(counts.players).toEqual({ choices: { single: 3, singleOnly: 2, multiplayer: 2, coop: 1, couch: 0 }, unknown: 2 })
     expect(counts.indie).toEqual({ choices: { indie: 2, notIndie: 1 }, unknown: 0 })
     expect(counts.finished).toEqual({ choices: { notFinished: 3, finished: 0 }, unknown: 0 })
+  })
+  it('counts each playtime, and the games without one', () => {
+    const { playtime } = countChoices(games, data, { ...NO_FILTERS, playtime: 'huge', genres: ['Role-playing'] }, NOW)
+    expect(playtime).toEqual({ choices: { none: 1, short: 2, medium: 0, long: 1, huge: 0 }, unknown: 3 })
+  })
+  it('counts genres and the games without one among the games that the other filters leave', () => {
+    const some = [game('a', { genres: ['Puzzle'], playtimeMinutes: 5 }), game('b', { genres: ['Indie'], playtimeMinutes: 5 }), game('c', { playtimeMinutes: 5 }), game('d')]
+    expect(countGenreChoices(some, {}, { ...NO_FILTERS, playtime: 'short', genres: ['Puzzle'] }, NOW)).toEqual({ options: [{ name: 'Puzzle', count: 1 }], unknown: 2 })
+    expect(countGenreChoices(some, {}, { ...NO_FILTERS, playtime: 'huge' }, NOW)).toEqual({ options: [], unknown: 0 })
+  })
+  describe('with all of the ticked genres', () => {
+    const some = [game('a', { genres: ['Horror', 'Stealth', 'Action'] }), game('b', { genres: ['Horror', 'stealth'] }), game('c', { genres: ['Horror', 'Racing'] }), game('d', { genres: ['Stealth'] }), game('e')]
+    const both = { genres: ['Horror', 'Stealth'], genreMatch: 'all' } as const satisfies Partial<Filters>
+    it('shows only the games that have every one', () => {
+      expect(ids(some, undefined, { ...both, genres: [...both.genres] })).toEqual(['a', 'b'])
+      expect(ids(some, undefined, { ...both, genreMatch: 'any' })).toEqual(['a', 'b', 'c', 'd'])
+      expect(ids(some, undefined, { genreMatch: 'all' })).toHaveLength(5)
+    })
+    it.each([[[]], [['Horror']], [['Horror', 'Stealth']]])('counts what is left after ticking one more than %j', (genres) => {
+      const { options, unknown } = countGenreChoices(some, {}, { ...NO_FILTERS, genres, genreMatch: 'all' }, NOW)
+      expect(unknown).toBe(1)
+      for (const { name, count } of options) expect([name, count]).toEqual([name, ids(some, undefined, { genres: [...new Set([...genres, name])], genreMatch: 'all' }).length])
+      expect(options.some(({ name }) => name === 'Racing')).toBe(genres.length < 2)
+    })
+    it('saves one rule per genre', () => {
+      expect(rulesForView({ kind: 'library' }, [], { ...NO_FILTERS, ...both })).toEqual({ match: 'all', rules: [{ field: 'genre', anyOf: ['Horror'] }, { field: 'genre', anyOf: ['Stealth'] }] })
+    })
+  })
+  describe('with the HDR filter', () => {
+    const lists: Collection[] = [{ name: 'Bright', hdr: true }, { name: 'Plain' }]
+    const own: UserData = {
+      chosen: { hdr: true }, byList: { collections: ['Bright'] }, turnedOff: { hdr: false, collections: ['Bright'] }, other: { collections: ['Plain'] }, gone: { hdr: true }
+    }
+    const some = [...['chosen', 'byList', 'turnedOff', 'other'].map((id) => game(id, { installed: true })), game('gone')]
+    const withHdr = gamesWithHdr(some, lists, own, NOW)
+    const left = (filters: Partial<Filters>) => filterGames(some, own, { ...NO_FILTERS, ...filters }, NOW, withHdr).map(({ id }) => id)
+    it('goes by the choice for the game, then by its collections, and only when installed', () => {
+      expect(left({ hdr: 'on' })).toEqual(['chosen', 'byList'])
+      expect(left({ hdr: 'off' })).toEqual(['turnedOff', 'other'])
+      expect(left({ hdr: 'on', search: 'list' })).toEqual(['byList'])
+    })
+    it('counts both choices, and applies to the other filters', () => {
+      expect(countChoices(some, own, { ...NO_FILTERS, hdr: 'on' }, NOW, withHdr)).toMatchObject({ hdr: { choices: { on: 2, off: 2 }, unknown: 0 }, finished: { choices: { notFinished: 2 } } })
+      expect(countGenreChoices(some, own, { ...NO_FILTERS, hdr: 'on' }, NOW, withHdr).unknown).toBe(2)
+    })
+    it('is a filter that no rule can say', () => {
+      expect(isFiltering({ ...NO_FILTERS, hdr: 'off' })).toBe(true)
+      expect(isFiltering(NO_FILTERS)).toBe(false)
+      expect(rulesForView({ kind: 'installed' }, lists, { ...NO_FILTERS, hdr: 'on', genres: ['Puzzle'] })).toBeUndefined()
+    })
   })
   it('gives short rules for the common case', () => {
     expect(rulesForView({ kind: 'library' }, [], { ...NO_FILTERS, genres: ['Role-playing'] })).toEqual({ match: 'all', rules: [{ field: 'genre', anyOf: ['Role-playing'] }] })

@@ -21,6 +21,12 @@ The first `npm run dist` downloads Electron and the installer tools. The install
 
 `node scripts/make-icon.mjs` draws `build/icon.ico` again.
 
+## Filters
+
+Each choice under Filters shows how many games it would leave. Games that a choice cannot place, because the value is missing, are counted as "not known". Without a Steam key, that includes the playtime of most Steam games.
+
+Next to Genre, **Any of these** shows games with at least one of the ticked genres, and **All of these** only games that have every one. With "All", the number next to a genre is what would be left after ticking it.
+
 ## Where your data is
 
 Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm start`. Uninstalling keeps it. Delete the folder to remove it.
@@ -71,6 +77,8 @@ These can change or stop without notice. If a sync fails, the app keeps the last
 ## HDR
 
 HDR is off for every game until you choose it. Right-click an installed game or open its details to turn it on; Select does this for many games at once. The switch at the top of a collection turns it on for every installed game in it, including games that join later. A choice for a single game always wins over its collections. Settings lists what you chose.
+
+An installed game that starts with HDR has an "HDR" mark on its cover and in the list, and Filters can show only the games that start with it or without it. Saving that filter as a collection copies the games shown: a rule cannot ask about HDR, because a collection can turn it on.
 
 When you press Play on one of them, the app turns on HDR on your main monitor, waits up to 3 seconds for Windows to confirm, and then opens the store's app. A problem with HDR never stops the game. After the last game you started here closes, the app turns HDR off again.
 
