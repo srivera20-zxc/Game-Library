@@ -20,7 +20,7 @@ if (!/^[a-z0-9-]+$/.test(profile)) throw new Error('A profile name has only smal
 const FORBIDDEN = /runAction|setSteamApiKey|disconnectSteam|openSteamKeyPage/
 for (const { js = '' } of steps) if (FORBIDDEN.test(js)) throw new Error('A step may not start, install or remove games, or touch the Steam key.')
 const GUARD = `(() => {
-  const no = /^(Play|Install|Add key|Disconnect)$|^(Uninstall|Open) /
+  const no = /^(Play|Open|Install|Add key|Disconnect)$|^(Uninstall|Open) /
   const stop = (event) => {
     const control = event.target instanceof Element && event.target.closest('button, [role=menuitem], a')
     const name = control && (control.getAttribute('aria-label') || control.textContent || '').trim()
