@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { formatDay, formatLastPlayed, formatPlaytime, formatSince, formatSize } from './format'
+import { formatDay, formatLastPlayed, formatLength, formatPlaytime, formatSince, formatSize } from './format'
 
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h)
 const NOW = at(2026, 6, 15).getTime()
@@ -11,6 +11,15 @@ it('separates unknown playtime from none', () => {
   expect(formatPlaytime(60)).toBe('1 hour')
   expect(formatPlaytime(90)).toBe('1.5 hours')
   expect(formatPlaytime(74_040)).toBe('1,234 hours')
+})
+it('gives lengths in whole hours', () => {
+  const length = (low: number, high: number) => formatLength({ low, middle: low, high })
+  expect(length(170, 290)).toBe('3 to 5 hours')
+  expect(length(175, 190)).toBe('About 3 hours')
+  expect(length(50, 65)).toBe('About 1 hour')
+  expect(length(20, 100)).toBe('Up to 2 hours')
+  expect(length(5, 20)).toBe('Less than 1 hour')
+  expect(length(900, 78_000)).toBe('15 to 1,300 hours')
 })
 it('formats sizes', () => {
   expect(formatSize(undefined)).toBe('Not available')

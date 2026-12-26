@@ -131,10 +131,11 @@ describe('syncing', () => {
   const openUri = vi.fn(async (_uri: string): Promise<void> => undefined)
   const nothing = async (): Promise<void> => undefined
 
-  const open = (lookup?: AppLibraryOptions['lookup'], hdr?: AppLibraryOptions['hdr']): Promise<AppLibrary> =>
+  const open = (lookup?: AppLibraryOptions['lookup'], hdr?: AppLibraryOptions['hdr'], lengths?: AppLibraryOptions['lengths']): Promise<AppLibrary> =>
     AppLibrary.open({
       hdr,
       lookup,
+      lengths,
       store: openStore(directory),
       providers: [steam, epic, xbox],
       steamKey,
@@ -400,6 +401,24 @@ describe('syncing', () => {
     await app.close()
     expect(lookup.close).toHaveBeenCalled()
     expect(await readFile(join(directory, 'library-steam.json'), 'utf8')).not.toContain('indie')
+  })
+
+  it('looks up lengths with the details from Steam, again when those are complete, and when the switch goes on', async () => {
+    const lookup = { fill: (games: Game[]) => games.map((game): Game => ({ ...game, modes: ['single'] })), lookUp: async () => undefined, close: vi.fn() }
+    const lengths = { fill: (games: Game[]) => games.map((game) => ({ ...game, length: { low: 1, middle: 2, high: 3 } })), lookUp: vi.fn(async (_games: Game[]) => undefined), close: vi.fn() }
+    steam.fetchLibrary.mockResolvedValue([owned('1')])
+    const app = await open(lookup, undefined, lengths)
+    await app.sync('steam')
+    expect(lengths.lookUp).toHaveBeenCalledTimes(2)
+    expect(lengths.lookUp).toHaveBeenCalledWith([expect.objectContaining({ modes: ['single'] })])
+    expect((await app.getSnapshot()).games[0]).toMatchObject({ modes: ['single'], length: { middle: 2 } })
+    await app.updateSettings({ gameLengths: false })
+    expect(lengths.lookUp).toHaveBeenCalledTimes(2)
+    await app.updateSettings({ gameLengths: true })
+    expect(lengths.lookUp).toHaveBeenCalledTimes(3)
+    await app.close()
+    expect(lengths.close).toHaveBeenCalled()
+    expect(await readFile(join(directory, 'library-steam.json'), 'utf8')).not.toContain('length')
   })
 
   it("reads Epic's list again when the launcher changes its files", async () => {

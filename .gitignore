@@ -17,6 +17,7 @@ settings.json
 library-*.json
 hdr.json
 steam-lookups.json
+steam-lengths.json
 gamepass-catalogue.json
 xbox-sizes.json
 window.json

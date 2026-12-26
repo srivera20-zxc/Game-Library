@@ -8,6 +8,7 @@ import { electronScreen } from './hdr/screen'
 import { registerIpc } from './ipc'
 import { isAppUrl, isDev, PAGE_URL, registerScheme, servePage } from './page'
 import { createProviders } from './providers'
+import { SteamLength } from './providers/steam-length'
 import { SteamLookup } from './providers/steam-lookup'
 import { openStore, type AppStore } from './store'
 import { windowsRegion, windowsSystem } from './system'
@@ -84,6 +85,13 @@ async function start(): Promise<void> {
   const store = openStore(directory)
   const steamKey = createSteamAccount(directory)
   const savedWindow = await store.window.load()
+  const lookup = await SteamLookup.open({ cache: store.steamLookups, onChange: () => library.refresh() })
+  const lengths = await SteamLength.open({
+    appIdOf: (game) => lookup.appIdOf(game),
+    isOn: () => library.currentSettings.gameLengths,
+    cache: store.steamLengths,
+    onChange: () => library.refresh()
+  })
   const hdr = new HdrController({ screen: electronScreen(screen), settings: () => library.currentSettings, file: store.hdr })
   const library: AppLibrary = await AppLibrary.open({
     store,
@@ -95,7 +103,8 @@ async function start(): Promise<void> {
       onReady: () => library.rescan('xbox')
     }),
     steamKey,
-    lookup: await SteamLookup.open({ cache: store.steamLookups, onChange: () => library.refresh() }),
+    lookup,
+    lengths,
     hdr,
     system: windowsSystem,
     region: windowsRegion,

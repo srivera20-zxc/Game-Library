@@ -32,12 +32,12 @@ describe('saved data', () => {
     await store.library.steam.save(steamData)
     const mine = { games: { 'steam:570': { favourite: true, collections: ['MOBA'] } }, collections: [{ name: 'MOBA' }, { name: 'Empty' }] }
     await store.userData.save(mine)
-    await store.settings.save({ market: 'SE', language: 'sv-se', hdrOffAfter: false })
+    await store.settings.save({ market: 'SE', language: 'sv-se', hdrOffAfter: false, gameLengths: false })
 
     const reopened = openStore(join(directory, 'new', 'folder'))
     expect(await reopened.library.steam.load()).toEqual(steamData)
     expect(await reopened.userData.load()).toEqual(mine)
-    expect(await reopened.settings.load()).toEqual({ market: 'SE', language: 'sv-se', hdrOffAfter: false })
+    expect(await reopened.settings.load()).toEqual({ market: 'SE', language: 'sv-se', hdrOffAfter: false, gameLengths: false })
   })
 
   it('keeps the last of many overlapping saves and leaves no temporary files', async () => {
@@ -52,7 +52,7 @@ describe('saved data', () => {
     const path = join(directory, 'settings.json')
     await writeFile(path, `{"market":"SE","language":"sv-se"${more}}`)
     const store = openStore(directory)
-    expect(await store.settings.load()).toEqual({ market: 'SE', language: 'sv-se', hdrOffAfter: true })
+    expect(await store.settings.load()).toEqual({ market: 'SE', language: 'sv-se', hdrOffAfter: true, gameLengths: true })
     expect(store.notices()).toEqual([])
     expect(await readdir(directory)).toEqual(['settings.json'])
   })

@@ -35,6 +35,8 @@ export function Settings({ api, snapshot, pending, now, run }: Props) {
         ))}
         <h2 className="section-title" id="hdr-title">HDR</h2>
         <Hdr {...{ api, snapshot, pending, run }} />
+        <h2 className="section-title" id="length-title">Game length</h2>
+        <Lengths {...{ api, snapshot, pending, run }} />
         {snapshot.version && (
           <>
             <h2 className="section-title">About</h2>
@@ -134,6 +136,20 @@ function Hdr({ api, snapshot, pending, run }: Omit<Props, 'now'>) {
       </div>
       {hdr && <p className="card-text">{HDR_TEXT[hdr.mainDisplay]}{hdr.turnedOn && hdr.mainDisplay === 'on' && ' This app turned it on.'}</p>}
       {hdr?.problem && <p className="card-error" role="alert">{hdr.problem}</p>}
+    </section>
+  )
+}
+
+function Lengths({ api, snapshot, pending, run }: Omit<Props, 'now'>) {
+  return (
+    <section className="card" aria-labelledby="length-title">
+      <div className="switch-row">
+        <div>
+          <label htmlFor="gameLengths">Look up how long games take</label>
+          <p id="gameLengths-help">Works it out from the playtimes in public Steam reviews of your games and of the Game Pass catalogue. Steam gets only its own number for each game, without your name or key. When this is off, the app asks for no reviews, and keeps the lengths it already has.</p>
+        </div>
+        <input type="checkbox" role="switch" id="gameLengths" aria-describedby="gameLengths-help" checked={snapshot.settings.gameLengths} disabled={pending.has('gameLengths')} onChange={(event) => run('gameLengths', () => api.updateSettings({ gameLengths: event.target.checked }))} />
+      </div>
     </section>
   )
 }

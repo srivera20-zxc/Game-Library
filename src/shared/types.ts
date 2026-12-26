@@ -18,6 +18,13 @@ export type Access = 'owned' | 'gamepass' | 'local'
  */
 export type PlayMode = 'single' | 'multiplayer' | 'coop' | 'couch'
 
+/** In minutes, for the middle half of the players: a quarter spent less than `low`, and a quarter more than `high`. */
+export interface GameLength {
+  low: number
+  middle: number
+  high: number
+}
+
 export interface Game {
   /** `${store}:${storeGameId}`, for example `steam:570`. Stable across syncs. */
   id: string
@@ -48,6 +55,8 @@ export interface Game {
   modes?: PlayMode[]
   /** false when a large company made or published it. undefined when there is none either way. */
   indie?: boolean
+  /** About how long the game takes, from Steam's public reviews. undefined when unknown, and for games without single-player. */
+  length?: GameLength
   /** Developer and publisher. Only for Epic and Game Pass games, to tell apart games with the same title. */
   companies?: string[]
   /** ISO 8601. When this app first saw the game. */
@@ -107,6 +116,8 @@ export type CollectionRule =
   | { field: 'installed' | 'finished' | 'favourite' | 'gamePass' | 'indie'; is: boolean }
   /** `singleOnly`: single-player and nothing else. The others say what a game includes. */
   | { field: 'players'; is: PlayMode | 'singleOnly' }
+  /** By the middle value of the length. */
+  | { field: 'length'; is: LengthChoice }
   | { field: 'store'; anyOf: StoreId[] }
   /** Compared without regard to case. */
   | { field: 'genre'; anyOf: string[] }
@@ -114,6 +125,9 @@ export type CollectionRule =
   | { field: 'playtime'; is: 'atLeast' | 'atMost'; minutes: number }
   | { field: 'size'; is: 'atLeast' | 'atMost'; bytes: number }
   | { field: 'lastPlayed' | 'added'; is: 'within' | 'notWithin'; days: number }
+
+/** Up to 5 hours, 5 to 15, 15 to 40, and 40 or more. */
+export type LengthChoice = 'short' | 'medium' | 'long' | 'huge'
 
 export interface Collection {
   /** Unique without regard to case. */
@@ -134,6 +148,8 @@ export interface Settings {
   language: string
   /** Turn HDR off again after the game closes. Only if this app turned it on. */
   hdrOffAfter: boolean
+  /** Ask Steam for public reviews, to work out how long games take. Off means no such request. */
+  gameLengths: boolean
 }
 
 export interface HdrState {

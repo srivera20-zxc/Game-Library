@@ -243,7 +243,7 @@ export function CollectionEditor({ current, automatic: given, excluded: before, 
 }
 
 const UNKNOWN_NAMES: Record<RuleField, string> = {
-  players: 'player mode', indie: 'indie status', playtime: 'playtime', genre: 'genre', lastPlayed: 'last played date', size: 'size', added: 'date it was added',
+  players: 'player mode', indie: 'indie status', length: 'length', playtime: 'playtime', genre: 'genre', lastPlayed: 'last played date', size: 'size', added: 'date it was added',
   installed: '', finished: '', favourite: '', gamePass: '', store: '', title: ''
 }
 

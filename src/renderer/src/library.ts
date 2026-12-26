@@ -1,6 +1,6 @@
-import { asksForCatalogue, createMatcher, isCatalogueOnly, isExcluded, isInByHand, LIMITS, normalise, parseAutomatic, PLAYERS, sameName, startOfDay, wantsHdr, type Players } from '../../shared/collections'
+import { asksForCatalogue, createMatcher, isCatalogueOnly, isExcluded, isInByHand, LIMITS, normalise, parseAutomatic, PLAYERS, sameName, startOfDay, wantsHdr, type Players, LENGTHS } from '../../shared/collections'
 import { isExtra } from '../../shared/extras'
-import type { Collection, CollectionRule, Game, StoreId, UserDataChange, UserGameData } from '../../shared/types'
+import type { Collection, CollectionRule, Game, StoreId, UserDataChange, UserGameData, LengthChoice } from '../../shared/types'
 
 export type UserData = Record<string, UserGameData>
 
@@ -32,6 +32,7 @@ export interface Filters {
   playtime: keyof typeof PLAYTIMES | 'any'
   players: Players | 'any'
   indie: 'any' | 'indie' | 'notIndie'
+  length: LengthChoice | 'any'
   /** Whether Play turns on HDR first. Only for installed games, and never a rule, because a collection can turn HDR on. */
   hdr: 'any' | 'on' | 'off'
   genres: string[]
@@ -39,7 +40,7 @@ export interface Filters {
   genreMatch: 'any' | 'all'
 }
 
-export const NO_FILTERS: Filters = { search: '', store: 'any', install: 'any', finished: 'any', playtime: 'any', players: 'any', indie: 'any', hdr: 'any', genres: [], genreMatch: 'any' }
+export const NO_FILTERS: Filters = { search: '', store: 'any', install: 'any', finished: 'any', playtime: 'any', players: 'any', indie: 'any', length: 'any', hdr: 'any', genres: [], genreMatch: 'any' }
 export const RECENT_DAYS = 90
 
 /** The direction people expect first: A to Z, but most played, latest and largest. */
@@ -75,6 +76,7 @@ export function filterRules(filters: Filters): CollectionRule[] {
   else if (filters.genres.length > 0) rules.push({ field: 'genre', anyOf: filters.genres })
   if (filters.players !== 'any') rules.push({ field: 'players', is: filters.players })
   if (filters.indie !== 'any') rules.push({ field: 'indie', is: filters.indie === 'indie' })
+  if (filters.length !== 'any') rules.push({ field: 'length', is: filters.length })
   if (normalise(filters.search)) rules.push({ field: 'title', contains: filters.search.trim().slice(0, LIMITS.title) })
   if (filters.store !== 'any') rules.push({ field: 'store', anyOf: [filters.store] })
   if (filters.install !== 'any') rules.push({ field: 'installed', is: filters.install === 'installed' })
@@ -196,14 +198,16 @@ export const CHIP_FILTERS = {
   indie: ['indie', 'notIndie'],
   finished: ['notFinished', 'finished'],
   hdr: ['on', 'off'],
-  playtime: Object.keys(PLAYTIMES) as (keyof typeof PLAYTIMES)[]
+  playtime: Object.keys(PLAYTIMES) as (keyof typeof PLAYTIMES)[],
+  length: LENGTHS
 } as const
 export type ChipKey = keyof typeof CHIP_FILTERS
 /** Whether a game lacks the value, for the filters where it can be missing. */
 const LACKS: { [K in ChipKey]?: (game: Game) => boolean } = {
   players: ({ modes }) => modes === undefined,
   indie: ({ indie }) => indie === undefined,
-  playtime: ({ playtimeMinutes }) => playtimeMinutes === undefined
+  playtime: ({ playtimeMinutes }) => playtimeMinutes === undefined,
+  length: ({ length }) => length === undefined
 }
 /** Games per choice, and how many are left out of every choice because the value is unknown. */
 export interface ChoiceCounts {

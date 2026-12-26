@@ -1,6 +1,6 @@
 # Game Library
 
-A Windows app that shows your Steam, Epic and PC Game Pass games in one list. You can search, filter and sort them, mark favourites and finished games, and group them in collections that fill themselves by rules. Filters and rules include single-player, co-op and indie, to help you choose what to play next. Play, install and uninstall open the store's own app, which does the work. Play can also turn on HDR first, for the games you choose.
+A Windows app that shows your Steam, Epic and PC Game Pass games in one list. You can search, filter and sort them, mark favourites and finished games, and group them in collections that fill themselves by rules. Filters and rules include single-player, co-op, indie and about how long a game takes, to help you choose what to play next. Play, install and uninstall open the store's own app, which does the work. Play can also turn on HDR first, for the games you choose.
 
 ## Run, test and build
 
@@ -34,9 +34,9 @@ Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm st
 | File | Contents |
 | --- | --- |
 | `user-data.json` | Favourites, hidden and finished games, what you called a game or not a game, collections and the games excluded from them, HDR choices |
-| `settings.json` | Game Pass region and language, HDR switch |
+| `settings.json` | Game Pass region and language, HDR switch, game length switch |
 | `sign-in-steam.bin` | Your Steam key, encrypted for your Windows account |
-| `library-*.json`, `gamepass-catalogue.json`, `steam-lookups.json`, `xbox-sizes.json` | Copies of the last sync |
+| `library-*.json`, `gamepass-catalogue.json`, `steam-lookups.json`, `steam-lengths.json`, `xbox-sizes.json` | Copies of the last sync |
 | `window.json` | Window position |
 | `hdr.json` | Which display to turn HDR off on, while the app has it turned on |
 
@@ -72,6 +72,16 @@ Player modes are what each store lists for a game. **Single-player only** means 
 | Not known | There is no evidence either way. Filters and rules leave these games out, and say how many. |
 
 After a sync, the app looks up the titles of your Epic games and of the public Game Pass catalogue on Steam, because Epic marks few indie games and Microsoft marks none. It needs the same title and a company in common. The first time takes several minutes in the background, and the answers are then kept for weeks. Steam gets only the titles, without your name or Epic account. The app never sends the titles of Xbox games outside that catalogue to anyone.
+
+### Game length
+
+No store says how long a game takes, so the app works it out from what players report. The details show a range, such as “3 to 5 hours”: the middle half of the latest 100 public Steam reviews, by the hours that each reviewer had played when they wrote it. A quarter had played less and a quarter more. The middle value decides which length choice the game fits in filters and rules. It is not a time to finish the story. People who write reviews often play more than others, some write before they finish, and open-ended games run high.
+
+- **Not known** means that Steam has fewer than 20 usable reviews, that the game has no single-player mode, or that the app has not found the game on Steam yet. Refunded copies do not count. Filters and rules leave these games out.
+- The source is Steam's documented `IUserReviewsService/GetAppReviews` on `api.steampowered.com`. The app sends only Steam's number of the game, and Steam sees your internet address as with any request. It sends no name, key, account or cookie. For Epic and Game Pass games it uses the match from the lookup above.
+- The answers also contain texts and account numbers of reviewers. The app drops them on arrival, and saves only three figures and a date for each game.
+- It works in the background, one game about every 2 seconds, installed games first, and asks again after about 6 months. When Steam limits requests, it pauses for 5 minutes.
+- To stop these requests, turn off **Look up how long games take** in Settings. It is on by default. Lengths that the app already has stay.
 
 ### Undocumented sources
 

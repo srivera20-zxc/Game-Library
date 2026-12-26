@@ -19,6 +19,7 @@ import { describeError } from './errors'
 import type { HdrController } from './hdr/controller'
 import { STORES } from './ids'
 import { SyncCoordinator, toResult } from './library'
+import type { SteamLength } from './providers/steam-length'
 import type { SteamLookup } from './providers/steam-lookup'
 import type { AppStore, StoreData } from './store'
 import { changeGames, createCollection, deleteCollection, updateCollection, type Change, type UserData } from './user-data'
@@ -30,6 +31,8 @@ export interface AppLibraryOptions {
   steamKey: SteamKeyController
   /** Adds what Steam's public store knows about games that their own store says little about. */
   lookup?: Pick<SteamLookup, 'fill' | 'lookUp' | 'close'>
+  /** Adds how long games take. Needs the details from `lookup`. */
+  lengths?: Pick<SteamLength, 'fill' | 'lookUp' | 'close'>
   /** Turns HDR on before a game opens, and off after it closes. */
   hdr?: Pick<HdrController, 'beforeLaunch' | 'getState' | 'close'>
   system: Omit<ActionSystem, 'isLauncherInstalled' | 'beforePlay'>
@@ -152,6 +155,7 @@ export class AppLibrary implements LibraryApi {
     this.publish()
     // Only the Game Pass catalogue depends on region and language.
     if (next.market !== before.market || next.language !== before.language) this.syncInBackground('xbox')
+    if (next.gameLengths && !before.gameLengths) this.lookUpLengths()
     return this.saved(this.options.store.settings.save(next))
   }
 
@@ -194,12 +198,24 @@ export class AppLibrary implements LibraryApi {
   async close(): Promise<void> {
     this.watcher.close()
     this.options.lookup?.close()
+    this.options.lengths?.close()
     await this.options.hdr?.close()
     await Promise.all([this.options.store.flush(), this.options.steamKey.close()])
   }
 
+  /** Adds what other sources know about the games. */
+  private fill(games: Game[]): Game[] {
+    const { lookup, lengths } = this.options
+    const filled = lookup?.fill(games) ?? games
+    return lengths?.fill(filled) ?? filled
+  }
+
+  private lookUpLengths(): void {
+    void this.options.lengths?.lookUp(this.fill(this.coordinator.games()))
+  }
+
   private wantsHdr(game: Game): boolean {
-    const [filled = game] = this.options.lookup?.fill([game]) ?? []
+    const [filled = game] = this.fill([game])
     const today = startOfDay((this.options.now?.() ?? new Date()).getTime())
     return wantsHdr(filled, this.userData.collections, this.userData.games[game.id], today)
   }
@@ -209,7 +225,7 @@ export class AppLibrary implements LibraryApi {
     const games = this.coordinator.games()
     const hdr = this.options.hdr?.getState()
     return {
-      games: this.options.lookup?.fill(games) ?? games,
+      games: this.fill(games),
       userData: this.userData.games,
       collections: this.userData.collections,
       statuses: STORES.map((store) => this.status(store)),
@@ -247,7 +263,10 @@ export class AppLibrary implements LibraryApi {
   private async afterSync(store: StoreId, sync: Promise<Result>): Promise<Result> {
     const result = await sync
     const provider = this.options.providers.find((candidate) => candidate.store === store)
-    this.options.lookup?.lookUp(this.coordinator.games())
+    const lookedUp = this.options.lookup?.lookUp(this.coordinator.games())
+    this.lookUpLengths()
+    // By then more Epic and Game Pass games are known on Steam.
+    void lookedUp?.then(() => this.lookUpLengths())
     await Promise.all([this.refreshSteam(), provider && this.watcher.refresh(provider)])
     return result
   }

@@ -147,6 +147,12 @@ export class SteamLookup {
     })
   }
 
+  /** The game's number on Steam, when it is known. */
+  appIdOf(game: Game): string | undefined {
+    if (game.store === 'steam') return game.storeGameId
+    return mayLookUp(game) ? this.saved.matches[game.id]?.match?.appId : undefined
+  }
+
   /** Asks Steam about games without an answer. Resolves when done, but nothing needs to wait for it. */
   lookUp(games: Game[]): Promise<void> {
     this.games = games

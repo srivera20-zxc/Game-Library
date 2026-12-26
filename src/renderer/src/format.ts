@@ -1,5 +1,5 @@
 import { isNeverPlayed, type Players } from '../../shared/collections'
-import type { Game, PlayMode, StoreId, StoreStatus } from '../../shared/types'
+import type { Game, PlayMode, StoreId, StoreStatus, GameLength, LengthChoice } from '../../shared/types'
 
 export const NOT_AVAILABLE = 'Not available'
 
@@ -29,6 +29,13 @@ export const PLAYERS_TEXT: Record<Players, string> = {
   couch: 'Couch play'
 }
 
+export const LENGTHS_TEXT: Record<LengthChoice, string> = {
+  short: 'Up to 5 hours',
+  medium: '5 to 15 hours',
+  long: '15 to 40 hours',
+  huge: '40 hours or more'
+}
+
 export function formatModes(modes: PlayMode[]): string {
   return modes.every((mode) => mode === 'single') ? PLAYERS_TEXT.singleOnly : modes.map((mode) => PLAYERS_TEXT[mode]).join(', ')
 }
@@ -47,6 +54,14 @@ export function formatPlaytime(minutes: number | undefined): string {
   if (minutes < 60) return `${Math.max(1, Math.round(minutes))} min`
   const hours = minutes / 60
   return plural(hours < 10 ? Math.round(hours * 10) / 10 : Math.round(hours), 'hour')
+}
+
+/** Whole hours, because the figure is a rough one. */
+export function formatLength({ low, high }: GameLength): string {
+  const [from, to] = [Math.round(low / 60), Math.round(high / 60)]
+  if (to === 0) return 'Less than 1 hour'
+  if (from === 0) return `Up to ${plural(to, 'hour')}`
+  return from === to ? `About ${plural(to, 'hour')}` : `${from.toLocaleString('en')} to ${plural(to, 'hour')}`
 }
 
 export function formatSize(bytes: number | undefined): string {

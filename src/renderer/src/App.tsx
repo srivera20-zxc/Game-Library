@@ -62,9 +62,9 @@ interface GameMenu {
 const STEAM_HINT = 'steam-hint'
 const EXTRAS_HINT = 'extras-hint'
 const UNDO = 'Undo'
-const CONTROLS = ['players', 'indie', 'finished', 'hdr', 'playtime', 'store', 'install'] as const
+const CONTROLS = ['players', 'indie', 'finished', 'hdr', 'playtime', 'length', 'store', 'install'] as const
 /** Every filter set to something, to see which ones a view turns off. */
-const ALL_SET: Filters = { ...NO_FILTERS, store: 'steam', install: 'installed', finished: 'finished', playtime: 'none', players: 'single', indie: 'indie', hdr: 'on' }
+const ALL_SET: Filters = { ...NO_FILTERS, store: 'steam', install: 'installed', finished: 'finished', playtime: 'none', players: 'single', indie: 'indie', length: 'short', hdr: 'on' }
 const FLAG_TEXT: Record<Flag, [on: string, off: string]> = {
   finished: ['marked as finished', 'marked as not finished'],
   favourite: ['added to favourites', 'removed from favourites'],

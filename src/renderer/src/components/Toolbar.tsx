@@ -1,5 +1,5 @@
 import type { RefObject } from 'react'
-import { gameCount, listed, PLAYERS_TEXT, STORE_IDS, STORES } from '../format'
+import { gameCount, LENGTHS_TEXT, listed, PLAYERS_TEXT, STORE_IDS, STORES } from '../format'
 import { CHIP_FILTERS, naturalSort, NO_FILTERS, PLAYTIMES, type ChipKey, type ChoiceCounts, type Filters, type GenreChoices, type Sort, type SortKey } from '../library'
 import { GenrePicker } from './GenrePicker'
 import { Icon } from './Icon'
@@ -33,7 +33,8 @@ const CHIPS: Record<ChipKey, { label: string; heading?: boolean; text: Record<st
     heading: true,
     text: Object.fromEntries(Object.entries(PLAYTIMES).map(([key, { label }]) => [key, label])),
     unknown: 'Their store gave no playtime'
-  }
+  },
+  length: { label: 'Length', heading: true, text: LENGTHS_TEXT, unknown: 'Steam has too few reviews of them, or they have no single-player mode, or they were not looked up' }
 }
 type ControlKey = SelectKey | ChipKey
 const isChip = (key: ControlKey): key is ChipKey => key in CHIPS

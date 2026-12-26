@@ -1,13 +1,15 @@
 /** Rules in words, and ready-made ones. */
-import { createMatcher, isCatalogueOnly, isNeverPlayed, LIMITS, sameName, type Automatic, type RuleField } from '../../shared/collections'
+import { createMatcher, isCatalogueOnly, isNeverPlayed, LIMITS, sameName, type Automatic, type RuleField, LENGTHS } from '../../shared/collections'
 import { isSetAside } from '../../shared/extras'
 import type { CollectionRule, Game } from '../../shared/types'
-import { capitalise, formatPlaytime, formatSize, listed, PLAYERS_TEXT, STORES } from './format'
+import { capitalise, formatPlaytime, formatSize, LENGTHS_TEXT, listed, PLAYERS_TEXT, STORES } from './format'
 import { countGenres, type UserData } from './library'
 
 const GB = 1024 ** 3
 
 const either = (items: string[]): string => listed(items, 'or')
+
+const lower = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1)
 
 function formatDays(days: number): string {
   if (days === 1) return 'day'
@@ -29,6 +31,8 @@ export function describeRule(rule: CollectionRule): string {
       return PLAYERS_TEXT[rule.is]
     case 'indie':
       return rule.is ? 'Indie' : 'Not indie'
+    case 'length':
+      return `Length ${lower(LENGTHS_TEXT[rule.is])}`
     case 'store':
       return `Store is ${either(rule.anyOf.map((store) => STORES[store].name))}`
     case 'genre':
@@ -71,7 +75,7 @@ export function suggestName({ rules }: Automatic, taken: string[], start?: strin
         return either(rule.anyOf.map((store) => STORES[store].name))
       default: {
         const words = describeRule(rule)
-        return i === 0 && !start ? words : words.charAt(0).toLowerCase() + words.slice(1)
+        return i === 0 && !start ? words : lower(words)
       }
     }
   })
@@ -180,6 +184,7 @@ export const RULE_FIELDS: Record<RuleField, FieldInfo> = {
   genre: { label: 'Genre', conditions: IS, input: { kind: 'genres' }, start: { field: 'genre', anyOf: [] } },
   players: { label: 'Players', conditions: PLAYERS_CONDITIONS, start: { field: 'players', is: 'single' } },
   indie: { label: 'Indie', conditions: YES_NO, start: { field: 'indie', is: true } },
+  length: { label: 'Length', conditions: LENGTHS.map((choice) => [choice, `is ${lower(LENGTHS_TEXT[choice])}`]), start: { field: 'length', is: 'short' } },
   installed: { label: 'Installed', conditions: YES_NO, start: { field: 'installed', is: true } },
   finished: { label: 'Finished', conditions: YES_NO, start: { field: 'finished', is: false } },
   playtime: { label: 'Playtime', conditions: LIMIT, input: { kind: 'amount', units: [['hours', 60]] }, start: { field: 'playtime', is: 'atMost', minutes: 120 } },
@@ -219,7 +224,7 @@ export interface Preview {
   catalogue: number
 }
 
-const EXPLAINED: RuleField[] = ['players', 'indie', 'playtime', 'genre', 'lastPlayed', 'size', 'added']
+const EXPLAINED: RuleField[] = ['players', 'indie', 'length', 'playtime', 'genre', 'lastPlayed', 'size', 'added']
 
 export function previewRules(automatic: Automatic, games: Game[], userData: UserData, now: number): Preview {
   const matcher = createMatcher(automatic, now)
