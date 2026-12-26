@@ -3,7 +3,7 @@ import { changeGames, type UserData as SavedData } from '../../main/user-data'
 import { collectionMembers } from '../../shared/collections'
 import type { Collection, Game, UserDataChange } from '../../shared/types'
 import {
-  checkCollectionName, countChoices, countGames, countGenreChoices, countGenres, filterGames, filtersFor, gamesInView, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove,
+  checkCollectionName, countChoices, countGames, countGenreChoices, countGenres, filterGames, filtersFor, gamesInView, gamesWithHdr, isFiltering, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove,
   rulesForView, selectRange, sortGames, toggleGame, type Edit, type Filters, type Sort, type UserData, type View
 } from './library'
 
@@ -184,6 +184,29 @@ describe('saving a view as a collection', () => {
     })
     it('saves one rule per genre', () => {
       expect(rulesForView({ kind: 'library' }, [], { ...NO_FILTERS, ...both })).toEqual({ match: 'all', rules: [{ field: 'genre', anyOf: ['Horror'] }, { field: 'genre', anyOf: ['Stealth'] }] })
+    })
+  })
+  describe('with the HDR filter', () => {
+    const lists: Collection[] = [{ name: 'Bright', hdr: true }, { name: 'Plain' }]
+    const own: UserData = {
+      chosen: { hdr: true }, byList: { collections: ['Bright'] }, turnedOff: { hdr: false, collections: ['Bright'] }, other: { collections: ['Plain'] }, gone: { hdr: true }
+    }
+    const some = [...['chosen', 'byList', 'turnedOff', 'other'].map((id) => game(id, { installed: true })), game('gone')]
+    const withHdr = gamesWithHdr(some, lists, own, NOW)
+    const left = (filters: Partial<Filters>) => filterGames(some, own, { ...NO_FILTERS, ...filters }, NOW, withHdr).map(({ id }) => id)
+    it('goes by the choice for the game, then by its collections, and only when installed', () => {
+      expect(left({ hdr: 'on' })).toEqual(['chosen', 'byList'])
+      expect(left({ hdr: 'off' })).toEqual(['turnedOff', 'other'])
+      expect(left({ hdr: 'on', search: 'list' })).toEqual(['byList'])
+    })
+    it('counts both choices, and applies to the other filters', () => {
+      expect(countChoices(some, own, { ...NO_FILTERS, hdr: 'on' }, NOW, withHdr)).toMatchObject({ hdr: { choices: { on: 2, off: 2 }, unknown: 0 }, finished: { choices: { notFinished: 2 } } })
+      expect(countGenreChoices(some, own, { ...NO_FILTERS, hdr: 'on' }, NOW, withHdr).unknown).toBe(2)
+    })
+    it('is a filter that no rule can say', () => {
+      expect(isFiltering({ ...NO_FILTERS, hdr: 'off' })).toBe(true)
+      expect(isFiltering(NO_FILTERS)).toBe(false)
+      expect(rulesForView({ kind: 'installed' }, lists, { ...NO_FILTERS, hdr: 'on', genres: ['Puzzle'] })).toBeUndefined()
     })
   })
   it('gives short rules for the common case', () => {

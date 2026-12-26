@@ -1,4 +1,4 @@
-import { asksForCatalogue, createMatcher, isCatalogueOnly, isExcluded, isInByHand, LIMITS, normalise, parseAutomatic, PLAYERS, sameName, startOfDay, type Players } from '../../shared/collections'
+import { asksForCatalogue, createMatcher, isCatalogueOnly, isExcluded, isInByHand, LIMITS, normalise, parseAutomatic, PLAYERS, sameName, startOfDay, wantsHdr, type Players } from '../../shared/collections'
 import type { Collection, CollectionRule, Game, StoreId, UserDataChange, UserGameData } from '../../shared/types'
 
 export type UserData = Record<string, UserGameData>
@@ -31,12 +31,14 @@ export interface Filters {
   playtime: keyof typeof PLAYTIMES | 'any'
   players: Players | 'any'
   indie: 'any' | 'indie' | 'notIndie'
+  /** Whether Play turns on HDR first. Only for installed games, and never a rule, because a collection can turn HDR on. */
+  hdr: 'any' | 'on' | 'off'
   genres: string[]
   /** Whether a game needs one of the genres, or every one. */
   genreMatch: 'any' | 'all'
 }
 
-export const NO_FILTERS: Filters = { search: '', store: 'any', install: 'any', finished: 'any', playtime: 'any', players: 'any', indie: 'any', genres: [], genreMatch: 'any' }
+export const NO_FILTERS: Filters = { search: '', store: 'any', install: 'any', finished: 'any', playtime: 'any', players: 'any', indie: 'any', hdr: 'any', genres: [], genreMatch: 'any' }
 export const RECENT_DAYS = 90
 
 /** The direction people expect first: A to Z, but most played, latest and largest. */
@@ -86,10 +88,10 @@ export function filterRules(filters: Filters): CollectionRule[] {
 
 /**
  * Rules that hold the games shown now. undefined when rules cannot say it:
- * hidden games, and a collection that is filled by hand or matches any of several rules.
+ * hidden games, the HDR filter, and a collection that is filled by hand or matches any of several rules.
  */
 export function rulesForView(view: View, collections: Collection[], filters: Filters): Collection['automatic'] {
-  if (view.kind === 'hidden') return undefined
+  if (view.kind === 'hidden' || filters.hdr !== 'any') return undefined
   let base: CollectionRule[]
   if (view.kind === 'collection') {
     const automatic = collections.find(({ name }) => sameName(name, view.name))?.automatic
@@ -154,12 +156,20 @@ export function sortGames(games: Game[], sort: Sort): Game[] {
   })
 }
 
-/** Filters and collections use the same matcher, so a saved filter holds what the filter showed. */
-export function filterGames(games: Game[], userData: UserData, filters: Filters, now: number): Game[] {
+/** The installed games that start with HDR. */
+export const gamesWithHdr = (games: Game[], collections: Collection[], userData: UserData, now: number): Set<string> =>
+  new Set(games.filter((game) => game.installed && wantsHdr(game, collections, userData[game.id], now)).map(({ id }) => id))
+
+export const isFiltering = (filters: Filters): boolean => filters.hdr !== 'any' || filterRules(filters).length > 0
+
+/** Filters and collections use the same matcher, so a saved filter holds what the filter showed. `withHdr`: from gamesWithHdr. */
+export function filterGames(games: Game[], userData: UserData, filters: Filters, now: number, withHdr: ReadonlySet<string> = new Set()): Game[] {
+  const { hdr } = filters
+  const left = hdr === 'any' ? games : games.filter(({ id, installed }) => installed && withHdr.has(id) === (hdr === 'on'))
   const rules = filterRules(filters)
-  if (rules.length === 0) return games
+  if (rules.length === 0) return left
   const matcher = createMatcher({ match: 'all', rules }, now)
-  return games.filter((game) => matcher.matches(game, userData[game.id]))
+  return left.filter((game) => matcher.matches(game, userData[game.id]))
 }
 
 export function gamesInView(games: Game[], userData: UserData, view: View, members: Map<string, Set<string>>, now: number): Game[] {
@@ -183,6 +193,7 @@ export const CHIP_FILTERS = {
   players: PLAYERS,
   indie: ['indie', 'notIndie'],
   finished: ['notFinished', 'finished'],
+  hdr: ['on', 'off'],
   playtime: Object.keys(PLAYTIMES) as (keyof typeof PLAYTIMES)[]
 } as const
 export type ChipKey = keyof typeof CHIP_FILTERS
@@ -199,10 +210,10 @@ export interface ChoiceCounts {
 }
 
 /** For each filter, the games that the other filters leave. */
-export function countChoices(games: Game[], userData: UserData, filters: Filters, now: number): Record<ChipKey, ChoiceCounts> {
+export function countChoices(games: Game[], userData: UserData, filters: Filters, now: number, withHdr?: ReadonlySet<string>): Record<ChipKey, ChoiceCounts> {
   const count = (key: ChipKey): ChoiceCounts => {
-    const left = filterGames(games, userData, { ...filters, [key]: 'any' }, now)
-    const choices = CHIP_FILTERS[key].map((value) => [value, filterGames(left, userData, { ...NO_FILTERS, [key]: value }, now).length])
+    const left = filterGames(games, userData, { ...filters, [key]: 'any' }, now, withHdr)
+    const choices = CHIP_FILTERS[key].map((value) => [value, filterGames(left, userData, { ...NO_FILTERS, [key]: value }, now, withHdr).length])
     const lacks = LACKS[key]
     return { choices: Object.fromEntries(choices), unknown: lacks ? left.filter(lacks).length : 0 }
   }
@@ -239,8 +250,8 @@ export interface GenreChoices {
 }
 
 /** With "any", the games that have each genre. With "all", those that would be left after ticking it too. */
-export function countGenreChoices(games: Game[], userData: UserData, filters: Filters, now: number): GenreChoices {
-  const left = filterGames(games, userData, { ...filters, genres: [] }, now)
+export function countGenreChoices(games: Game[], userData: UserData, filters: Filters, now: number, withHdr?: ReadonlySet<string>): GenreChoices {
+  const left = filterGames(games, userData, { ...filters, genres: [] }, now, withHdr)
   const options = countGenres(filters.genreMatch === 'all' ? filterGames(left, userData, { ...NO_FILTERS, genres: filters.genres, genreMatch: 'all' }, now) : left)
   return { options, unknown: left.filter((game) => !hasGenre(game)).length }
 }

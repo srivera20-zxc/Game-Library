@@ -22,11 +22,12 @@ const SELECTS: Record<SelectKey, { label: string; options: [value: string, label
   install: { label: 'Installed', options: [['any', 'Installed or not'], ['installed', 'Installed'], ['notInstalled', 'Not installed']] }
 }
 
-/** `heading`: shows the label, for choices that do not say what they are about. `unknown`: why a game can lack the value. */
-const CHIPS: Record<ChipKey, { label: string; heading?: boolean; text: Record<string, string>; unknown?: string }> = {
+/** `heading`: shows the label, for choices that do not say what they are about. `about`: which games the choices cover. `unknown`: why a game can lack the value. */
+const CHIPS: Record<ChipKey, { label: string; heading?: boolean; text: Record<string, string>; about?: string; unknown?: string }> = {
   players: { label: 'Players', text: PLAYERS_TEXT, unknown: 'Their store does not list player modes' },
   indie: { label: 'Indie', text: { indie: 'Indie', notIndie: 'Not indie' }, unknown: 'Nothing shows whether they are indie' },
   finished: { label: 'Finished', text: { finished: 'Finished', notFinished: 'Not finished' } },
+  hdr: { label: 'HDR', text: { on: 'Starts with HDR', off: 'Starts without HDR' }, about: 'Installed games only' },
   playtime: {
     label: 'Playtime',
     heading: true,
@@ -187,7 +188,7 @@ function Unknown({ count, why }: { count: number; why: string }) {
 
 /** One click to choose, and another to take it back. `hint`: what would make more values known. */
 function ChipChoice({ choice, counts, hint, value, onChange }: { choice: ChipKey; counts: ChoiceCounts; hint: string | undefined; value: string; onChange: (value: string) => void }) {
-  const { label, heading, text, unknown } = CHIPS[choice]
+  const { label, heading, text, about, unknown } = CHIPS[choice]
   return (
     <div className="chip-choice" role="group" aria-label={label}>
       {heading && <span className="muted chip-heading" aria-hidden="true">{label}</span>}
@@ -195,7 +196,7 @@ function ChipChoice({ choice, counts, hint, value, onChange }: { choice: ChipKey
         const count = counts.choices[option] ?? 0
         const isOn = option === value
         return (
-          <button key={option} type="button" className="chip" aria-pressed={isOn} disabled={count === 0 && !isOn} onClick={() => onChange(isOn ? 'any' : option)}>
+          <button key={option} type="button" className="chip" aria-pressed={isOn} disabled={count === 0 && !isOn} title={about} onClick={() => onChange(isOn ? 'any' : option)}>
             <span>{text[option]}</span>
             <span className="nav-count" aria-label={gameCount(count)}>{count.toLocaleString('en')}</span>
           </button>

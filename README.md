@@ -78,6 +78,8 @@ These can change or stop without notice. If a sync fails, the app keeps the last
 
 HDR is off for every game until you choose it. Right-click an installed game or open its details to turn it on; Select does this for many games at once. The switch at the top of a collection turns it on for every installed game in it, including games that join later. A choice for a single game always wins over its collections. Settings lists what you chose.
 
+An installed game that starts with HDR has an "HDR" mark on its cover and in the list, and Filters can show only the games that start with it or without it. Saving that filter as a collection copies the games shown: a rule cannot ask about HDR, because a collection can turn it on.
+
 When you press Play on one of them, the app turns on HDR on your main monitor, waits up to 3 seconds for Windows to confirm, and then opens the store's app. A problem with HDR never stops the game. After the last game you started here closes, the app turns HDR off again.
 
 - HDR that was already on is never turned off. If you change HDR yourself during a game, the app leaves it alone.

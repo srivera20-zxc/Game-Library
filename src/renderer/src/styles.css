@@ -226,6 +226,8 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var
 .finished .icon { width: 14px; height: 14px; }
 .finished .icon path { fill: currentColor; }
 .tile-cover .finished { position: absolute; z-index: 1; left: 6px; bottom: 6px; height: 22px; padding: 0 8px 0 6px; border-radius: 4px; background: rgb(18 20 22 / 0.88); color: var(--accent); font-weight: 500; }
+.hdr-mark { flex: none; color: var(--accent); font-size: var(--small); font-weight: 500; }
+.tile-cover .hdr-mark { position: absolute; z-index: 1; right: 6px; bottom: 6px; height: 22px; padding: 0 6px; border-radius: 4px; background: var(--bg); line-height: 22px; }
 .tick { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border: 2px solid rgb(255 255 255 / 0.75); border-radius: 50%; background: rgb(18 20 22 / 0.7); color: transparent; }
 .tick .icon { width: 14px; height: 14px; stroke-width: 3; }
 [aria-selected='true'] .tick { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }

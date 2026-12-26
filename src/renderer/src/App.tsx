@@ -14,7 +14,7 @@ import { FirstRun, Loading, Notices, State, Toasts, type Notice } from './compon
 import { Toolbar } from './components/Toolbar'
 import { gameCount, STORES } from './format'
 import {
-  checkCollectionName, compareNames, countChoices, countGames, countGenreChoices, filterGames, filterRules, filtersFor, gamesInView, hasGenre, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove,
+  checkCollectionName, compareNames, countChoices, countGames, countGenreChoices, filterGames, filtersFor, gamesInView, gamesWithHdr, hasGenre, isFiltering, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove,
   RECENT_DAYS, rulesForView, sortGames, type Edit, type Filters, type Flag, type Selection, type Sort, type View
 } from './library'
 import { loadPrefs, savePrefs, type Prefs } from './prefs'
@@ -60,9 +60,9 @@ interface GameMenu {
 
 const STEAM_HINT = 'steam-hint'
 const UNDO = 'Undo'
-const CONTROLS = ['players', 'indie', 'finished', 'playtime', 'store', 'install'] as const
+const CONTROLS = ['players', 'indie', 'finished', 'hdr', 'playtime', 'store', 'install'] as const
 /** Every filter set to something, to see which ones a view turns off. */
-const ALL_SET: Filters = { ...NO_FILTERS, store: 'steam', install: 'installed', finished: 'finished', playtime: 'none', players: 'single', indie: 'indie' }
+const ALL_SET: Filters = { ...NO_FILTERS, store: 'steam', install: 'installed', finished: 'finished', playtime: 'none', players: 'single', indie: 'indie', hdr: 'on' }
 const FLAG_TEXT: Record<Flag, [on: string, off: string]> = {
   finished: ['marked as finished', 'marked as not finished'],
   favourite: ['added to favourites', 'removed from favourites'],
@@ -102,7 +102,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const members = useMemo(() => collectionMembers(collections, games, userData, today), [collections, games, userData, today])
   /** The games whose collections turn HDR on. */
   const hdrDefaults = useMemo(() => new Set(collections.flatMap(({ name, hdr }) => (hdr ? [...members.get(name)!] : []))), [collections, members])
-  const usesHdr = (id: string) => userData[id]?.hdr ?? hdrDefaults.has(id)
+  const withHdr = useMemo(() => gamesWithHdr(games, collections, userData, today), [games, collections, userData, today])
+  const usesHdr = (id: string) => withHdr.has(id)
   const counts = useMemo(() => countGames(games, userData, today), [games, userData, today])
   const byId = useMemo(() => new Map(games.map((game) => [game.id, game])), [games])
 
@@ -112,15 +113,15 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const view: View = saved.kind === 'collection' && !collection ? { kind: 'library' } : saved
   const viewKey = view.kind === 'collection' ? `collection:${view.name}` : view.kind
   const applied = useMemo(() => filtersFor(view, filters), [viewKey, filters])
-  const filtered = filterRules(applied).length > 0
+  const filtered = isFiltering(applied)
   const sort = view.kind === 'recent' ? prefs.recentSort : prefs.sort
   const setSort = (next: Sort) => patchPrefs(view.kind === 'recent' ? { recentSort: next } : { sort: next })
 
   const viewed = useMemo(() => gamesInView(games, userData, view, members, today), [games, userData, viewKey, members, today])
-  const shown = useMemo(() => sortGames(filterGames(viewed, userData, applied, today), sort), [viewed, userData, applied, sort, today])
-  const genres = useMemo(() => countGenreChoices(viewed, userData, applied, today), [viewed, userData, applied, today])
+  const shown = useMemo(() => sortGames(filterGames(viewed, userData, applied, today, withHdr), sort), [viewed, userData, applied, sort, today, withHdr])
+  const genres = useMemo(() => countGenreChoices(viewed, userData, applied, today, withHdr), [viewed, userData, applied, today, withHdr])
   const genresKnown = useMemo(() => games.some(hasGenre), [games])
-  const choices = useMemo(() => countChoices(viewed, userData, applied, today), [viewed, userData, applied, today])
+  const choices = useMemo(() => countChoices(viewed, userData, applied, today, withHdr), [viewed, userData, applied, today, withHdr])
   const open = openId === undefined ? undefined : byId.get(openId)
 
   // Changes reach only the selected games that are on show.
@@ -281,7 +282,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const saveView = () => {
     const automatic = rulesForView(view, collections, filters)
     if (automatic) return setDialog({ kind: 'saveView', automatic, excluded: collection ? excludedFrom(collection.name) : [] })
-    const why = collection && !collection.automatic ? `${collection.name} is filled by hand`
+    const why = applied.hdr !== 'any' ? 'a collection can turn on HDR itself, so its rules cannot ask about it'
+      : collection && !collection.automatic ? `${collection.name} is filled by hand`
       : collection?.automatic?.match === 'any' ? `${collection.name} matches any of several rules`
       : 'the filters need more rules than a collection can have'
     setDialog({ kind: 'saveCopy', ids: shown.map(({ id }) => id), why })
@@ -453,6 +455,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
                 resetKey={JSON.stringify([viewKey, applied, sort, prefs.layout])}
                 games={shown}
                 userData={userData}
+                withHdr={withHdr}
                 layout={prefs.layout}
                 coverSize={prefs.coverSize}
                 sort={sort}
