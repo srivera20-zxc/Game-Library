@@ -1,0 +1,101 @@
+// Opens the app, or a mockup, on its own Windows desktop, so nothing appears on the user's screens.
+//   node factory/tools/look.mjs <steps.json>
+// steps.json:
+//   { "open": "app" or "factory/mockups/GL-001.html", "profile": "end-user", "wait": 8,
+//     "steps": [{ "js": "expression or (async () => {...})()", "shot": "name.png", "wait": 1 }] }
+// Every part of a step is optional. Results are printed and pictures go to factory/.work/shots.
+// The app runs from out/, so build first. Its data lives in factory/.work/profiles, never in the user's own profile.
+import { spawn } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const tools = dirname(fileURLToPath(import.meta.url))
+const root = resolve(tools, '../..')
+const work = join(root, 'factory/.work')
+const { open = 'app', profile = 'default', wait = open === 'app' ? 8 : 1, steps = [] } = JSON.parse(readFileSync(process.argv[2], 'utf8'))
+if (!/^[a-z0-9-]+$/.test(profile)) throw new Error('A profile name has only small letters, digits and hyphens.')
+
+// These would start, install or remove real games, or touch the user's Steam key.
+const FORBIDDEN = /runAction|setSteamApiKey|disconnectSteam|openSteamKeyPage/
+for (const { js = '' } of steps) if (FORBIDDEN.test(js)) throw new Error('A step may not start, install or remove games, or touch the Steam key.')
+const GUARD = `(() => {
+  const no = /^(Play|Install|Add key|Disconnect)$|^(Uninstall|Open) /
+  const stop = (event) => {
+    const control = event.target instanceof Element && event.target.closest('button, [role=menuitem], a')
+    const name = control && (control.getAttribute('aria-label') || control.textContent || '').trim()
+    if (!control || !no.test(name)) return
+    event.preventDefault(); event.stopImmediatePropagation()
+    console.warn('look.mjs blocked: ' + name)
+  }
+  for (const type of ['click', 'submit']) window.addEventListener(type, stop, true)
+})()`
+
+const shots = join(work, 'shots')
+const data = join(work, 'profiles', open === 'app' ? profile : 'mockups')
+for (const folder of [shots, data]) mkdirSync(folder, { recursive: true })
+const port = 9400 + Math.floor(Math.random() * 500)
+const pidFile = join(work, `run-${port}.pid`)
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+const target = open === 'app' ? root : join(tools, 'page')
+const args = [`"${target}"`, `"--user-data-dir=${data}"`, `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1', '--disable-features=CalculateNativeWinOcclusion',
+  ...(open === 'app' ? [] : [`"--page=${pathToFileURL(resolve(root, open)).href}"`])].join(' ')
+const desk = spawn('powershell', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', join(tools, 'desk.ps1'), pidFile, join(root, 'node_modules/electron/dist/electron.exe'), args],
+  { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+let output = ''
+desk.stdout.on('data', (text) => (output += text))
+desk.stderr.on('data', (text) => (output += text))
+
+try {
+  let page
+  for (let i = 0; i < 60 && !page && desk.exitCode === null; i++) {
+    await sleep(300)
+    try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(({ type }) => type === 'page') } catch {}
+  }
+  if (!page) throw new Error('No page opened.')
+  const socket = new WebSocket(page.webSocketDebuggerUrl)
+  await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail })
+  let id = 0
+  const waiting = new Map()
+  socket.onmessage = ({ data: text }) => {
+    const message = JSON.parse(text)
+    waiting.get(message.id)?.(message)
+    const { method, params } = message
+    if (method === 'Runtime.exceptionThrown') console.log('PAGE ERROR', params.exceptionDetails.exception?.description ?? params.exceptionDetails.text)
+    if (method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(params.type)) console.log('CONSOLE', params.args.map(({ value }) => value).join(' ').slice(0, 300))
+  }
+  const send = (method, params = {}) => Promise.race([
+    new Promise((done) => { waiting.set(++id, done); socket.send(JSON.stringify({ id, method, params })) }),
+    sleep(20_000).then(() => ({ error: { message: 'Timed out.' } }))
+  ])
+  const run = async (expression) => {
+    const { result, error } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
+    if (error || result.exceptionDetails) return `ERROR ${error?.message ?? result.exceptionDetails.exception?.description ?? result.exceptionDetails.text}`
+    return result.result.value
+  }
+  await send('Runtime.enable')
+  await sleep(wait * 1000)
+  if (open === 'app') await run(GUARD)
+  for (const [i, step] of steps.entries()) {
+    if (step.js) console.log(`step ${i + 1}:`, JSON.stringify(await run(step.js)))
+    await sleep((step.wait ?? 0.5) * 1000)
+    if (step.shot) {
+      const { result, error } = await send('Page.captureScreenshot', { format: 'png' })
+      const file = join(shots, basename(step.shot))
+      if (result) writeFileSync(file, Buffer.from(result.data, 'base64'))
+      console.log(result ? `picture: ${file}` : `no picture: ${error.message}`)
+    }
+  }
+  void run('window.close()')
+} catch (error) {
+  console.log('FAILED', error.message)
+  process.exitCode = 1
+}
+await Promise.race([new Promise((done) => (desk.exitCode === null ? desk.once('exit', done) : done())), sleep(8000)])
+if (desk.exitCode === null && existsSync(pidFile)) {
+  try { process.kill(Number(readFileSync(pidFile, 'utf8'))) } catch {}
+  await sleep(1000)
+}
+if (output.trim()) console.log(output.trim())
+rmSync(pidFile, { force: true })
+process.exit()

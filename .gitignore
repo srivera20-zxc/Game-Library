@@ -22,4 +22,7 @@ xbox-sizes.json
 window.json
 
 *.log
-.claude/
+.claude/*
+!.claude/agents/
+!.claude/skills/
+factory/.work/

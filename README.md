@@ -100,3 +100,7 @@ Syncing uses PowerShell too, apart from HDR: the app asks it for the list of ins
 - Epic marks few games as indie, so many small Epic games are "not known".
 - Epic's store button opens a search for the game's title.
 - There are no automatic updates. Run a newer installer to update.
+
+## The factory
+
+New work goes through `factory/`: agents use the app and write requests, the requests become backlog items with mockups, and only the items that the owner approves are built. See `factory/README.md`.
