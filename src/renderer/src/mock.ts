@@ -97,6 +97,7 @@ const all = (...rules: CollectionRule[]): Collection['automatic'] => ({ match: '
 const SAMPLE: Collection[] = [
   { name: 'Co-op', hdr: true },
   { name: 'Backlog', automatic: all({ field: 'playtime', is: 'atMost', minutes: 120 }, { field: 'finished', is: false }) },
+  { name: 'Try next', gamePass: true, automatic: all({ field: 'finished', is: false }, { field: 'installed', is: false }) },
   { name: 'Quick puzzles', automatic: { match: 'any', rules: [{ field: 'genre', anyOf: ['Puzzle', 'Platformer'] }, { field: 'title', contains: 'balatro' }] } }
 ]
 /** Different rules, for timing many automatic collections at once. */

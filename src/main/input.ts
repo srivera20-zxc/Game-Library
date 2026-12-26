@@ -33,7 +33,7 @@ export function readCollectionName(value: unknown): string {
 }
 
 export function readCollection(value: unknown): Collection {
-  const { name } = readFields(value, ['name', 'automatic', 'hdr'])
+  const { name } = readFields(value, ['name', 'automatic', 'hdr', 'gamePass'])
   readCollectionName(name)
   const collection = parseCollection(value)
   if (!collection) throw new InvalidInput('One of the rules is not valid.')

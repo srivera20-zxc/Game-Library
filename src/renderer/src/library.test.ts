@@ -321,7 +321,7 @@ describe('changing many games', () => {
   it('lists the games that are not in a collection, and the ones forced in', () => {
     const list = [game('left', { title: 'B' }), game('left2', { title: 'A' }), game('in'), game('forced'), game('removed'), game('hidden'), game('tool', { kind: 'extra' }), game('pass', { store: 'xbox', access: 'gamepass', installed: false })]
     const data: UserData = { forced: { collections: ['Here'] }, removed: { excludedFrom: ['here'] }, hidden: { hidden: true } }
-    const { removed, leftOut, forced } = notInCollection('Here', new Set(['in', 'forced']), list, data)
+    const { removed, leftOut, forced } = notInCollection({ name: 'Here' }, new Set(['in', 'forced']), list, data)
     expect([removed, leftOut, forced].map((games) => games.map(({ id }) => id))).toEqual([['removed'], ['left2', 'left'], ['forced']])
   })
   it('moves a game out of one collection and into the other', () => {

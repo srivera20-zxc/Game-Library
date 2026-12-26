@@ -142,6 +142,10 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var
 .nav-collection .menu-anchor { position: absolute; right: 5px; top: 3px; opacity: 0; }
 .nav-collection:is(:hover, :focus-within) .menu-anchor { opacity: 1; }
 .nav-collection:is(:hover, :focus-within) .nav-count { visibility: hidden; }
+/* Under the Game Pass catalogue. */
+.nav-sub { padding-left: var(--space-5); }
+.nav-new { color: var(--muted); }
+.nav-new:hover { color: var(--text); }
 .nav-hidden { margin-top: var(--space-4); }
 .sidebar-footer { padding: var(--space-2); border-top: 1px solid var(--line); }
 

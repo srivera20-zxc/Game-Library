@@ -1,5 +1,5 @@
 /** Rules in words, and ready-made ones. */
-import { CAN_BE_UNKNOWN, checkRules, createMatcher, isCatalogueOnly, isNeverPlayed, LIMITS, sameName, type Automatic, type RuleField, LENGTHS, VR } from '../../shared/collections'
+import { CAN_BE_UNKNOWN, checkRules, createMatcher, isCatalogueOnly, isNeverPlayed, LIMITS, sameName, type Automatic, type RuleField, type ScopedRules, LENGTHS, VR } from '../../shared/collections'
 import { isSetAside } from '../../shared/extras'
 import type { CollectionRule, Game, UserGameData } from '../../shared/types'
 import { capitalise, formatDay, formatLastPlayed, formatLength, formatModes, formatPlaytime, formatSize, storeLabel, LENGTHS_TEXT, listed, PLAYERS_TEXT, STORES, VR_TEXT } from './format'
@@ -155,15 +155,16 @@ const STARTING_POINTS: { name: string; automatic: Automatic; works?: (game: Game
   { name: 'Recently added', automatic: all({ field: 'added', is: 'within', days: 30 }), works: (game) => game.addedAt !== undefined }
 ]
 
-export function startingPoints(games: Game[], userData: UserData, now: number): { ready: StartingPoint[]; genres: StartingPoint[] } {
+/** `gamePass`: as in ScopedRules. */
+export function startingPoints(games: Game[], userData: UserData, now: number, gamePass = false): { ready: StartingPoint[]; genres: StartingPoint[] } {
   const count = (automatic: Automatic) => {
-    const matcher = createMatcher(automatic, now)
+    const matcher = createMatcher({ ...automatic, gamePass }, now)
     return games.filter((game) => matcher.check(game, userData[game.id]) === 'in').length
   }
   const ready = STARTING_POINTS.map(({ works, ...point }) => ({ ...point, works, count: count(point.automatic) }))
     .filter(({ works, count }) => (works ? games.some(works) : count > 0))
     .map(({ name, automatic, count }) => ({ name, automatic, count }))
-  const genres = countGenres(games.filter((game) => !isCatalogueOnly(game) && !isSetAside(game, userData[game.id])))
+  const genres = countGenres(games.filter((game) => (gamePass || !isCatalogueOnly(game)) && !isSetAside(game, userData[game.id])))
     .slice(0, 12)
     .map(({ name, count }) => ({ name, automatic: all({ field: 'genre', anyOf: [name] }), count }))
   return { ready, genres }
@@ -193,8 +194,8 @@ export interface Narrowing {
 export const sameRule = (a: CollectionRule, b: CollectionRule): boolean => JSON.stringify({ ...a, orUnknown: undefined }) === JSON.stringify({ ...b, orUnknown: undefined })
 
 /** Rules to add with one click. Those that would leave no games, or change nothing, are left out. */
-export function narrowings(rules: CollectionRule[], games: Game[], userData: UserData, now: number): Narrowing[] {
-  const gamesFor = (tried: CollectionRule[]) => previewRules(all(...tried), games, userData, now).games
+export function narrowings(rules: CollectionRule[], games: Game[], userData: UserData, now: number, gamePass = false): Narrowing[] {
+  const gamesFor = (tried: CollectionRule[]) => previewRules({ ...all(...tried), gamePass }, games, userData, now).games
   const current = gamesFor(rules)
   // A genre that is on stays in the list, even when it is no longer among the most common.
   const genres = countGenres(current).slice(0, 5).map(({ name }): CollectionRule => ({ field: 'genre', anyOf: [name] }))
@@ -283,7 +284,7 @@ export interface Preview {
   catalogue: number
 }
 
-export function previewRules(automatic: Automatic, games: Game[], userData: UserData, now: number): Preview {
+export function previewRules(automatic: ScopedRules, games: Game[], userData: UserData, now: number): Preview {
   const matcher = createMatcher(automatic, now)
   const found: Game[] = []
   const missing = new Map<RuleField, number>()

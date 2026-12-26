@@ -37,7 +37,7 @@ interface Props {
   onSync: () => void
   /** Missing when DLSS 5 Manager is not on this PC. */
   onDlssManager: (() => void) | undefined
-  onCreate: () => void
+  onCreate: (gamePass: boolean) => void
   onEdit: (collection: Collection) => void
   onRename: (collection: Collection) => void
   onDelete: (collection: Collection) => void
@@ -54,6 +54,20 @@ export function Sidebar({ view, counts, collections, members, statuses, now, ver
       </button>
     )
   }
+  const list = (shown: Collection[]) => shown.map((collection) => {
+    const { name, automatic } = collection
+    return (
+      <li key={name} className="nav-collection">
+        {item({ kind: 'collection', name }, name, automatic ? 'automatic' : 'folder', members.get(name)?.size ?? 0, automatic && `${name}. Updates by itself: ${describeRules(automatic)}`)}
+        <Menu label={`Options for ${name}`} items={[
+          { label: automatic ? 'Edit rules' : 'Add rules', onSelect: () => onEdit(collection) },
+          { label: 'Rename', onSelect: () => onRename(collection) },
+          { label: 'Delete', onSelect: () => onDelete(collection) }
+        ]} />
+      </li>
+    )
+  })
+  const own = collections.filter(({ gamePass }) => !gamePass)
   const syncing = statuses.some((status) => status.syncing)
   const synced = statuses.flatMap((status) => status.lastSyncAt ?? []).sort().at(-1)
 
@@ -61,26 +75,18 @@ export function Sidebar({ view, counts, collections, members, statuses, now, ver
     <nav className="sidebar" aria-label="Library">
       <div className="sidebar-scroll">
         <ul>{MAIN.map(({ kind, label, icon }) => <li key={kind}>{item({ kind }, label, icon, counts[kind])}</li>)}</ul>
+        <ul className="nav-sub" aria-label="Game Pass collections">
+          {list(collections.filter(({ gamePass }) => gamePass))}
+          <li>
+            <button type="button" className="nav-item nav-new" title="A collection of games from the Game Pass catalogue" onClick={() => onCreate(true)}><Icon name="plus" /><span className="nav-label">New collection</span></button>
+          </li>
+        </ul>
         <div className="sidebar-heading">
           <h2>Collections</h2>
-          <button type="button" className="icon-button" aria-label="New collection" title="New collection" onClick={onCreate}><Icon name="plus" /></button>
+          <button type="button" className="icon-button" aria-label="New collection" title="New collection" onClick={() => onCreate(false)}><Icon name="plus" /></button>
         </div>
-        {collections.length === 0 && <p className="sidebar-note">Group games by genre, playtime and more. They fill themselves.</p>}
-        <ul>
-          {collections.map((collection) => {
-            const { name, automatic } = collection
-            return (
-              <li key={name} className="nav-collection">
-                {item({ kind: 'collection', name }, name, automatic ? 'automatic' : 'folder', members.get(name)?.size ?? 0, automatic && `${name}. Updates by itself: ${describeRules(automatic)}`)}
-                <Menu label={`Options for ${name}`} items={[
-                  { label: automatic ? 'Edit rules' : 'Add rules', onSelect: () => onEdit(collection) },
-                  { label: 'Rename', onSelect: () => onRename(collection) },
-                  { label: 'Delete', onSelect: () => onDelete(collection) }
-                ]} />
-              </li>
-            )
-          })}
-        </ul>
+        {own.length === 0 && <p className="sidebar-note">Group games by genre, playtime and more. They fill themselves.</p>}
+        <ul>{list(own)}</ul>
         <ul className="nav-hidden">{ASIDE.map(({ kind, label, icon }) => <li key={kind}>{item({ kind }, label, icon, counts[kind])}</li>)}</ul>
       </div>
       <div className="sidebar-footer">

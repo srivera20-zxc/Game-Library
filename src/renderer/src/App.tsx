@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { collectionMembers, createMatcher, isExcluded, reasons, sameName, startOfDay, type Automatic } from '../../shared/collections'
+import { collectionMembers, createMatcher, isExcluded, isGamePass, reasons, rulesOf, sameName, startOfDay, type Automatic } from '../../shared/collections'
 import { isExtra } from '../../shared/extras'
 import type { Collection, Game, GameAction, LibraryApi, LibrarySnapshot, Result } from '../../shared/types'
 import { CollectionEditor } from './components/CollectionEditor'
@@ -46,14 +46,14 @@ export function App({ api }: { api: LibraryApi }) {
 
 type OpenDialog =
   /** `excluded`: games that the rules should skip. */
-  | { kind: 'create'; automatic?: Automatic; excluded?: string[] }
+  | { kind: 'create'; automatic?: Automatic; excluded?: string[]; gamePass: boolean }
   | { kind: 'edit'; collection: Collection }
   | { kind: 'excluded'; collection: Collection }
   /** `ids`: games to put in the new collection. `from`: the one they leave. */
-  | { kind: 'createWith'; ids: string[]; from?: Collection }
-  | { kind: 'saveView'; automatic: Automatic; excluded: string[] }
+  | { kind: 'createWith'; ids: string[]; from?: Collection; gamePass: boolean }
+  | { kind: 'saveView'; automatic: Automatic; excluded: string[]; gamePass: boolean }
   /** `why`: what keeps the games shown from being rules. */
-  | { kind: 'saveCopy'; ids: string[]; why: string }
+  | { kind: 'saveCopy'; ids: string[]; why: string; gamePass: boolean }
   | { kind: 'rename'; collection: Collection }
   | { kind: 'delete'; collection: Collection }
   | { kind: 'uninstall'; game: Game }
@@ -237,7 +237,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     if (edit.ids.length > 0) void apply(edit, on ? 'set to turn on HDR' : 'set to start without HDR')
   }
   /** Whether the rules of a collection match a game, leaving aside exclusions. `leaving`: once it is out of that collection, which can be all that makes it a game. */
-  const matching = (automatic: Collection['automatic'], leaving?: string) => {
+  const matching = (target: Collection | undefined, leaving?: string) => {
+    const automatic = target && rulesOf(target)
     const matcher = automatic && createMatcher(automatic, today)
     return (id: string) => {
       const data = userData[id]
@@ -246,30 +247,34 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     }
   }
   const addToCollection = (ids: string[], name: string) => {
-    const edit = planMembership(userData, ids, name, true, matching(collections.find((other) => other.name === name)?.automatic))
+    const edit = planMembership(userData, ids, name, true, matching(collections.find((other) => other.name === name)))
     if (edit.ids.length > 0) return apply(edit, `added to ${name}`, { note: moveNote(edit) })
     return run('already-there', async () => ({ ok: true }), `Already added to ${name}.`)
   }
   const removeFromCollection = (ids: string[], from: Collection) => {
-    const { name, automatic } = from
-    const byRules = matching(automatic)
+    const { name } = from
+    const byRules = matching(from)
     const edit = planMembership(userData, ids, name, false, byRules)
     if (edit.ids.length === 0) return
     void apply(edit, `removed from ${name}`, { note: moveNote(edit) ?? (edit.ids.some(byRules) ? `The rules will skip ${edit.ids.length === 1 ? 'it' : 'them'} from now on.` : undefined) })
   }
   const moveToCollection = (ids: string[], from: Collection, to: Collection) => {
-    const byRules = matching(from.automatic)
-    const edit = planMove(userData, ids, { name: from.name, byRules }, { name: to.name, byRules: matching(to.automatic, from.name) })
+    const byRules = matching(from)
+    const edit = planMove(userData, ids, { name: from.name, byRules }, { name: to.name, byRules: matching(to, from.name) })
     if (edit.ids.length === 0) return
     void apply(edit, `moved from ${from.name} to ${to.name}`, edit.ids.some(byRules) ? { note: `The rules of ${from.name} will skip ${edit.ids.length === 1 ? 'it' : 'them'} from now on.` } : {})
   }
+  /** New collections made here belong under the Game Pass catalogue. */
+  const inGamePass = view.kind === 'gamepass' || collection?.gamePass === true
+  const allGamePass = (ids: string[]) => ids.every((id) => isGamePass(byId.get(id)!))
+  const offeredFor = (ids: string[]) => (allGamePass(ids) ? collections : collections.filter(({ gamePass }) => !gamePass))
   const moveItems = (ids: string[], from: Collection): MenuItem[] => [
-    { label: 'New collection…', icon: 'plus', onSelect: () => setDialog({ kind: 'createWith', ids, from }) },
-    ...collections.filter((other) => other !== from).map((to): MenuItem => ({ label: to.name, icon: to.automatic ? 'automatic' : 'folder', onSelect: () => moveToCollection(ids, from, to) }))
+    { label: 'New collection…', icon: 'plus', onSelect: () => setDialog({ kind: 'createWith', ids, from, gamePass: inGamePass && allGamePass(ids) }) },
+    ...offeredFor(ids).filter((other) => other !== from).map((to): MenuItem => ({ label: to.name, icon: to.automatic ? 'automatic' : 'folder', onSelect: () => moveToCollection(ids, from, to) }))
   ]
   const excludedFrom = (name: string) => games.filter(({ id }) => isExcluded(name, userData[id])).map(({ id }) => id)
   const collectionItems = (ids: string[], offered: Collection[]): MenuItem[] => [
-    { label: 'New collection…', icon: 'plus', onSelect: () => setDialog({ kind: 'createWith', ids }) },
+    { label: 'New collection…', icon: 'plus', onSelect: () => setDialog({ kind: 'createWith', ids, gamePass: inGamePass && allGamePass(ids) }) },
     ...offered.map(({ name, automatic }): MenuItem => ({ label: name, icon: automatic ? 'automatic' : 'folder', onSelect: () => void addToCollection(ids, name) }))
   ]
 
@@ -308,12 +313,14 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   }
   const saveView = () => {
     const automatic = rulesForView(view, collections, filters)
-    if (automatic) return setDialog({ kind: 'saveView', automatic, excluded: collection ? excludedFrom(collection.name) : [] })
+    // Being in Game Pass is a given there, so it needs no rule.
+    const rules = automatic?.rules.filter(({ field }) => !inGamePass || field !== 'gamePass') ?? []
+    if (automatic && rules.length > 0) return setDialog({ kind: 'saveView', gamePass: inGamePass, automatic: { ...automatic, rules }, excluded: collection ? excludedFrom(collection.name) : [] })
     const why = applied.hdr !== 'any' ? 'a collection can turn on HDR itself, so its rules cannot ask about it'
       : collection && !collection.automatic ? `${collection.name} is filled by hand`
       : collection?.automatic?.match === 'any' ? `${collection.name} matches any of several rules`
       : 'the filters need more rules than a collection can have'
-    setDialog({ kind: 'saveCopy', ids: shown.map(({ id }) => id), why })
+    setDialog({ kind: 'saveCopy', gamePass: inGamePass, ids: shown.map(({ id }) => id), why })
   }
 
   const steam = statuses.find(({ store }) => store === 'steam')
@@ -395,7 +402,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   function gameMenuItems({ game, anchor, step }: GameMenu): MenuItem[] {
     const many = selecting && selectedIds.includes(game.id) && selectedIds.length > 1
     const ids = many ? selectedIds : [game.id]
-    if (step === 'collections') return collectionItems(ids, collections)
+    if (step === 'collections') return collectionItems(ids, offeredFor(ids))
     if (step === 'move' && collection) return moveItems(ids, collection)
     const installed = ids.filter((id) => byId.get(id)?.installed)
     const allHdr = installed.every(usesHdr)
@@ -428,6 +435,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     return [...forOne, ...shared, selectOne]
   }
 
+  /** Whether the collection in the editor is one of Game Pass. */
+  const editing = dialog?.kind === 'edit' ? dialog.collection.gamePass === true : dialog?.kind === 'create' && dialog.gamePass
   const selectedInstalled = selectedIds.filter((id) => byId.get(id)?.installed)
   const allSelected = (flag: Flag) => selectedIds.length > 0 && selectedIds.every((id) => userData[id]?.[flag] === true)
 
@@ -446,7 +455,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         onVersion={() => setDialog({ kind: 'changelog' })}
         onSync={syncAll}
         onDlssManager={snapshot.dlssManager ? () => void run('dlssManager', () => api.openDlssManager()) : undefined}
-        onCreate={() => setDialog({ kind: 'create' })}
+        onCreate={(gamePass) => setDialog({ kind: 'create', gamePass })}
         onEdit={(target) => setDialog({ kind: 'edit', collection: target })}
         onRename={(target) => setDialog({ kind: 'rename', collection: target })}
         onDelete={(target) => setDialog({ kind: 'delete', collection: target })}
@@ -536,8 +545,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
                 status={statuses.find((status) => status.store === open.store)}
                 memberships={collections
                   .filter(({ name }) => members.get(name)?.has(open.id))
-                  .map((target) => ({ collection: target, because: target.automatic && !isExcluded(target.name, userData[open.id]) ? reasons(target.automatic, open, userData[open.id], today) : [] }))}
-                addTo={collectionItems([open.id], collections.filter(({ name }) => !members.get(name)?.has(open.id)))}
+                  .map((target) => ({ collection: target, because: target.automatic && !isExcluded(target.name, userData[open.id]) ? reasons(rulesOf(target)!, open, userData[open.id], today) : [] }))}
+                addTo={collectionItems([open.id], offeredFor([open.id]).filter(({ name }) => !members.get(name)?.has(open.id)))}
                 hdr={{
                   on: usesHdr(open.id),
                   from: collections.filter(({ name, hdr }) => hdr && members.get(name)?.has(open.id)).map(({ name }) => name),
@@ -561,7 +570,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
               total={shown.length}
               all={{ favourite: allSelected('favourite'), finished: allSelected('finished'), hidden: allSelected('hidden'), hdr: selectedInstalled.every(usesHdr) }}
               installed={selectedInstalled.length > 0}
-              collections={collectionItems(selectedIds, collections)}
+              collections={collectionItems(selectedIds, offeredFor(selectedIds))}
               onFlag={(flag, on) => (flag === 'hdr' ? setHdr(selectedInstalled, on) : setFlag(selectedIds, flag, on))}
               moveTo={collection && moveItems(selectedIds, collection)}
               onRemove={collection && (() => removeFromCollection(selectedIds, collection))}
@@ -589,7 +598,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         <CollectionEditor
           {...(dialog.kind === 'edit' ? { current: dialog.collection } : { automatic: dialog.automatic })}
           excluded={dialog.kind === 'edit' ? excludedFrom(dialog.collection.name) : (dialog.excluded ?? [])}
-          games={games}
+          gamePass={editing}
+          games={editing ? games.filter(isGamePass) : games}
           userData={userData}
           names={names}
           now={today}
@@ -607,7 +617,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
           automatic={dialog.collection.automatic}
           userData={userData}
           now={today}
-          games={notInCollection(dialog.collection.name, members.get(dialog.collection.name) ?? new Set(), games, userData)}
+          games={notInCollection(dialog.collection, members.get(dialog.collection.name) ?? new Set(), games, userData)}
           onSave={(choices) => {
             closeDialog()
             const edit = planExceptions(userData, dialog.collection.name, choices)
@@ -620,7 +630,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       )}
       {dialog?.kind === 'createWith' && (
         <NameDialog title="New collection" confirm={dialog.from ? 'Create and move' : 'Create and add'} check={checkName} onClose={closeDialog}
-          onSubmit={(name) => void createCollection({ name }, dialog.ids).then((made) => { if (made && dialog.from) removeFromCollection(dialog.ids, dialog.from) })}>
+          onSubmit={(name) => void createCollection({ name, ...(dialog.gamePass && { gamePass: true }) }, dialog.ids).then((made) => { if (made && dialog.from) removeFromCollection(dialog.ids, dialog.from) })}>
           <p>{nameGames(dialog.ids)} will be in it{dialog.from && `, and no longer in ${dialog.from.name}`}. You can add rules later so that it fills itself.</p>
         </NameDialog>
       )}
@@ -630,16 +640,16 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
           confirm="Save collection"
           initial={suggestName(dialog.automatic, names)}
           check={checkName}
-          aside={<button type="button" className="link" onClick={() => setDialog({ kind: 'create', automatic: dialog.automatic, excluded: dialog.excluded })}>Edit rules first</button>}
+          aside={<button type="button" className="link" onClick={() => setDialog({ kind: 'create', automatic: dialog.automatic, excluded: dialog.excluded, gamePass: dialog.gamePass })}>Edit rules first</button>}
           onClose={closeDialog}
-          onSubmit={(name) => void createCollection({ name, automatic: dialog.automatic }, [], dialog.excluded)}
+          onSubmit={(name) => void createCollection({ name, automatic: dialog.automatic, ...(dialog.gamePass && { gamePass: true }) }, [], dialog.excluded)}
         >
           <p>It holds the games that match these rules, and updates by itself.</p>
           <ul className="rule-list">{dialog.automatic.rules.map((rule) => <li key={JSON.stringify(rule)}>{describeRule(rule)}</li>)}</ul>
         </NameDialog>
       )}
       {dialog?.kind === 'saveCopy' && (
-        <NameDialog title="Save as collection" confirm="Save collection" initial={freeName(viewTitle(view), names)} check={checkName} onClose={closeDialog} onSubmit={(name) => void createCollection({ name }, dialog.ids)}>
+        <NameDialog title="Save as collection" confirm="Save collection" initial={freeName(viewTitle(view), names)} check={checkName} onClose={closeDialog} onSubmit={(name) => void createCollection({ name, ...(dialog.gamePass && { gamePass: true }) }, dialog.ids)}>
           <p>This copies the {gameCount(dialog.ids.length)} shown now. It will not update by itself, because {dialog.why}.</p>
         </NameDialog>
       )}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { isCatalogueOnly, isInByHand, LIMITS, parseRule, type Automatic, type RuleField } from '../../../shared/collections'
+import { isCatalogueOnly, isInByHand, LIMITS, parseRule, rulesOf, type Automatic, type RuleField } from '../../../shared/collections'
 import { isSetAside } from '../../../shared/extras'
 import type { Collection, CollectionRule, Game, StoreId } from '../../../shared/types'
 import { gameCount, STORE_IDS, STORES } from '../format'
@@ -23,6 +23,8 @@ interface Props {
   automatic?: Automatic
   /** Ids of games that the rules skip. */
   excluded: string[]
+  /** It takes games from the Game Pass catalogue only. Then `games` has no others. */
+  gamePass: boolean
   games: Game[]
   userData: UserData
   names: string[]
@@ -34,8 +36,10 @@ interface Props {
 }
 
 const FIELDS = Object.entries(RULE_FIELDS) as [RuleField, (typeof RULE_FIELDS)[RuleField]][]
+/** Every game there has the same answer to the other two. */
+const GAME_PASS_FIELDS = FIELDS.filter(([field]) => field !== 'store' && field !== 'gamePass')
 
-export function CollectionEditor({ current, automatic: given, excluded: before, games, userData, names, now, checkName, onSave, onClose }: Props) {
+export function CollectionEditor({ current, automatic: given, excluded: before, gamePass, games, userData, names, now, checkName, onSave, onClose }: Props) {
   const first = given ?? current?.automatic
   const nextKey = useRef(0)
   const draft = (rule: CollectionRule): Draft => ({ key: nextKey.current++, rule })
@@ -59,16 +63,16 @@ export function CollectionEditor({ current, automatic: given, excluded: before, 
   const shownName = ownName ? name : picked && more.length === 0 ? freeName(picked.name, names)
     : picked ? suggestName({ match, rules: more }, names, picked.name)
     : complete.length > 0 ? suggestName(automatic, names) : ''
-  const starts = useMemo(() => (current ? undefined : startingPoints(games, userData, now)), [current, games, userData, now])
+  const starts = useMemo(() => (current ? undefined : startingPoints(games, userData, now, gamePass)), [current, gamePass, games, userData, now])
 
   const rulesKey = JSON.stringify(automatic)
   const genresKnown = useMemo(() => games.some(hasGenre), [games])
   const leftOut = useMemo(() => games.filter(({ id }) => excluded.includes(id)), [games, excluded])
   const offered = useMemo(() => (leftOut.length > 0 ? games.filter((game) => !leftOut.includes(game)) : games), [games, leftOut])
-  const preview = useMemo(() => previewRules(automatic, offered, userData, now), [rulesKey, offered, userData, now])
+  const preview = useMemo(() => previewRules({ ...automatic, gamePass }, offered, userData, now), [rulesKey, offered, userData, now])
   const narrow = useMemo(
     () => (starts && match === 'all' && complete.length > 0
-      ? narrowings(complete, games, userData, now).filter(({ rule }) => !picked?.automatic.rules.some((other) => sameRule(rule, other)))
+      ? narrowings(complete, games, userData, now, gamePass).filter(({ rule }) => !picked?.automatic.rules.some((other) => sameRule(rule, other)))
       : []),
     [starts, picked, rulesKey, games, userData, now]
   )
@@ -80,7 +84,7 @@ export function CollectionEditor({ current, automatic: given, excluded: before, 
   const extra = byHand.filter((game) => !inRules.has(game))
   const shown = [...extra, ...preview.games]
   const leaving = useMemo(
-    () => (current?.automatic ? previewRules(current.automatic, games, userData, now).games.filter((game) => !before.includes(game.id) && !isInByHand(current.name, userData[game.id])) : []),
+    () => (current?.automatic ? previewRules(rulesOf(current)!, games, userData, now).games.filter((game) => !before.includes(game.id) && !isInByHand(current.name, userData[game.id])) : []),
     [current, before, games, userData, now]
   )
 
@@ -112,8 +116,8 @@ export function CollectionEditor({ current, automatic: given, excluded: before, 
   const genresFor = (key: number): GenreCount[] => {
     const others = match === 'all' ? drafts.filter((other) => other.key !== key).flatMap(({ rule }) => parseRule(rule) ?? []) : []
     const candidates = others.length > 0
-      ? previewRules({ match, rules: others }, games, userData, now).games
-      : games.filter((game) => !isCatalogueOnly(game) && !isSetAside(game, userData[game.id]))
+      ? previewRules({ match, rules: others, gamePass }, games, userData, now).games
+      : games.filter((game) => (gamePass || !isCatalogueOnly(game)) && !isSetAside(game, userData[game.id]))
     return countGenres(candidates)
   }
 
@@ -126,7 +130,7 @@ export function CollectionEditor({ current, automatic: given, excluded: before, 
   const submit = () => {
     const checked = checkName(shownName)
     if (!checked.ok) return setError(checked.error)
-    const options = hdr ? { hdr } : {}
+    const options = { ...(hdr && { hdr }), ...(gamePass && { gamePass }) }
     if (!byRules) return onSave({ name: checked.name, ...options }, keepGames ? leaving.map(({ id }) => id) : [], excluded)
     const open = drafts.find(({ rule }) => !parseRule(rule))
     if (open) return setError(`Finish the ${RULE_FIELDS[open.rule.field].label.toLowerCase()} rule, or remove it.`)
@@ -135,7 +139,7 @@ export function CollectionEditor({ current, automatic: given, excluded: before, 
   }
 
   return (
-    <Dialog wide title={current ? `Edit “${current.name}”` : 'New collection'} confirm={current ? 'Save' : 'Create collection'} error={error} onConfirm={submit} onClose={onClose}
+    <Dialog wide title={current ? `Edit “${current.name}”` : gamePass ? 'New Game Pass collection' : 'New collection'} confirm={current ? 'Save' : 'Create collection'} error={error} onConfirm={submit} onClose={onClose}
       aside={byRules && <p className="editor-count" role="status"><strong>{gameCount(shown.length)}</strong> right now</p>}>
       {starts && (
         <section className="starts" aria-label="Starting points">
@@ -178,18 +182,18 @@ export function CollectionEditor({ current, automatic: given, excluded: before, 
             </div>
             <ul>
               {drafts.map(({ key, rule }) => (
-                <RuleRow key={key} isNew={key === added} rule={rule} genres={rule.field === 'genre' ? genresFor(key) : []} genresKnown={genresKnown} invalid={error !== '' && !parseRule(rule)} onChange={(next) => setRule(key, next)} onRemove={() => change(drafts.filter((other) => other.key !== key))} />
+                <RuleRow key={key} fields={gamePass ? GAME_PASS_FIELDS : FIELDS} isNew={key === added} rule={rule} genres={rule.field === 'genre' ? genresFor(key) : []} genresKnown={genresKnown} invalid={error !== '' && !parseRule(rule)} onChange={(next) => setRule(key, next)} onRemove={() => change(drafts.filter((other) => other.key !== key))} />
               ))}
             </ul>
             {drafts.length < LIMITS.rules && (
-              <Menu label="Add rule" className="button compact" items={FIELDS.map(([, { label, start }]) => ({ label, onSelect: () => addRule(start) }))}>
+              <Menu label="Add rule" className="button compact" items={(gamePass ? GAME_PASS_FIELDS : FIELDS).map(([, { label, start }]) => ({ label, onSelect: () => addRule(start) }))}>
                 <Icon name="plus" />Add rule
               </Menu>
             )}
           </div>
           <section className="preview" aria-label="Preview">
             <p>
-              {complete.length === 0 ? (starts ? 'Pick a starting point or add a rule.' : 'Add a rule to fill it.') : 'It updates by itself as your games change.'}
+              {complete.length === 0 ? (starts ? 'Pick a starting point or add a rule.' : 'Add a rule to fill it.') : gamePass ? 'It updates by itself as the catalogue changes.' : 'It updates by itself as your games change.'}
               {extra.length > 0 && ` ${gameCount(extra.length)} added by hand ${extra.length === 1 ? 'stays' : 'stay'} too.`}
             </p>
             {shown.length > 0 && (
@@ -268,6 +272,7 @@ function Starts<T extends { name: string; count: number }>({ title, points, pick
 }
 
 interface RowProps {
+  fields: typeof FIELDS
   /** Added just now, so the user continues with its value. */
   isNew: boolean
   rule: CollectionRule
@@ -279,7 +284,7 @@ interface RowProps {
   onRemove: () => void
 }
 
-function RuleRow({ isNew, rule, genres, genresKnown, invalid, onChange, onRemove }: RowProps) {
+function RuleRow({ fields, isNew, rule, genres, genresKnown, invalid, onChange, onRemove }: RowProps) {
   const { label, conditions } = RULE_FIELDS[rule.field]
   const row = useRef<HTMLLIElement>(null)
   const waiting = useRef(isNew)
@@ -294,7 +299,7 @@ function RuleRow({ isNew, rule, genres, genresKnown, invalid, onChange, onRemove
   return (
     <li ref={row} className="rule" data-invalid={invalid || undefined}>
       <select aria-label="Rule" value={rule.field} onChange={(event) => onChange(RULE_FIELDS[event.target.value as RuleField].start)}>
-        {FIELDS.map(([field, info]) => <option key={field} value={field}>{info.label}</option>)}
+        {fields.map(([field, info]) => <option key={field} value={field}>{info.label}</option>)}
       </select>
       {conditions.length > 1 ? (
         <select aria-label={`${label} condition`} value={conditionOf(rule)} onChange={(event) => onChange(withCondition(rule, event.target.value))}>

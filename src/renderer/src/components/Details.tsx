@@ -55,11 +55,13 @@ export function Details(props: Props) {
           <button type="button" className="button square" aria-pressed={data.favourite === true} aria-label="Favourite" title={data.favourite ? 'Remove from favourites' : 'Add to favourites'} onClick={() => onFlag('favourite', !data.favourite)}>
             <Icon name="star" />
           </button>
+          <button type="button" className="button square" aria-label="Open store page" title="Open store page" onClick={() => onAction('openStorePage')}>
+            <Icon name="open" />
+          </button>
           <Menu
             label="More actions"
             items={[
               ...(game.installPath ? [{ label: 'Open folder', onSelect: () => onAction('openFolder') }] : []),
-              { label: 'Open store page', onSelect: () => onAction('openStorePage') },
               { label: data.hidden ? 'Show in library' : 'Hide from library', onSelect: () => onFlag('hidden', !data.hidden) },
               ...(game.installed ? [{ label: `Uninstall in ${store.uninstalls.replace('the ', '')}`, onSelect: props.onUninstall }] : [])
             ]}

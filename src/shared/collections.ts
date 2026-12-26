@@ -2,6 +2,8 @@ import { isSetAside } from './extras'
 import type { Collection, CollectionRule, Game, PlayMode, StoreId, UserGameData, LengthChoice, VrChoice } from './types'
 
 export type Automatic = NonNullable<Collection['automatic']>
+/** Rules, and where they look. `gamePass`: in the Game Pass catalogue only, but in all of it. */
+export type ScopedRules = Automatic & Pick<Collection, 'gamePass'>
 export type RuleField = CollectionRule['field']
 
 export const LIMITS = { rules: 20, name: 60, title: 100, genres: 50, minutes: 10_000_000, bytes: 2 ** 50, days: 36_500 }
@@ -46,6 +48,10 @@ function searchTitle(game: Game): string {
 
 /** Collections and genres are the same when only their case differs. */
 export const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
+
+export const isGamePass = (game: Game): boolean => game.access === 'gamepass'
+
+export const rulesOf = ({ automatic, gamePass }: Collection): ScopedRules | undefined => automatic && { ...automatic, ...(gamePass && { gamePass }) }
 
 /** In the Game Pass catalogue, but not on this PC. */
 export const isCatalogueOnly = (game: Game): boolean => game.access === 'gamepass' && !game.installed
@@ -163,7 +169,7 @@ export interface Matcher {
 }
 
 /** Works out the fixed parts of the rules once, so it can be run over a whole library. */
-export function createMatcher({ match, rules }: Automatic, now: number): Matcher {
+export function createMatcher({ match, rules, gamePass }: ScopedRules, now: number): Matcher {
   const tests = rules.map((rule) => ({ field: rule.field, asks: asksForCatalogue(rule), test: compile(rule, now) }))
   const run = (game: Game, data: UserGameData | undefined): Outcome => {
     if (tests.length === 0) return 'out'
@@ -178,8 +184,8 @@ export function createMatcher({ match, rules }: Automatic, now: number): Matcher
   return {
     matches: (game, data) => run(game, data) === 'in',
     check(game, data) {
-      if (isSetAside(game, data)) return 'out'
-      if (isCatalogueOnly(game) && !tests.some(({ asks, test }) => asks && test(game, data) === true)) return 'out'
+      if (isSetAside(game, data) || (gamePass && !isGamePass(game))) return 'out'
+      if (!gamePass && isCatalogueOnly(game) && !tests.some(({ asks, test }) => asks && test(game, data) === true)) return 'out'
       return run(game, data)
     },
     missing: (game, data) => [...new Set(tests.filter(({ test }) => test(game, data) === undefined).map(({ field }) => field))]
@@ -187,7 +193,7 @@ export function createMatcher({ match, rules }: Automatic, now: number): Matcher
 }
 
 /** The rules that put this game in the collection. */
-export function reasons(automatic: Automatic, game: Game, data: UserGameData | undefined, now: number): CollectionRule[] {
+export function reasons(automatic: ScopedRules, game: Game, data: UserGameData | undefined, now: number): CollectionRule[] {
   if (createMatcher(automatic, now).check(game, data) !== 'in') return []
   return automatic.rules.filter((rule) => compile(rule, now)(game, data) === true)
 }
@@ -217,12 +223,18 @@ export function collectionMembers(
   now: number
 ): Map<string, Set<string>> {
   const members = new Map(collections.map(({ name }) => [name, new Set<string>()]))
-  const byKey = new Map([...members].map(([name, ids]) => [name.toLowerCase(), ids]))
-  const automatic = collections.flatMap(({ name, automatic: rules }) => (rules ? [{ name, ids: members.get(name)!, matcher: createMatcher(rules, now) }] : []))
+  const byKey = new Map(collections.map(({ name, gamePass }) => [name.toLowerCase(), { ids: members.get(name)!, gamePass }]))
+  const automatic = collections.flatMap((collection) => {
+    const rules = rulesOf(collection)
+    return rules ? [{ name: collection.name, ids: members.get(collection.name)!, matcher: createMatcher(rules, now) }] : []
+  })
   for (const game of games) {
     const data = userData[game.id]
     if (isSetAside(game, data)) continue
-    for (const name of data?.collections ?? []) byKey.get(name.toLowerCase())?.add(game.id)
+    for (const name of data?.collections ?? []) {
+      const target = byKey.get(name.toLowerCase())
+      if (target && (!target.gamePass || isGamePass(game))) target.ids.add(game.id)
+    }
     for (const { name, ids, matcher } of automatic) if (!isExcluded(name, data) && matcher.check(game, data) === 'in') ids.add(game.id)
   }
   return members
@@ -326,11 +338,11 @@ export function parseCollectionName(value: unknown): string | undefined {
 
 export function parseCollection(value: unknown): Collection | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
-  if (!Object.keys(value).every((key) => ['name', 'automatic', 'hdr'].includes(key))) return undefined
+  if (!Object.keys(value).every((key) => ['name', 'automatic', 'hdr', 'gamePass'].includes(key))) return undefined
   const fields = value as Fields
   const name = parseCollectionName(fields.name)
-  if (name === undefined || (fields.hdr !== undefined && typeof fields.hdr !== 'boolean')) return undefined
-  const options = fields.hdr ? { hdr: true } : {}
+  if (name === undefined || [fields.hdr, fields.gamePass].some((option) => option !== undefined && typeof option !== 'boolean')) return undefined
+  const options = { ...(fields.hdr === true && { hdr: true }), ...(fields.gamePass === true && { gamePass: true }) }
   if (fields.automatic === undefined) return { name, ...options }
   const automatic = parseAutomatic(fields.automatic)
   return automatic && { name, automatic, ...options }

@@ -154,6 +154,8 @@ export interface Collection {
   automatic?: { match: 'all' | 'any'; rules: CollectionRule[] }
   /** Play turns on HDR for the games in it, unless a game says otherwise. */
   hdr?: boolean
+  /** Holds games from the Game Pass catalogue only, on this PC or not. */
+  gamePass?: boolean
 }
 
 export interface Settings {

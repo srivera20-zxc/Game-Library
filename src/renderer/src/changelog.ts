@@ -6,6 +6,13 @@ export interface Release {
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.4.5',
+    changes: [
+      'Make collections inside the Game Pass catalogue, with rules, exclusions and everything else that collections have.',
+      'Open store page is now a button with an arrow, next to the star in the details of a game.'
+    ]
+  },
+  {
     version: '0.4.4',
     changes: [
       'Games that are open now are marked Running, however you started them.',

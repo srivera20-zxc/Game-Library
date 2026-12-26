@@ -1,4 +1,4 @@
-import { asksForCatalogue, createMatcher, isCatalogueOnly, isExcluded, isInByHand, LIMITS, normalise, parseAutomatic, PLAYERS, sameName, startOfDay, wantsHdr, type Players, LENGTHS, VR } from '../../shared/collections'
+import { asksForCatalogue, createMatcher, isCatalogueOnly, isExcluded, isGamePass, isInByHand, LIMITS, normalise, parseAutomatic, PLAYERS, sameName, startOfDay, wantsHdr, type Players, LENGTHS, VR } from '../../shared/collections'
 import { isExtra, isSetAside } from '../../shared/extras'
 import type { Collection, CollectionRule, Game, StoreId, UserDataChange, UserGameData, LengthChoice, VrChoice } from '../../shared/types'
 
@@ -98,8 +98,11 @@ export function filterRules(filters: Filters): CollectionRule[] {
 export function rulesForView(view: View, collections: Collection[], filters: Filters): Collection['automatic'] {
   if (view.kind === 'hidden' || view.kind === 'extras' || filters.hdr !== 'any') return undefined
   let base: CollectionRule[]
+  let gamePass: boolean | undefined
   if (view.kind === 'collection') {
-    const automatic = collections.find(({ name }) => sameName(name, view.name))?.automatic
+    const collection = collections.find(({ name }) => sameName(name, view.name))
+    const automatic = collection?.automatic
+    gamePass = collection?.gamePass
     if (!automatic || (automatic.match === 'any' && automatic.rules.length > 1)) return undefined
     base = automatic.rules
   } else {
@@ -107,7 +110,7 @@ export function rulesForView(view: View, collections: Collection[], filters: Fil
   }
   const rules = [...base, ...filterRules(filtersFor(view, filters))]
   // Naming Xbox in a rule brings in the catalogue, which this view leaves out.
-  if (rules.some(asksForCatalogue) && !base.some(asksForCatalogue) && filters.finished !== 'finished') rules.push({ field: 'installed', is: true })
+  if (!gamePass && rules.some(asksForCatalogue) && !base.some(asksForCatalogue) && filters.finished !== 'finished') rules.push({ field: 'installed', is: true })
   const seen = new Set<string>()
   const unique = rules.filter((rule) => !seen.has(JSON.stringify(rule)) && seen.add(JSON.stringify(rule)))
   return parseAutomatic({ match: 'all', rules: unique })
@@ -377,17 +380,17 @@ export interface NotInCollection {
 }
 
 /** `members`: the ids of the games in the collection. */
-export function notInCollection(name: string, members: ReadonlySet<string>, games: Game[], userData: UserData): NotInCollection {
+export function notInCollection({ name, gamePass }: Pick<Collection, 'name' | 'gamePass'>, members: ReadonlySet<string>, games: Game[], userData: UserData): NotInCollection {
   const found: NotInCollection = { removed: [], leftOut: [], forced: [] }
   for (const game of games) {
     const data = userData[game.id]
     // Hidden games and tools are in no collection, whatever is chosen here.
-    if (isSetAside(game, data)) continue
+    if (isSetAside(game, data) || (gamePass && !isGamePass(game))) continue
     const exception = exceptionOf(name, data)
     if (exception === 'in') found.forced.push(game)
     else if (exception === 'out') found.removed.push(game)
     // The catalogue has hundreds of games that nobody chose, so it would bury the rest.
-    else if (!members.has(game.id) && !isCatalogueOnly(game)) found.leftOut.push(game)
+    else if (!members.has(game.id) && (gamePass || !isCatalogueOnly(game))) found.leftOut.push(game)
   }
   for (const list of Object.values(found)) list.sort((a: Game, b: Game) => compareNames(a.title, b.title))
   return found
