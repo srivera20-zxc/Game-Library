@@ -28,13 +28,14 @@ Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm st
 | File | Contents |
 | --- | --- |
 | `user-data.json` | Favourites, hidden and finished games, collections and the games excluded from them, HDR choices |
-| `settings.json` | Game Pass region and language, HDR switch |
+| `settings.json` | Game Pass region and language, HDR and playtime switches |
+| `playtime.json` | Hours and last played dates that the app counted itself |
 | `sign-in-steam.bin` | Your Steam key, encrypted for your Windows account |
 | `library-*.json`, `gamepass-catalogue.json`, `steam-lookups.json`, `xbox-sizes.json` | Copies of the last sync |
 | `window.json` | Window position |
 | `hdr.json` | Which display to turn HDR off on, while the app has it turned on |
 
-To move to another PC, copy `user-data.json` and `settings.json`. The Steam key cannot be decrypted there, so add it again.
+To move to another PC, copy `user-data.json`, `settings.json` and `playtime.json`. The Steam key cannot be decrypted there, so add it again.
 
 ## Where the games come from
 
@@ -90,12 +91,22 @@ HDR stays on, or is not turned on, in these cases:
 
 Windows offers HDR only through functions that this app cannot call directly, so it runs Windows PowerShell for about a second to change it. [Steam asks players to close PowerShell](https://help.steampowered.com/en/faqs/view/22C0-03D0-AE4B-04E8) while they play games with Valve Anti-Cheat. The app therefore ends PowerShell before it opens a game, and does not start it while Steam has a game open. It cannot tell when a game from another store, started outside this app, is open. While a game runs, the app only checks Windows' list of programs, every 10 seconds. If your PC blocks PowerShell scripts, HDR does not change.
 
-Syncing uses PowerShell too, apart from HDR: the app asks it for the list of installed Xbox games at every start, at every sync, and when an Xbox game folder changes. While Steam has a game open, the app keeps the last list instead and asks again after that game closes.
+Syncing uses PowerShell too, apart from HDR: the app asks it for the list of installed Xbox games at every start, at every sync, and when an Xbox game folder changes. While Steam has a game open, or a game that the app counts the time of, the app keeps the last list instead and asks again after that game closes.
+
+## Playtime that the app counts itself
+
+Some stores give no hours: Game Pass always, and Steam without a key. When you start such a game with Play, the app counts how long it runs. The game gets a last played date when the app first sees it running, and its hours when it closes. Its details say "Counted by this app since" and the date. As soon as the store gives its own hours, those are shown instead. The two are never added up.
+
+- To see whether the game is still open, the app checks Windows' list of programs every 10 seconds, as for HDR. It does not use PowerShell for this and does not touch the game.
+- Time while the PC sleeps does not count.
+- If you close the app during a game, the time until then counts. If the game still runs when you open the app again, it goes on from there. After a crash of the app, up to 2 minutes are missing.
+- Settings has a switch to turn this off, and a button that deletes the counted numbers.
 
 ## Known limits
 
 - The app cannot tell whether you have a Game Pass subscription, and does not list Xbox games that you bought but have not installed.
-- Xbox games have no playtime, because Microsoft does not offer it.
+- Microsoft does not offer playtime for Xbox games. The app counts it only for games that you start with Play in this app, from the day you first do so. Games started elsewhere are not counted.
+- Some Xbox games hide their program files, so the app cannot see when they close. They get a last played date from pressing Play, but no hours.
 - Epic playtime and last-played dates appear only when the launcher has saved them.
 - Epic marks few games as indie, so many small Epic games are "not known".
 - Epic's store button opens a search for the game's title.

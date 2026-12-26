@@ -33,6 +33,8 @@ export interface Game {
   playtimeMinutes?: number
   /** ISO 8601 */
   lastPlayedAt?: string
+  /** ISO 8601. Set when this app counted the playtime itself, because the store gives none. */
+  countedSince?: string
   /** Portrait cover, https only. */
   coverUrl?: string
   /** Wide art, https only. */
@@ -62,7 +64,7 @@ export type InstalledGame = Pick<Game, 'id' | 'store' | 'storeGameId' | 'title'>
   Partial<Pick<Game, 'installPath' | 'sizeBytes' | 'playtimeMinutes' | 'lastPlayedAt' | 'coverUrl' | 'heroUrl' | 'genres' | 'modes' | 'indie' | 'companies' | 'launch'>>
 
 /** What a store's online library or catalogue returned. */
-export type LibraryGame = Omit<Game, 'installed' | 'installPath' | 'sizeBytes' | 'addedAt'>
+export type LibraryGame = Omit<Game, 'installed' | 'installPath' | 'sizeBytes' | 'addedAt' | 'countedSince'>
 
 /** User-made data. Stored apart from games so a sync can never overwrite it. */
 export interface UserGameData {
@@ -126,6 +128,8 @@ export interface Settings {
   language: string
   /** Turn HDR off again after the game closes. Only if this app turned it on. */
   hdrOffAfter: boolean
+  /** Count how long games run whose store does not say. Missing means yes. */
+  countPlaytime?: boolean
 }
 
 export interface HdrState {
@@ -161,6 +165,8 @@ export interface LibrarySnapshot {
   /** The version of this app, for example `0.1.4`. */
   version?: string
   hdr?: HdrState
+  /** How many games this app has counted numbers for. */
+  countedGames?: number
   /** Problems with saved data that the user should know about, in plain language. */
   notices?: string[]
 }
@@ -182,6 +188,8 @@ export interface LibraryApi {
   /** Deletes the collection only. Its games stay in the library. */
   deleteCollection(name: string): Promise<Result>
   updateSettings(patch: Partial<Settings>): Promise<Result>
+  /** Deletes everything that this app counted itself. */
+  clearPlaytime(): Promise<Result>
   runAction(gameId: string, action: GameAction): Promise<Result>
   /** Opens Steam's key page in the user's own browser. The address is fixed in the main process. */
   openSteamKeyPage(): Promise<Result>

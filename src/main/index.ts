@@ -4,9 +4,11 @@ import { AppLibrary } from './app-library'
 import { createSteamAccount } from './auth'
 import { describeError } from './errors'
 import { HdrController } from './hdr/controller'
+import { createProcessSource } from './hdr/processes'
 import { electronScreen } from './hdr/screen'
 import { registerIpc } from './ipc'
 import { isAppUrl, isDev, PAGE_URL, registerScheme, servePage } from './page'
+import { PlaytimeCounter } from './playtime/counter'
 import { createProviders } from './providers'
 import { SteamLookup } from './providers/steam-lookup'
 import { openStore, type AppStore } from './store'
@@ -84,7 +86,14 @@ async function start(): Promise<void> {
   const store = openStore(directory)
   const steamKey = createSteamAccount(directory)
   const savedWindow = await store.window.load()
-  const hdr = new HdrController({ screen: electronScreen(screen), settings: () => library.currentSettings, file: store.hdr })
+  const playtime = await PlaytimeCounter.open({ file: store.playtime, settings: () => library.currentSettings })
+  const hdr = new HdrController({
+    screen: electronScreen(screen),
+    settings: () => library.currentSettings,
+    file: store.hdr,
+    // One question about the running programs serves both.
+    processes: createProcessSource(undefined, (list, full) => playtime.hear(list, full))
+  })
   const library: AppLibrary = await AppLibrary.open({
     store,
     providers: createProviders({
@@ -92,11 +101,13 @@ async function start(): Promise<void> {
       gamePass: store.gamePass,
       sizes: store.xboxSizes,
       onSizes: () => library.rescan('xbox'),
+      gameOpen: () => playtime.gameOpen,
       onReady: () => library.rescan('xbox')
     }),
     steamKey,
     lookup: await SteamLookup.open({ cache: store.steamLookups, onChange: () => library.refresh() }),
     hdr,
+    playtime,
     system: windowsSystem,
     region: windowsRegion,
     version: app.getVersion()
@@ -105,6 +116,8 @@ async function start(): Promise<void> {
   // Only now, because the displays can change before the library is open.
   hdr.onChange = () => library.refresh()
   void hdr.start().catch(() => undefined)
+  playtime.onChange = () => library.refresh()
+  playtime.start()
 
   let closed = false
   app.on('before-quit', (event) => {

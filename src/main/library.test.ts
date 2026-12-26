@@ -6,6 +6,7 @@ import type { Game, InstalledGame, LibraryGame, LibrarySnapshot, Provider, Setti
 import { AppLibrary, type AppLibraryOptions } from './app-library'
 import type { SteamKeyController } from './auth-contract'
 import { mergeGames } from './library'
+import { PlaytimeCounter } from './playtime/counter'
 import { NotNow } from './providers/system'
 import { openStore } from './store'
 import { LauncherWatcher, watchPath } from './watcher'
@@ -118,9 +119,10 @@ describe('syncing', () => {
   const openUri = vi.fn(async (_uri: string): Promise<void> => undefined)
   const nothing = async (): Promise<void> => undefined
 
-  const open = (lookup?: AppLibraryOptions['lookup'], hdr?: AppLibraryOptions['hdr']): Promise<AppLibrary> =>
+  const open = (lookup?: AppLibraryOptions['lookup'], hdr?: AppLibraryOptions['hdr'], playtime?: AppLibraryOptions['playtime']): Promise<AppLibrary> =>
     AppLibrary.open({
       hdr,
+      playtime,
       lookup,
       store: openStore(directory),
       providers: [steam, epic, xbox],
@@ -281,6 +283,30 @@ describe('syncing', () => {
     expect((await app.getSnapshot()).hdr).toEqual({ mainDisplay: 'off', turnedOn: false })
     await app.close()
     expect(hdr.close).toHaveBeenCalledOnce()
+  })
+
+  it('shows counted hours and uses them in rules, without saving them as the store\'s own', async () => {
+    const store = openStore(directory)
+    await store.playtime.save({ times: { 'steam:1': { ms: 90 * 60_000, lastPlayedAt: '2026-03-01T00:00:00.000Z', since: '2026-02-01T00:00:00.000Z' } }, games: [] })
+    const playtime = await PlaytimeCounter.open({ file: store.playtime, settings: () => ({}), programs: { names: async () => [], list: async () => [] } })
+    const beforeLaunch = vi.fn(async (_game: unknown, _wanted: boolean) => ({ cancel: async () => undefined }))
+    const hdr = { beforeLaunch, getState: () => ({ mainDisplay: 'off' as const, turnedOn: false }), close: async () => undefined }
+    steam.scanInstalled.mockResolvedValue([found('1')])
+    const app = await open(undefined, hdr, playtime)
+    await app.sync('steam')
+    const snapshot = await app.getSnapshot()
+    expect(snapshot.games[0]).toMatchObject({ playtimeMinutes: 90, lastPlayedAt: '2026-03-01T00:00:00.000Z', countedSince: '2026-02-01T00:00:00.000Z' })
+    expect(snapshot.countedGames).toBe(1)
+    await app.createCollection({ name: 'Long', automatic: { match: 'all', rules: [{ field: 'playtime', is: 'atLeast', minutes: 60 }] }, hdr: true })
+    await app.runAction('steam:1', 'play')
+    expect(beforeLaunch.mock.calls.map(([, wanted]) => wanted)).toEqual([true])
+    expect(await readFile(join(directory, 'library-steam.json'), 'utf8')).not.toMatch(/playtimeMinutes|countedSince/)
+
+    expect(await app.clearPlaytime()).toEqual({ ok: true })
+    const after = await app.getSnapshot()
+    expect(after.countedGames).toBe(0)
+    expect(after.games[0]!.playtimeMinutes).toBeUndefined()
+    await app.close()
   })
 
   it('does not bring back an account that was disconnected during a sync', async () => {

@@ -26,7 +26,7 @@ const isTexts = (value: unknown): boolean => Array.isArray(value) && value.every
 const isTime = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value)
 const isProcess = ({ pid, name }: Fields): boolean => typeof pid === 'number' && typeof name === 'string'
 
-function isGame({ id, files, launchedAt, before, running, seen }: Fields): boolean {
+export function isTrackedGame({ id, files, launchedAt, before, running, seen }: Fields): boolean {
   return (
     typeof id === 'string' &&
     isObject(files) &&
@@ -46,7 +46,7 @@ export function parseHdrRecord(raw: unknown): HdrRecord | null | undefined {
   const ok =
     isObject(raw) &&
     isTime(raw.at) &&
-    isListOf(raw.games, isGame) &&
+    isListOf(raw.games, isTrackedGame) &&
     isListOf(raw.displays, ({ id, screenId, state, since }) => typeof id === 'string' && typeof screenId === 'number' && (state === 'asked' || state === 'on') && isTime(since))
   return ok ? (raw as unknown as HdrRecord) : undefined
 }

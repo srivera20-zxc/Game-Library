@@ -196,6 +196,10 @@ export function createMock(): LibraryApi {
       if (id.startsWith('epic:')) return { ok: false, error: 'The Epic Games Launcher is not installed on this PC.' }
       return action === 'play' && query.get('hdr') === 'unavailable' ? { ok: true, note: 'HDR could not be turned on.' } : OK
     },
+    async clearPlaytime() {
+      update({ countedGames: 0 })
+      return OK
+    },
     async openSteamKeyPage() {
       return OK
     },
