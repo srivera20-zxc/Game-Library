@@ -1,0 +1,39 @@
+export interface Release {
+  version: string
+  changes: string[]
+}
+
+/** Newest first, in the user's words. A test checks that the first one is this version. */
+export const CHANGELOG: Release[] = [
+  {
+    version: '0.4.1',
+    changes: [
+      'Excluded games: browse the games that are not in a collection, and click one to force it in.',
+      'Open store page opens Steam, the Epic Games Launcher or the Microsoft Store instead of the website.',
+      'Click the version number to see what changed.'
+    ]
+  },
+  { version: '0.4.0', changes: ['Filter by VR, VR only and not VR, also in the rules of a collection.', 'See and change which games are excluded from a collection or always in it.'] },
+  { version: '0.3.1', changes: ['Open DLSS 5 Manager from the sidebar.', 'Fixed: HDR stayed on after pressing Play on a tool that never closes, such as Wallpaper Engine.'] },
+  { version: '0.3.0', changes: ['Start with Windows.', 'Keep running in the tray after the window is closed or minimised.'] },
+  { version: '0.2.1', changes: ['Fixed: HDR stayed on after Game Library was closed and opened again.', 'Fixed: HDR stayed on when a game was started again right away.'] },
+  {
+    version: '0.2.0',
+    changes: [
+      'Themes and accent colours.',
+      'Ctrl and the scroll wheel change the cover size.',
+      'See about how long a game is, and filter by it.',
+      'Hours and last played for games whose store gives none, such as Game Pass games.',
+      'See which games start with HDR, and filter by it.',
+      'Find games that have all of the genres you pick.',
+      'Tools, test versions and bonus content have their own view.',
+      'The playtime filter shows how many games it cannot place.',
+      'Fixed: installed Steam games that were never started count as not played.'
+    ]
+  },
+  {
+    version: '0.1.5',
+    changes: ['Remove a game from a collection that fills itself, and it stays out.', 'Turn on HDR for a whole collection.', 'Move games from one collection to another.', 'Change the size of the covers.']
+  },
+  { version: '0.1.4 and earlier', changes: ['Steam, Epic and PC Game Pass games in one place.', 'Filters, and collections that fill themselves by rules.', 'HDR for the games you choose.'] }
+]

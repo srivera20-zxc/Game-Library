@@ -33,6 +33,7 @@ interface Props {
   version: string | undefined
   onView: (view: View) => void
   onSettings: () => void
+  onVersion: () => void
   onSync: () => void
   /** Missing when DLSS 5 Manager is not on this PC. */
   onDlssManager: (() => void) | undefined
@@ -42,7 +43,7 @@ interface Props {
   onDelete: (collection: Collection) => void
 }
 
-export function Sidebar({ view, counts, collections, members, statuses, now, version, onView, onSettings, onSync, onDlssManager, onCreate, onEdit, onRename, onDelete }: Props) {
+export function Sidebar({ view, counts, collections, members, statuses, now, version, onView, onSettings, onVersion, onSync, onDlssManager, onCreate, onEdit, onRename, onDelete }: Props) {
   const item = (target: View, label: string, icon: IconName, count: number, hint = label) => {
     const current = view !== 'settings' && view.kind === target.kind && (view.kind !== 'collection' || view.name === label)
     return (
@@ -94,11 +95,13 @@ export function Sidebar({ view, counts, collections, members, statuses, now, ver
           <span className="nav-label" aria-live="polite">{syncing ? 'Syncing' : 'Sync now'}</span>
           {!syncing && synced && <span className="nav-count">{formatSince(synced, now)}</span>}
         </button>
+        <div className="nav-settings">
         <button type="button" className="nav-item" aria-current={view === 'settings' ? 'page' : undefined} onClick={onSettings}>
           <Icon name="settings" />
           <span className="nav-label">Settings</span>
-          {version && <span className="nav-count" title={`Game Library ${version}`}>v{version}</span>}
         </button>
+        {version && <button type="button" className="nav-count nav-version" aria-label={`Version ${version}, see what changed`} title="See what changed" onClick={onVersion}>v{version}</button>}
+        </div>
       </div>
     </nav>
   )

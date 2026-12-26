@@ -7,6 +7,8 @@ interface DialogProps {
   confirm: string
   danger?: boolean
   wide?: boolean
+  /** There is nothing to cancel. */
+  readOnly?: boolean
   /** Shown next to the buttons. */
   error?: string
   /** A second way forward, to the left of the buttons. */
@@ -16,13 +18,15 @@ interface DialogProps {
 }
 
 /** The native element supplies the focus trap and Escape. */
-export function Dialog({ title, children, confirm, danger, wide, error, aside, onConfirm, onClose }: DialogProps) {
+export function Dialog({ title, children, confirm, danger, wide, readOnly, error, aside, onConfirm, onClose }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   // Read while rendering, because autofocus has already moved it by the time effects run.
   const [opener] = useState(() => document.activeElement)
   useEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
+    // A body that scrolls takes the focus, which draws a line around it.
+    if (document.activeElement?.classList.contains('dialog-body')) dialog.querySelector<HTMLElement>('[data-autofocus], .dialog-actions button')?.focus()
     return () => {
       dialog.close()
       if (opener instanceof HTMLElement) opener.focus()
@@ -37,7 +41,7 @@ export function Dialog({ title, children, confirm, danger, wide, error, aside, o
         <div className="dialog-actions">
           {aside}
           <span className="toolbar-gap" />
-          <button type="button" className="button" onClick={onClose}>Cancel</button>
+          {!readOnly && <button type="button" className="button" onClick={onClose}>Cancel</button>}
           <button type="submit" className={`button ${danger ? 'danger' : 'primary'}`}>{confirm}</button>
         </div>
       </form>

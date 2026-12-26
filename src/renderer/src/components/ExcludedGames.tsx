@@ -46,7 +46,7 @@ export function ExcludedGames({ name, games: { removed, leftOut, forced }, onSav
         <div className="search">
           <Icon name="search" />
           {/* Enter would save and close the window. */}
-          <input autoFocus type="text" aria-label="Search these games" placeholder="Search" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()} />
+          <input data-autofocus type="text" aria-label="Search these games" placeholder="Search" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()} />
         </div>
       </div>
       <p className="muted">{tab === 'excluded' ? 'Click a game to force it into this collection, whatever the rules say.' : 'You forced these in. Click one to let the rules decide again.'}</p>

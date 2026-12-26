@@ -3,6 +3,7 @@ import { collectionMembers, createMatcher, isExcluded, reasons, sameName, startO
 import { isExtra } from '../../shared/extras'
 import type { Collection, Game, GameAction, LibraryApi, LibrarySnapshot, Result } from '../../shared/types'
 import { CollectionEditor } from './components/CollectionEditor'
+import { Changelog } from './components/Changelog'
 import { ExcludedGames } from './components/ExcludedGames'
 import { Details } from './components/Details'
 import { Dialog, NameDialog } from './components/Dialog'
@@ -56,6 +57,7 @@ type OpenDialog =
   | { kind: 'rename'; collection: Collection }
   | { kind: 'delete'; collection: Collection }
   | { kind: 'uninstall'; game: Game }
+  | { kind: 'changelog' }
 
 interface GameMenu {
   game: Game
@@ -437,6 +439,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         now={now}
         onView={goTo}
         onSettings={() => setInSettings(true)}
+        onVersion={() => setDialog({ kind: 'changelog' })}
         onSync={syncAll}
         onDlssManager={snapshot.dlssManager ? () => void run('dlssManager', () => api.openDlssManager()) : undefined}
         onCreate={() => setDialog({ kind: 'create' })}
@@ -445,7 +448,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         onDelete={(target) => setDialog({ kind: 'delete', collection: target })}
       />
       {inSettings ? (
-        <Settings api={api} snapshot={snapshot} pending={pending} now={now} run={run} theme={theme} />
+        <Settings api={api} snapshot={snapshot} pending={pending} now={now} run={run} theme={theme} onChangelog={() => setDialog({ kind: 'changelog' })} />
       ) : (
         <main className="main">
           <Toolbar
@@ -590,6 +593,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
           onClose={closeDialog}
         />
       )}
+      {dialog?.kind === 'changelog' && <Changelog version={snapshot.version} onClose={closeDialog} />}
       {dialog?.kind === 'excluded' && (
         <ExcludedGames
           name={dialog.collection.name}
