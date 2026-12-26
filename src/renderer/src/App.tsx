@@ -19,6 +19,7 @@ import {
 } from './library'
 import { loadPrefs, savePrefs, type Prefs } from './prefs'
 import { describeRule, describeRules, freeName, suggestName } from './rules'
+import { useLook } from './useLook'
 import { useLibrary, useRequests, type ToastAction } from './useLibrary'
 
 export function App({ api }: { api: LibraryApi }) {
@@ -90,6 +91,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const [dismissed, setDismissed] = useState<string[]>([])
   const searchRef = useRef<HTMLInputElement>(null)
   const now = useNow()
+  const { theme } = useLook(snapshot.settings)
   // Views and rules count whole days, so they are worked out again at midnight, not every minute.
   const today = startOfDay(now)
 
@@ -396,7 +398,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         onDelete={(target) => setDialog({ kind: 'delete', collection: target })}
       />
       {inSettings ? (
-        <Settings api={api} snapshot={snapshot} pending={pending} now={now} run={run} />
+        <Settings api={api} snapshot={snapshot} pending={pending} now={now} run={run} theme={theme} />
       ) : (
         <main className="main">
           <Toolbar

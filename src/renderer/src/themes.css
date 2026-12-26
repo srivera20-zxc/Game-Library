@@ -1,0 +1,120 @@
+/*
+ * Every colour in the app. A theme sets all of these variables, and themes.test.ts checks their contrast.
+ * The html element carries the choice as data-theme and data-accent. The pictures in Settings do too, each with its own theme.
+ */
+
+/* Neutral grey with a mint accent. */
+:root, [data-theme='graphite'] {
+  color-scheme: dark;
+  --bg: #121416; --surface: #191c1f; --raised: #23272b; --hover: #2b3035; --pressed: #41484f;
+  --well: #121416; --float: #191c1f; --float-line: #3b4147; --menu: #23272b; --menu-hover: #343a40;
+  --line: #2c3136; --control-line: #6d757c;
+  --text: #e9ebec; --soft: #c9ced2; --badge-text: #c3c9cd; --muted: #a3aab0;
+  --accent: #7fd1ae; --accent-hover: #97dcbe; --on-accent: #0c1f17;
+  --danger: #f2a39c; --danger-hover: #f7bab5; --on-danger: #2a0d0a;
+  --thumb: #454c52; --thumb-hover: #626b72; --thumb-edge: #121416; --thumb-clip: border-box;
+  --shadow: 0 8px 24px rgb(0 0 0 / 0.45); --backdrop: rgb(0 0 0 / 0.6);
+  --scrim: rgb(18 20 22 / 0.82); --scrim-strong: rgb(18 20 22 / 0.88);
+  --tick: rgb(18 20 22 / 0.7); --tick-line: rgb(255 255 255 / 0.75);
+  --art-line: rgb(255 255 255 / 0.08); --art-line-strong: rgb(255 255 255 / 0.5);
+  --cover: 14% 22%; --cover-text: 20% 86%;
+}
+
+/* True black, so an OLED screen turns those pixels off. Crisp edges and a cyan accent. */
+[data-theme='black'] {
+  color-scheme: dark;
+  --bg: #000000; --surface: #0e0f11; --raised: #1c1e21; --hover: #272a2e; --pressed: #3a3e44;
+  --well: #000000; --float: #121316; --float-line: #3a3e44; --menu: #17191c; --menu-hover: #2c3035;
+  --line: #26292d; --control-line: #737a82;
+  --text: #f3f5f6; --soft: #ccd1d5; --badge-text: #c6ccd1; --muted: #a4abb2;
+  --accent: #62d8e6; --accent-hover: #8ce4ee; --on-accent: #00262b;
+  --danger: #ff9d95; --danger-hover: #ffb8b2; --on-danger: #2d0906;
+  --thumb: #3d4248; --thumb-hover: #5c636b; --thumb-edge: transparent; --thumb-clip: padding-box;
+  --shadow: 0 8px 28px rgb(0 0 0 / 0.8); --backdrop: rgb(0 0 0 / 0.72);
+  --scrim: rgb(0 0 0 / 0.8); --scrim-strong: rgb(0 0 0 / 0.88);
+  --tick: rgb(0 0 0 / 0.7); --tick-line: rgb(255 255 255 / 0.8);
+  --art-line: rgb(255 255 255 / 0.12); --art-line-strong: rgb(255 255 255 / 0.6);
+  --cover: 16% 17%; --cover-text: 22% 86%;
+}
+
+/* Deep navy with a clear sky-blue accent. */
+[data-theme='midnight'] {
+  color-scheme: dark;
+  --bg: #0c1322; --surface: #121b2f; --raised: #1c2842; --hover: #253353; --pressed: #38496f;
+  --well: #0c1322; --float: #15203a; --float-line: #33446a; --menu: #1c2842; --menu-hover: #2b3b5f;
+  --line: #223050; --control-line: #6a7ba3;
+  --text: #e7edf9; --soft: #c8d3e8; --badge-text: #c2cee6; --muted: #a4b2d0;
+  --accent: #86bdff; --accent-hover: #a8d0ff; --on-accent: #06203f;
+  --danger: #ffa3a3; --danger-hover: #ffbdbd; --on-danger: #2f0a0e;
+  --thumb: #364869; --thumb-hover: #526a94; --thumb-edge: transparent; --thumb-clip: padding-box;
+  --shadow: 0 10px 28px rgb(2 6 18 / 0.6); --backdrop: rgb(3 7 18 / 0.68);
+  --scrim: rgb(12 19 34 / 0.82); --scrim-strong: rgb(12 19 34 / 0.88);
+  --tick: rgb(12 19 34 / 0.7); --tick-line: rgb(255 255 255 / 0.75);
+  --art-line: rgb(190 212 255 / 0.12); --art-line-strong: rgb(205 222 255 / 0.6);
+  --cover: 26% 24%; --cover-text: 34% 88%;
+}
+
+/* Dark aubergine with an orchid accent. */
+[data-theme='plum'] {
+  color-scheme: dark;
+  --bg: #1a111f; --surface: #23182a; --raised: #33243d; --hover: #402e4c; --pressed: #5a4269;
+  --well: #1a111f; --float: #281b30; --float-line: #543d63; --menu: #33243d; --menu-hover: #4a3658;
+  --line: #3a2a45; --control-line: #8d7499;
+  --text: #f4eaf6; --soft: #dccde2; --badge-text: #d8c6df; --muted: #bfabc8;
+  --accent: #eba4e4; --accent-hover: #f2bfed; --on-accent: #37092f;
+  --danger: #ffa79c; --danger-hover: #ffc0b8; --on-danger: #340b07;
+  --thumb: #574264; --thumb-hover: #765a87; --thumb-edge: transparent; --thumb-clip: padding-box;
+  --shadow: 0 10px 28px rgb(9 3 12 / 0.55); --backdrop: rgb(12 5 16 / 0.66);
+  --scrim: rgb(26 17 31 / 0.82); --scrim-strong: rgb(26 17 31 / 0.88);
+  --tick: rgb(26 17 31 / 0.7); --tick-line: rgb(255 255 255 / 0.75);
+  --art-line: rgb(246 220 255 / 0.11); --art-line-strong: rgb(248 228 255 / 0.55);
+  --cover: 22% 25%; --cover-text: 28% 88%;
+}
+
+/* Warm brown, like a room lit by a fire, with an amber accent. */
+[data-theme='ember'] {
+  color-scheme: dark;
+  --bg: #1a1310; --surface: #231a16; --raised: #33271f; --hover: #40322a; --pressed: #5a473b;
+  --well: #1a1310; --float: #281e19; --float-line: #54423a; --menu: #33271f; --menu-hover: #493a30;
+  --line: #3a2d26; --control-line: #8f7868;
+  --text: #f6ece4; --soft: #dfcfc3; --badge-text: #dac9bc; --muted: #c0ada0;
+  --accent: #f4c063; --accent-hover: #f9d189; --on-accent: #2f1d00;
+  --danger: #ffa08f; --danger-hover: #ffbbae; --on-danger: #350d05;
+  --thumb: #574539; --thumb-hover: #785f4f; --thumb-edge: transparent; --thumb-clip: padding-box;
+  --shadow: 0 10px 28px rgb(10 5 2 / 0.55); --backdrop: rgb(12 7 4 / 0.66);
+  --scrim: rgb(26 19 16 / 0.82); --scrim-strong: rgb(26 19 16 / 0.88);
+  --tick: rgb(26 19 16 / 0.7); --tick-line: rgb(255 255 255 / 0.75);
+  --art-line: rgb(255 232 214 / 0.1); --art-line-strong: rgb(255 238 225 / 0.55);
+  --cover: 20% 24%; --cover-text: 28% 87%;
+}
+
+/* White with cool grey panels. Raised controls are darker here, and what floats is white. */
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: #ffffff; --surface: #f2f4f7; --raised: #e4e8ed; --hover: #d9dfe6; --pressed: #ffffff;
+  --well: #f2f4f7; --float: #ffffff; --float-line: #c9d0d8; --menu: #ffffff; --menu-hover: #e8ecf1;
+  --line: #dbe0e6; --control-line: #7b8590;
+  --text: #1a1f25; --soft: #39424c; --badge-text: #3f4954; --muted: #525c67;
+  --accent: #0b6a49; --accent-hover: #08573b; --on-accent: #ffffff;
+  --danger: #ad261e; --danger-hover: #931c15; --on-danger: #ffffff;
+  --thumb: #b5bdc7; --thumb-hover: #8c96a2; --thumb-edge: transparent; --thumb-clip: padding-box;
+  --shadow: 0 8px 28px rgb(28 39 54 / 0.18); --backdrop: rgb(28 36 46 / 0.4);
+  --scrim: rgb(255 255 255 / 0.9); --scrim-strong: rgb(255 255 255 / 0.94);
+  --tick: rgb(255 255 255 / 0.85); --tick-line: rgb(26 31 37 / 0.7);
+  --art-line: rgb(20 30 42 / 0.12); --art-line-strong: rgb(20 30 42 / 0.55);
+  --cover: 28% 84%; --cover-text: 36% 24%;
+}
+
+/* Accents to choose instead of the theme's own. A light page needs darker ones. */
+[data-accent='green'] { --accent: #7fd1ae; --accent-hover: #97dcbe; --on-accent: #0c1f17; }
+[data-accent='blue'] { --accent: #8abdf9; --accent-hover: #a9cffb; --on-accent: #081f3a; }
+[data-accent='purple'] { --accent: #c3b0ff; --accent-hover: #d5c7ff; --on-accent: #1d1140; }
+[data-accent='pink'] { --accent: #f6a5cb; --accent-hover: #f9bfda; --on-accent: #3a0b22; }
+[data-accent='orange'] { --accent: #f8b07a; --accent-hover: #fbc69e; --on-accent: #331803; }
+[data-accent='red'] { --accent: #ff948c; --accent-hover: #ffb0aa; --on-accent: #360907; }
+[data-theme='light'][data-accent='green'] { --accent: #0b6a49; --accent-hover: #08573b; --on-accent: #ffffff; }
+[data-theme='light'][data-accent='blue'] { --accent: #1457ab; --accent-hover: #0f468c; --on-accent: #ffffff; }
+[data-theme='light'][data-accent='purple'] { --accent: #6539bd; --accent-hover: #532c9f; --on-accent: #ffffff; }
+[data-theme='light'][data-accent='pink'] { --accent: #a3205f; --accent-hover: #87184d; --on-accent: #ffffff; }
+[data-theme='light'][data-accent='orange'] { --accent: #8f4300; --accent-hover: #763700; --on-accent: #ffffff; }
+[data-theme='light'][data-accent='red'] { --accent: #ad261e; --accent-hover: #931c15; --on-accent: #ffffff; }

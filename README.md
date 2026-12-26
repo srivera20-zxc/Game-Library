@@ -28,7 +28,7 @@ Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm st
 | File | Contents |
 | --- | --- |
 | `user-data.json` | Favourites, hidden and finished games, collections and the games excluded from them, HDR choices |
-| `settings.json` | Game Pass region and language, HDR switch |
+| `settings.json` | Theme and accent colour, Game Pass region and language, HDR switch |
 | `sign-in-steam.bin` | Your Steam key, encrypted for your Windows account |
 | `library-*.json`, `gamepass-catalogue.json`, `steam-lookups.json`, `xbox-sizes.json` | Copies of the last sync |
 | `window.json` | Window position |
@@ -91,6 +91,10 @@ HDR stays on, or is not turned on, in these cases:
 Windows offers HDR only through functions that this app cannot call directly, so it runs Windows PowerShell for about a second to change it. [Steam asks players to close PowerShell](https://help.steampowered.com/en/faqs/view/22C0-03D0-AE4B-04E8) while they play games with Valve Anti-Cheat. The app therefore ends PowerShell before it opens a game, and does not start it while Steam has a game open. It cannot tell when a game from another store, started outside this app, is open. While a game runs, the app only checks Windows' list of programs, every 10 seconds. If your PC blocks PowerShell scripts, HDR does not change.
 
 Syncing uses PowerShell too, apart from HDR: the app asks it for the list of installed Xbox games at every start, at every sync, and when an Xbox game folder changes. While Steam has a game open, the app keeps the last list instead and asks again after that game closes.
+
+## Themes
+
+**Appearance**, at the top of Settings, has six themes: Graphite, Black for OLED screens, Midnight, Plum, Ember and Light. **Match Windows** uses Graphite or Light, and changes when Windows does. Each theme has its own accent colour, and you can choose another. The colours are in `src/renderer/src/themes.css`. A test checks that text is easy to read in every combination.
 
 ## Cover size
 

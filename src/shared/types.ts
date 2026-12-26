@@ -3,6 +3,8 @@
  * Owned by the orchestrator: workers propose changes instead of editing it.
  */
 
+import type { Accent, ThemeChoice } from './themes'
+
 export type StoreId = 'steam' | 'epic' | 'xbox'
 
 /**
@@ -126,6 +128,9 @@ export interface Settings {
   language: string
   /** Turn HDR off again after the game closes. Only if this app turned it on. */
   hdrOffAfter: boolean
+  /** Missing until the user has chosen: Graphite, with its own accent. */
+  theme?: ThemeChoice
+  accent?: Accent
 }
 
 export interface HdrState {

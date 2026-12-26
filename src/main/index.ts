@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, Menu, screen, session } from 'electron'
+import { app, BrowserWindow, Menu, nativeTheme, screen, session } from 'electron'
 import { AppLibrary } from './app-library'
 import { createSteamAccount } from './auth'
 import { describeError } from './errors'
@@ -11,6 +11,7 @@ import { createProviders } from './providers'
 import { SteamLookup } from './providers/steam-lookup'
 import { openStore, type AppStore } from './store'
 import { windowsRegion, windowsSystem } from './system'
+import { dressPage, WindowTheme } from './theme'
 import { placeWindow, type WindowState } from './window-state'
 
 let window: BrowserWindow | undefined
@@ -20,12 +21,12 @@ const WINDOW_SAVE_MS = 500
 /** Must match appId in package.json, so that Windows groups the window with its Start menu shortcut. */
 const APP_ID = 'com.gamelibrary.desktop'
 
-function createWindow(library: AppLibrary, { maximised, ...bounds }: WindowState): BrowserWindow {
+function createWindow(library: AppLibrary, { maximised, ...bounds }: WindowState, theme: WindowTheme): BrowserWindow {
   const created = new BrowserWindow({
     ...bounds,
     minWidth: 880,
     minHeight: 560,
-    backgroundColor: '#101216',
+    backgroundColor: theme.background,
     show: false,
     // The packaged app takes its icon from the exe.
     ...(app.isPackaged ? {} : { icon: join(app.getAppPath(), 'build/icon.ico') }),
@@ -46,6 +47,7 @@ function createWindow(library: AppLibrary, { maximised, ...bounds }: WindowState
   })
   webContents.on('will-attach-webview', (event) => event.preventDefault())
 
+  theme.onBackground = (colour) => created.isDestroyed() || created.setBackgroundColor(colour)
   registerIpc(library, webContents, isAppUrl)
   // On a display with another scale, Windows applies the size only once the window is there.
   created.setBounds(bounds)
@@ -78,7 +80,6 @@ async function start(): Promise<void> {
   if (!isDev) Menu.setApplicationMenu(null)
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, respond) => respond(false))
   session.defaultSession.setPermissionCheckHandler(() => false)
-  servePage()
 
   const directory = app.getPath('userData')
   const store = openStore(directory)
@@ -102,6 +103,9 @@ async function start(): Promise<void> {
     version: app.getVersion()
   })
 
+  const theme = new WindowTheme({ native: nativeTheme, settings: () => library.currentSettings, onSettings: (listener) => library.onSnapshot(listener) })
+  servePage((html) => dressPage(html, theme.look))
+
   // Only now, because the displays can change before the library is open.
   hdr.onChange = () => library.refresh()
   void hdr.start().catch(() => undefined)
@@ -118,7 +122,7 @@ async function start(): Promise<void> {
 
   const main = screen.getPrimaryDisplay()
   const others = screen.getAllDisplays().filter(({ id }) => id !== main.id)
-  window = createWindow(library, placeWindow(savedWindow, [main.workArea, ...others.map(({ workArea }) => workArea)]))
+  window = createWindow(library, placeWindow(savedWindow, [main.workArea, ...others.map(({ workArea }) => workArea)]), theme)
   rememberWindow(window, store.window)
   await window.loadURL(PAGE_URL)
   void library.sync()

@@ -4,6 +4,7 @@ import type { LibraryApi } from '../../shared/types'
 import { sameName } from '../../shared/collections'
 import { App } from './App'
 import { moveEmptyCollections } from './prefs'
+import './themes.css'
 import './styles.css'
 
 async function findApi(): Promise<LibraryApi | undefined> {

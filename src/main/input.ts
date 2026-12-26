@@ -1,4 +1,5 @@
 import { parseCollection, parseCollectionName } from '../shared/collections'
+import { isAccent, isThemeChoice } from '../shared/themes'
 import type { Collection, GameAction, Settings, StoreId, UserDataChange } from '../shared/types'
 import { isGameId, isStoreId } from './ids'
 import { isLanguage, isMarket } from './store'
@@ -58,7 +59,7 @@ export function readUserDataChange(value: unknown): UserDataChange {
 }
 
 export function readSettingsPatch(value: unknown): Partial<Settings> {
-  const { market, language, hdrOffAfter } = readFields(value, ['market', 'language', 'hdrOffAfter'])
+  const { market, language, hdrOffAfter, theme, accent } = readFields(value, ['market', 'language', 'hdrOffAfter', 'theme', 'accent'])
   const patch: Partial<Settings> = {}
   if (hdrOffAfter !== undefined) patch.hdrOffAfter = readBoolean(hdrOffAfter)
   if (market !== undefined) {
@@ -70,6 +71,14 @@ export function readSettingsPatch(value: unknown): Partial<Settings> {
     const lower = typeof language === 'string' ? language.toLowerCase() : language
     if (!isLanguage(lower)) throw new InvalidInput('The language must look like en-us.')
     patch.language = lower
+  }
+  if (theme !== undefined) {
+    if (!isThemeChoice(theme)) throw new InvalidInput('Unknown theme.')
+    patch.theme = theme
+  }
+  if (accent !== undefined) {
+    if (!isAccent(accent)) throw new InvalidInput('Unknown accent colour.')
+    patch.accent = accent
   }
   return patch
 }
