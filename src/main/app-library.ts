@@ -20,6 +20,7 @@ import type { HdrController } from './hdr/controller'
 import { STORES } from './ids'
 import { SyncCoordinator, toResult } from './library'
 import type { SteamLength } from './providers/steam-length'
+import type { PlaytimeCounter } from './playtime/counter'
 import type { SteamLookup } from './providers/steam-lookup'
 import type { AppStore, StoreData } from './store'
 import { changeGames, createCollection, deleteCollection, updateCollection, type Change, type UserData } from './user-data'
@@ -35,6 +36,8 @@ export interface AppLibraryOptions {
   lengths?: Pick<SteamLength, 'fill' | 'lookUp' | 'close'>
   /** Turns HDR on before a game opens, and off after it closes. */
   hdr?: Pick<HdrController, 'beforeLaunch' | 'getState' | 'close'>
+  /** Counts the hours of games whose store gives none. */
+  playtime?: Pick<PlaytimeCounter, 'beforeLaunch' | 'fill' | 'count' | 'clear' | 'close'>
   system: Omit<ActionSystem, 'isLauncherInstalled' | 'beforePlay'>
   /** The two-letter country set in Windows, which picks the Game Pass region on the first run. */
   region(): Promise<string | undefined>
@@ -162,15 +165,20 @@ export class AppLibrary implements LibraryApi {
   async runAction(gameId: string, action: GameAction): Promise<Result> {
     const game = this.coordinator.games().find(({ id }) => id === gameId)
     if (!game) return { ok: false, error: 'This game is no longer in your library.' }
-    const { hdr } = this.options
     return runAction(game, action, {
       ...this.options.system,
-      beforePlay: hdr && ((played) => hdr.beforeLaunch(played, this.wantsHdr(played))),
+      beforePlay: (played) => this.beforePlay(played),
       isLauncherInstalled: async (store) => {
         const provider = this.options.providers.find((candidate) => candidate.store === store)
         return provider ? provider.isLauncherInstalled() : false
       }
     })
+  }
+
+  async clearPlaytime(): Promise<Result> {
+    const cleared = this.options.playtime?.clear() ?? Promise.resolve()
+    this.publish()
+    return this.saved(cleared)
   }
 
   async openSteamKeyPage(): Promise<Result> {
@@ -199,39 +207,51 @@ export class AppLibrary implements LibraryApi {
     this.watcher.close()
     this.options.lookup?.close()
     this.options.lengths?.close()
-    await this.options.hdr?.close()
+    await Promise.all([this.options.hdr?.close(), this.options.playtime?.close()])
     await Promise.all([this.options.store.flush(), this.options.steamKey.close()])
   }
 
-  /** Adds what other sources know about the games. */
-  private fill(games: Game[]): Game[] {
-    const { lookup, lengths } = this.options
-    const filled = lookup?.fill(games) ?? games
-    return lengths?.fill(filled) ?? filled
+  /** `game` has what the store says, without the counted hours. */
+  private async beforePlay(game: Game): Promise<{ note?: string; cancel(): Promise<void> }> {
+    const { hdr, playtime } = this.options
+    const launch = await hdr?.beforeLaunch(game, this.wantsHdr(game))
+    const counting = await playtime?.beforeLaunch(game)
+    return {
+      ...(launch?.note && { note: launch.note }),
+      cancel: async () => void (await Promise.all([launch?.cancel(), counting?.cancel()]))
+    }
+  }
+
+  /** Adds what other sources know to what the stores say. */
+  private filled(games: Game[]): Game[] {
+    const { lookup, lengths, playtime } = this.options
+    const known = lookup?.fill(games) ?? games
+    const timed = lengths?.fill(known) ?? known
+    return playtime?.fill(timed) ?? timed
   }
 
   private lookUpLengths(): void {
-    void this.options.lengths?.lookUp(this.fill(this.coordinator.games()))
+    void this.options.lengths?.lookUp(this.filled(this.coordinator.games()))
   }
 
   private wantsHdr(game: Game): boolean {
-    const [filled = game] = this.fill([game])
+    const [filled = game] = this.filled([game])
     const today = startOfDay((this.options.now?.() ?? new Date()).getTime())
     return wantsHdr(filled, this.userData.collections, this.userData.games[game.id], today)
   }
 
   private snapshot(): LibrarySnapshot {
     const notices = this.options.store.notices()
-    const games = this.coordinator.games()
     const hdr = this.options.hdr?.getState()
     return {
-      games: this.fill(games),
+      games: this.filled(this.coordinator.games()),
       userData: this.userData.games,
       collections: this.userData.collections,
       statuses: STORES.map((store) => this.status(store)),
       settings: this.settings.current,
       ...(this.options.version && { version: this.options.version }),
       ...(hdr && { hdr }),
+      ...(this.options.playtime && { countedGames: this.options.playtime.count }),
       ...(notices.length > 0 && { notices })
     }
   }

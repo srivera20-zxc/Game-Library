@@ -40,6 +40,13 @@ it('says what looking up lengths sends, and shows whether it is on', () => {
   expect(input(renderWith({ settings: { ...settings, gameLengths: false } }))).not.toContain('checked')
 })
 
+it('offers to delete counted hours only when there are any, and the switch is on unless turned off', () => {
+  expect(renderWith({})).toMatch(/id="countPlaytime"[^>]*checked/)
+  expect(renderWith({ settings: { ...settings, countPlaytime: false } })).not.toMatch(/id="countPlaytime"[^>]*checked/)
+  expect(renderWith({ countedGames: 0 })).not.toContain('Delete counted hours')
+  expect(renderWith({ countedGames: 1 })).toMatch(/counted for 1 game\..*Delete counted hours/s)
+})
+
 describe('HDR', () => {
   it('lists the games that use it, and only those', () => {
     const games = ['B', 'A', 'C'].map((title, i): Game => ({ id: `steam:${i}`, store: 'steam', storeGameId: String(i), title, installed: true, access: 'owned', addedAt: '2026-01-01T00:00:00Z' }))

@@ -40,6 +40,19 @@ describe('saved data', () => {
     expect(await reopened.settings.load()).toEqual({ market: 'SE', language: 'sv-se', hdrOffAfter: false, gameLengths: false })
   })
 
+  it('keeps the playtime switch and the counted hours, and says so when those were damaged', async () => {
+    const store = openStore(directory)
+    await store.settings.save({ ...DEFAULT_SETTINGS, countPlaytime: false })
+    const counted = { times: { 'xbox:A': { ms: 5, lastPlayedAt: '2026-01-01T00:00:00.000Z' } }, games: [] }
+    await store.playtime.save(counted)
+    expect((await openStore(directory).settings.load()).countPlaytime).toBe(false)
+    expect(await openStore(directory).playtime.load()).toEqual(counted)
+    await writeFile(join(directory, 'playtime.json'), '{')
+    const damaged = openStore(directory)
+    await damaged.playtime.load()
+    expect(damaged.notices().join()).toContain('hours that this app counted')
+  })
+
   it('keeps the last of many overlapping saves and leaves no temporary files', async () => {
     const { userData } = openStore(directory)
     const saves = Array.from({ length: 25 }, (_, i) => userData.save({ games: {}, collections: [{ name: `c${i}` }] }))

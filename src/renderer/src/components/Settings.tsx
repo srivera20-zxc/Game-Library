@@ -3,6 +3,7 @@ import type { HdrState, LibraryApi, LibrarySnapshot, StoreId, StoreStatus } from
 import { MARKETS } from '../../../shared/markets'
 import { capitalise, formatSince, STORES } from '../format'
 import type { Run } from '../useLibrary'
+import { Playtime } from './Playtime'
 
 const regionName = new Intl.DisplayNames('en', { type: 'region' })
 
@@ -37,6 +38,8 @@ export function Settings({ api, snapshot, pending, now, run }: Props) {
         <Hdr {...{ api, snapshot, pending, run }} />
         <h2 className="section-title" id="length-title">Game length</h2>
         <Lengths {...{ api, snapshot, pending, run }} />
+        <h2 className="section-title" id="playtime-title">Playtime</h2>
+        <Playtime {...{ api, snapshot, pending, run }} />
         {snapshot.version && (
           <>
             <h2 className="section-title">About</h2>

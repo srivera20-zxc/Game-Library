@@ -62,7 +62,7 @@ function earliest(a: string | undefined, b: string | undefined): string | undefi
   return a < b ? a : b
 }
 
-function latest(a: string | undefined, b: string | undefined): string | undefined {
+export function latest(a: string | undefined, b: string | undefined): string | undefined {
   if (!a || !b) return a ?? b
   return Date.parse(b) > Date.parse(a) ? b : a
 }

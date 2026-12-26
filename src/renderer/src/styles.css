@@ -320,6 +320,7 @@ input[role='switch']:checked::after { translate: 16px; background: var(--on-acce
 input[role='switch']:disabled { opacity: 0.45; }
 .card-error { margin-top: var(--space-3); }
 .card-text { margin-top: var(--space-2); color: var(--muted); max-width: 68ch; }
+.card-button { margin-top: var(--space-3); }
 .fallback { margin-top: var(--space-3); }
 .fallback summary { width: fit-content; }
 .fallback .inline-form { max-width: 460px; }

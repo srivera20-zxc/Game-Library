@@ -1,5 +1,5 @@
 import type { Collection, CollectionRule, Game, GameAction, StoreStatus, UserGameData } from '../../../shared/types'
-import { capitalise, formatLastPlayed, formatLength, formatModes, formatPlaytime, formatSize, storeLabel, STORES } from '../format'
+import { capitalise, formatDate, formatLastPlayed, formatLength, formatModes, formatPlaytime, formatSize, storeLabel, STORES } from '../format'
 import { isGenre, type Flag } from '../library'
 import { describeRule } from '../rules'
 import { Hero } from './Cover'
@@ -73,7 +73,7 @@ export function Details(props: Props) {
 
         <dl className="facts">
           {game.length && <div><dt>Length</dt><dd>{formatLength(game.length)}<small className="muted">What most Steam players spend</small></dd></div>}
-          <div><dt>Playtime</dt><dd>{formatPlaytime(game.playtimeMinutes)}</dd></div>
+          <div><dt>Playtime</dt><dd>{formatPlaytime(game.playtimeMinutes)}{game.countedSince && <small className="muted">Counted by this app since {formatDate(game.countedSince)}</small>}</dd></div>
           <div><dt>Last played</dt><dd>{formatLastPlayed(game, now)}</dd></div>
           <div><dt>Size</dt><dd>{game.installed ? formatSize(game.sizeBytes) : 'Not installed'}</dd></div>
           {game.modes && <div><dt>Players</dt><dd>{formatModes(game.modes)}</dd></div>}

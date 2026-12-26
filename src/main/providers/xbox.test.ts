@@ -319,7 +319,8 @@ test('keeps away from PowerShell while a Steam game is open, and asks for a scan
   let wake = (): void => undefined
   const sleep = () => new Promise<void>((resolve) => (wake = resolve))
   let ready = 0
-  const xbox = createXboxProvider({ system: fakeSystem({ run, sleep }), drives: [], onReady: () => ready++ })
+  let counted = false
+  const xbox = createXboxProvider({ system: fakeSystem({ run, sleep }), drives: [], gameOpen: () => counted, onReady: () => ready++ })
   await expect(xbox.scanInstalled()).rejects.toThrow(NotNow)
   await expect(xbox.isLauncherInstalled()).rejects.toThrow(NotNow)
   expect(new Set(programs)).toEqual(new Set(['reg.exe']))
@@ -328,6 +329,14 @@ test('keeps away from PowerShell while a Steam game is open, and asks for a scan
   await settle()
   expect(ready).toBe(0)
   open = false
+  // The same holds for a game that this app counts.
+  counted = true
+  await expect(xbox.scanInstalled()).rejects.toThrow(NotNow)
+  wake()
+  await settle()
+  expect(ready).toBe(0)
+  expect(new Set(programs)).toEqual(new Set(['reg.exe']))
+  counted = false
   wake()
   await settle()
   expect(ready).toBe(1)

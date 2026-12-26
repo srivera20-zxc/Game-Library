@@ -19,6 +19,7 @@ describe('input from the interface', () => {
     expect(readSettingsPatch({ hdrOffAfter: false })).toEqual({ hdrOffAfter: false })
     expect(readSettingsPatch({ gameLengths: false })).toEqual({ gameLengths: false })
     expect(readCollection({ name: 'Short', automatic: { match: 'all', rules: [{ field: 'length', is: 'short' }] } }).automatic?.rules).toEqual([{ field: 'length', is: 'short' }])
+    expect(readSettingsPatch({ countPlaytime: false })).toEqual({ countPlaytime: false })
     expect(readUserDataChange({ hdr: true })).toEqual({ hdr: true })
     expect(readUserDataChange({ hdr: null, excludeFrom: [' RPG '], includeIn: ['Next'] })).toEqual({ hdr: null, excludeFrom: ['RPG'], includeIn: ['Next'] })
     expect([true, false, null].map((isGame) => readUserDataChange({ isGame }))).toEqual([{ isGame: true }, { isGame: false }, { isGame: null }])
@@ -47,6 +48,7 @@ describe('input from the interface', () => {
     ['rule', () => readCollection({ name: 'x', automatic: { match: 'all', rules: [{ field: 'installed', is: 1 }] } })],
     ['number of rules', () => readCollection({ name: 'x', automatic: { match: 'all', rules: Array(21).fill({ field: 'installed', is: true }) } })],
     ['market', () => readSettingsPatch({ market: 'US&x=1' })],
+    ['playtime switch', () => readSettingsPatch({ countPlaytime: 1 })],
     ['HDR switch', () => readSettingsPatch({ hdrOffAfter: 'yes' })],
     ['length switch', () => readSettingsPatch({ gameLengths: 1 })],
     ['length rule', () => readCollection({ name: 'x', automatic: { match: 'all', rules: [{ field: 'length', is: 'tiny' }] } })],

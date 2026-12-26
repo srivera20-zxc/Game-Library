@@ -196,7 +196,9 @@ export interface XboxOptions {
   sizes?: SizeCache
   /** Called when sizes measured in the background are ready, so a rescan would show them. */
   onSizes?(): void
-  /** Called when a Steam game that held up a scan has closed. */
+  /** A game started from this app is open, which holds up a scan like a Steam game does. */
+  gameOpen?(): boolean
+  /** Called when a game that held up a scan has closed. */
   onReady?(): void
 }
 
@@ -213,23 +215,24 @@ export function createXboxProvider(options: XboxOptions = {}): Provider {
   let locale: Locale = { market: 'US', language: 'en-us' }
 
   let waiting = false
+  const mustWait = async (): Promise<boolean> => options.gameOpen?.() || steamGameOpen(system.run)
   /** Steam asks players to close PowerShell while a game with Valve Anti-Cheat runs, so the list has to wait. */
-  const waitForSteam = async (): Promise<void> => {
-    if (!(await steamGameOpen(system.run))) return
+  const waitForGame = async (): Promise<void> => {
+    if (!(await mustWait())) return
     if (!waiting) {
       waiting = true
       void (async () => {
         do await system.sleep(ASK_AGAIN_MS)
-        while (await steamGameOpen(system.run))
+        while (await mustWait())
         waiting = false
         options.onReady?.()
       })()
     }
-    throw new NotNow('A Steam game is open.')
+    throw new NotNow('A game is open.')
   }
 
   const listPackages = async (): Promise<XboxPackage[]> => {
-    await waitForSteam()
+    await waitForGame()
     let output: string
     try {
       output = await system.run('WindowsPowerShell\\v1.0\\powershell.exe', [

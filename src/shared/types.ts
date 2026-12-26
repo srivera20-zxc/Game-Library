@@ -44,6 +44,8 @@ export interface Game {
   lastPlayedAt?: string
   /** The store's files on this PC say so. A date or playtime from anywhere else is stronger: see `isNeverPlayed`. */
   neverPlayed?: boolean
+  /** ISO 8601. Set when this app counted the playtime itself, because the store gives none. */
+  countedSince?: string
   /** Portrait cover, https only. */
   coverUrl?: string
   /** Wide art, https only. */
@@ -75,7 +77,7 @@ export type InstalledGame = Pick<Game, 'id' | 'store' | 'storeGameId' | 'title'>
   Partial<Pick<Game, 'installPath' | 'sizeBytes' | 'playtimeMinutes' | 'lastPlayedAt' | 'neverPlayed' | 'kind' | 'coverUrl' | 'heroUrl' | 'genres' | 'modes' | 'indie' | 'companies' | 'launch'>>
 
 /** What a store's online library or catalogue returned. */
-export type LibraryGame = Omit<Game, 'installed' | 'installPath' | 'sizeBytes' | 'neverPlayed' | 'addedAt'>
+export type LibraryGame = Omit<Game, 'installed' | 'installPath' | 'sizeBytes' | 'neverPlayed' | 'addedAt' | 'countedSince'>
 
 /** User-made data. Stored apart from games so a sync can never overwrite it. */
 export interface UserGameData {
@@ -150,6 +152,8 @@ export interface Settings {
   hdrOffAfter: boolean
   /** Ask Steam for public reviews, to work out how long games take. Off means no such request. */
   gameLengths: boolean
+  /** Count how long games run whose store does not say. Missing means yes. */
+  countPlaytime?: boolean
 }
 
 export interface HdrState {
@@ -185,6 +189,8 @@ export interface LibrarySnapshot {
   /** The version of this app, for example `0.1.4`. */
   version?: string
   hdr?: HdrState
+  /** How many games this app has counted numbers for. */
+  countedGames?: number
   /** Problems with saved data that the user should know about, in plain language. */
   notices?: string[]
 }
@@ -206,6 +212,8 @@ export interface LibraryApi {
   /** Deletes the collection only. Its games stay in the library. */
   deleteCollection(name: string): Promise<Result>
   updateSettings(patch: Partial<Settings>): Promise<Result>
+  /** Deletes everything that this app counted itself. */
+  clearPlaytime(): Promise<Result>
   runAction(gameId: string, action: GameAction): Promise<Result>
   /** Opens Steam's key page in the user's own browser. The address is fixed in the main process. */
   openSteamKeyPage(): Promise<Result>

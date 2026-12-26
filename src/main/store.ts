@@ -5,6 +5,7 @@ import type { Access, InstalledGame, LibraryGame, Settings, StoreId } from '../s
 import { parseHdrRecord, type HdrRecord } from './hdr/record'
 import { isGameId } from './ids'
 import type { FirstSeen } from './library'
+import { emptyPlaytime, parsePlaytime, type PlaytimeRecord } from './playtime/record'
 import { parseSavedSizes, type SavedSizes } from './providers/folder-size'
 import { parseSavedLookups, type SavedLookups } from './providers/steam-lookup'
 import { parseSavedLengths, type SavedLengths } from './providers/steam-length'
@@ -153,6 +154,8 @@ export interface AppStore {
   steamLengths: JsonFile<SavedLengths>
   /** null unless this app has turned HDR on and not off again. */
   hdr: JsonFile<HdrRecord | null>
+  /** What this app counted itself. Kept apart from what the stores say. */
+  playtime: JsonFile<PlaytimeRecord>
   /** null until the window has been open once. */
   window: JsonFile<WindowState | null>
   /** True when no earlier run saved anything. Ask before loading, which sets damaged files aside. */
@@ -188,6 +191,7 @@ export function openStore(directory: string): AppStore {
   )
   const steamLengths = new JsonFile<SavedLengths>(join(directory, 'steam-lengths.json'), parseSavedLengths, () => ({}), 'game lengths')
   const hdr = new JsonFile<HdrRecord | null>(join(directory, 'hdr.json'), parseHdrRecord, () => null, 'the HDR state')
+  const playtime = new JsonFile<PlaytimeRecord>(join(directory, 'playtime.json'), parsePlaytime, emptyPlaytime, 'the hours that this app counted')
   const window = new JsonFile<WindowState | null>(join(directory, 'window.json'), parseWindowState, () => null, 'the window position')
   const userFiles = [...Object.values(library), userData, settings]
   return {
@@ -199,10 +203,11 @@ export function openStore(directory: string): AppStore {
     steamLookups,
     steamLengths,
     hdr,
+    playtime,
     window,
     isFirstRun: async () => !(await Promise.all(userFiles.map((file) => file.exists()))).includes(true),
-    notices: () => userFiles.flatMap((file) => file.notice ?? []),
-    flush: async () => void (await Promise.all([...userFiles, gamePass, xboxSizes, steamLookups, steamLengths, hdr, window].map((file) => file.flush())))
+    notices: () => [...userFiles, playtime].flatMap((file) => file.notice ?? []),
+    flush: async () => void (await Promise.all([...userFiles, gamePass, xboxSizes, steamLookups, steamLengths, hdr, playtime, window].map((file) => file.flush())))
   }
 }
 
@@ -273,5 +278,5 @@ function parseSettings(raw: unknown): Settings | undefined {
   const { market, language } = raw
   if (!isMarket(market) || !isLanguage(language)) return undefined
   // Files from earlier versions do not have the switches.
-  return { market, language, hdrOffAfter: raw.hdrOffAfter !== false, gameLengths: raw.gameLengths !== false }
+  return { market, language, hdrOffAfter: raw.hdrOffAfter !== false, gameLengths: raw.gameLengths !== false, ...(raw.countPlaytime === false && { countPlaytime: false }) }
 }

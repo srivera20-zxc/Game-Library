@@ -73,6 +73,9 @@ export function formatSize(bytes: number | undefined): string {
 
 const startOfDay = (time: number) => new Date(time).setHours(0, 0, 0, 0)
 
+/** For example `26 Dec 2026`. */
+export const formatDate = (at: string | number): string => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+
 export function formatDay(iso: string | undefined, now: number): string {
   const time = Date.parse(iso ?? '')
   if (Number.isNaN(time)) return NOT_AVAILABLE
@@ -80,7 +83,7 @@ export function formatDay(iso: string | undefined, now: number): string {
   if (days <= 0) return 'Today'
   if (days === 1) return 'Yesterday'
   if (days < 30) return `${days} days ago`
-  return new Date(time).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  return formatDate(time)
 }
 
 export function formatLastPlayed(game: Pick<Game, 'lastPlayedAt' | 'playtimeMinutes' | 'neverPlayed'>, now: number): string {

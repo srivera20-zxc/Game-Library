@@ -20,6 +20,9 @@ const plain = (name: string): string => name.toLowerCase().replace(/[^\x20-\x7e]
 
 export const sameFileName = (a: string, b: string): boolean => plain(a) === plain(b)
 
+/** Works when one of the names, or both, came from qprocess. */
+export const sameShortName = (a: string, b: string): boolean => plain(a).slice(0, SHORT_NAME) === plain(b).slice(0, SHORT_NAME)
+
 export function parseTasklist(output: string): Process[] {
   return [...output.matchAll(/^"([^"]+)","(\d+)"/gm)].map(([, name, pid]) => ({ name: name!, pid: Number(pid) }))
 }
@@ -29,19 +32,24 @@ export function parseQprocess(output: string): Process[] {
   return [...output.matchAll(/^.*?\s\d+\s+(\d+)\s{2}(\S.*?)(?:\.\.\.)?\s*$/gm)].map(([, pid, name]) => ({ name: name!, pid: Number(pid) }))
 }
 
-export function createProcessSource(run: Run = realSystem.run): ProcessSource {
+/** `heard` gets every answer too, so that nobody else has to ask. `full`: with whole names. It must not throw. */
+export function createProcessSource(run: Run = realSystem.run, heard?: (list: Process[], full: boolean) => void): ProcessSource & { names(): Promise<Process[]> } {
   let quick = true
 
   const list = async (): Promise<Process[]> => {
     const found = parseTasklist(await run('tasklist.exe', ['/FO', 'CSV', '/NH']))
     if (found.length === 0) throw new Error('Windows did not return its list of programs.')
+    heard?.(found, true)
     return found
   }
 
   const names = async (): Promise<Process[]> => {
     if (quick) {
       const found = parseQprocess(await run('qprocess.exe', ['*']).catch(() => ''))
-      if (found.length > 0) return found
+      if (found.length > 0) {
+        heard?.(found, false)
+        return found
+      }
       // Some editions of Windows do not have it.
       quick = false
     }
@@ -50,6 +58,7 @@ export function createProcessSource(run: Run = realSystem.run): ProcessSource {
 
   return {
     list,
+    names,
     alive: async (processes) => {
       const running = new Map((await names()).map(({ pid, name }) => [pid, plain(name).slice(0, SHORT_NAME)]))
       return processes.filter(({ pid, name }) => running.get(pid) === plain(name).slice(0, SHORT_NAME))
