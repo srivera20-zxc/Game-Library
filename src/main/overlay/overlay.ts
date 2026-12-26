@@ -1,4 +1,4 @@
-import { DEFAULT_OVERLAY, type Metric, type OverlayConfig, type OverlayState, type Sample } from '../../shared/overlay'
+import { DEFAULT_OVERLAY, EXAMPLE, type Metric, type OverlayConfig, type OverlayState, type Sample } from '../../shared/overlay'
 import { FrameReader } from './frames'
 import { findPresentMon, PcMeter, watchFrames, watchFront, watchGpu, type FrontWindow, type GpuReading, type Source } from './sources'
 
@@ -36,7 +36,9 @@ const TROUBLE = {
 export class Overlay {
   onChange: () => void = () => {}
   private readonly sources: NonNullable<OverlayOptions['sources']>
+  /** Open while the overlay is on, or its preview. */
   private window?: OverlayWindow
+  private previewing = false
   private running: Source[] = []
   private timer?: NodeJS.Timeout
   private frames = new FrameReader()
@@ -61,7 +63,7 @@ export class Overlay {
 
   get state(): OverlayState {
     const problem = this.taken ?? this.trouble
-    return { on: this.timer !== undefined, ...(this.target && { program: this.target.program }), ...(problem && { problem }) }
+    return { on: this.timer !== undefined, ...(this.previewing && { preview: true as const }), ...(this.target && { program: this.target.program }), ...(problem && { problem }) }
   }
 
   private get config(): OverlayConfig {
@@ -74,19 +76,36 @@ export class Overlay {
     if (this.window) this.configure()
   }
 
+  /** The shortcut first takes away a preview, because that is what the user sees. */
   toggle(): void {
-    this.show(this.timer === undefined)
+    if (this.previewing) this.preview(false)
+    else this.show(this.timer === undefined)
   }
 
   show(on: boolean): void {
     if (on === (this.timer !== undefined)) return
+    this.previewing = false
     if (on) this.start()
     else this.stop()
     this.tell()
   }
 
+  /** Shows the example numbers where the overlay would be in a game. Measures nothing for it. */
+  preview(on: boolean): void {
+    if (on === this.previewing) return
+    this.previewing = on
+    if (on) {
+      this.openWindow()
+      this.window?.sample(EXAMPLE)
+    } else if (this.timer === undefined) this.closeWindow()
+    else this.window?.sample(this.sample())
+    this.configure()
+    this.tell()
+  }
+
   /** Safe to call again. */
   async close(): Promise<void> {
+    this.previewing = false
     this.stop()
     if (this.shortcut) this.options.shortcuts.unregister(this.shortcut)
     this.shortcut = undefined
@@ -111,8 +130,7 @@ export class Overlay {
     this.pc = new PcMeter()
     this.pc.look()
     this.gpu = this.front = this.target = this.trouble = undefined
-    this.window = this.options.openWindow()
-    this.applied = ''
+    this.openWindow()
     this.configure()
     this.timer = setInterval(() => this.tick(), SAMPLE_EVERY_MS)
     void this.stopping.then(async () => {
@@ -132,10 +150,20 @@ export class Overlay {
     this.round++
     clearInterval(this.timer)
     this.timer = this.target = this.trouble = undefined
-    this.window?.close()
-    this.window = undefined
+    this.closeWindow()
     const ending = this.running.splice(0)
     if (ending.length > 0) this.stopping = Promise.all([this.stopping, ...ending.map((source) => source.stop().catch(() => undefined))])
+  }
+
+  private openWindow(): void {
+    if (this.window) return
+    this.window = this.options.openWindow()
+    this.applied = ''
+  }
+
+  private closeWindow(): void {
+    this.window?.close()
+    this.window = undefined
   }
 
   private fail(problem: string): void {
@@ -146,7 +174,7 @@ export class Overlay {
   private tick(): void {
     this.frames.tidy()
     this.target = this.findTarget()
-    this.window?.sample(this.sample())
+    if (!this.previewing) this.window?.sample(this.sample())
     this.configure()
     this.tell()
   }
@@ -167,7 +195,7 @@ export class Overlay {
     const key = JSON.stringify([config, target?.place])
     if (key !== this.applied) this.window.configure(config, target?.place)
     this.applied = key
-    this.window.setVisible(target !== undefined || !config.onlyInGame)
+    this.window.setVisible(this.previewing || target !== undefined || !config.onlyInGame)
   }
 
   private sample(): Sample {

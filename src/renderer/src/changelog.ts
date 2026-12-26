@@ -6,6 +6,12 @@ export interface Release {
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.5.3',
+    changes: [
+      'Preview on screen shows the performance overlay with example numbers where it would be in a game, and follows your changes. You do not need a game for it.'
+    ]
+  },
+  {
     version: '0.5.2',
     changes: [
       'Undo and redo your changes to the performance overlay, with the arrows next to its preview or with Ctrl + Z and Ctrl + Y.'

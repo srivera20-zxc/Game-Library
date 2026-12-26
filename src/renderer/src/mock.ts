@@ -203,6 +203,10 @@ export function createMock(): LibraryApi {
       update({ overlay: { on } })
       return OK
     },
+    async previewOverlay(on) {
+      update({ overlay: { on: snapshot.overlay?.on ?? false, ...(on && { preview: true as const }) } })
+      return OK
+    },
     async runAction(id, action) {
       await wait(400)
       if (id.startsWith('epic:')) return { ok: false, error: 'The Epic Games Launcher is not installed on this PC.' }

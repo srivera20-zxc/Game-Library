@@ -42,3 +42,4 @@
 .ov-history .icon-button:hover:enabled { background: rgb(255 255 255 / 0.18); color: #fff; }
 .ov-history .icon-button:disabled { opacity: 0.35; }
 .ov-history .icon { width: 18px; height: 18px; }
+.ov-switches { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }

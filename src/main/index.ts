@@ -185,6 +185,8 @@ async function start(): Promise<void> {
   created.on('show', watchGames)
   created.on('restore', watchGames)
   created.on('hide', watchGames)
+  // Without the window, nothing would say that the numbers are not real.
+  created.on('hide', () => overlay.preview(false))
   created.on('minimize', watchGames)
   created.on('closed', () => {
     running.watch(false)

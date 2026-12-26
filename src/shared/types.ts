@@ -252,6 +252,8 @@ export interface LibraryApi {
   runAction(gameId: string, action: GameAction): Promise<Result>
   /** Turns the performance overlay on or off, as its shortcut does. */
   showOverlay(on: boolean): Promise<Result>
+  /** Shows the overlay on the screen with example numbers, without a game. */
+  previewOverlay(on: boolean): Promise<Result>
   /** Opens Steam's key page in the user's own browser. The address is fixed in the main process. */
   openDlssManager(): Promise<Result>
   openSteamKeyPage(): Promise<Result>

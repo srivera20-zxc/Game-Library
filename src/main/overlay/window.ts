@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { BrowserWindow, ipcMain, screen, type IpcMainEvent } from 'electron'
-import type { OverlayConfig } from '../../shared/overlay'
+import type { OverlayConfig, Sample } from '../../shared/overlay'
 import { OVERLAY_CHANNELS } from './channels'
 import { isAppUrl, OVERLAY_URL } from '../page'
 import type { OverlayWindow } from './overlay'
@@ -35,6 +35,7 @@ export function openOverlayWindow(): OverlayWindow {
   webContents.on('will-frame-navigate', (event) => event.preventDefault())
 
   let config: OverlayConfig | undefined
+  let latest: Sample | undefined
   let front: FrontWindow | undefined
   let size: { width: number; height: number } | undefined
   let wanted = false
@@ -59,6 +60,7 @@ export function openOverlayWindow(): OverlayWindow {
     if (!mine(event)) return
     ready = true
     if (config) send(OVERLAY_CHANNELS.config, config)
+    if (latest) send(OVERLAY_CHANNELS.sample, latest)
   }
   const onSize = (event: IpcMainEvent, width: unknown, height: unknown): void => {
     if (!mine(event) || !Number.isInteger(width) || !Number.isInteger(height)) return
@@ -84,7 +86,10 @@ export function openOverlayWindow(): OverlayWindow {
       send(OVERLAY_CHANNELS.config, next)
       place()
     },
-    sample: (sample) => send(OVERLAY_CHANNELS.sample, sample),
+    sample(sample) {
+      latest = sample
+      send(OVERLAY_CHANNELS.sample, sample)
+    },
     setVisible(on) {
       if (on === wanted) return
       wanted = on

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as Press, type ReactNode } from 'react'
 import {
-  COLOURS, CONTENTS, DEFAULT_LOOK, DEFAULT_OVERLAY, GROUPS, isShortcut, LOOKS, MARGIN, METRICS, moveGroup, paintTitles, RANGES, showOnly, SPOTS, toggleMetric,
-  type Group, type GroupId, type OverlayConfig, type OverlayLook, type Sample, type Spot
+  COLOURS, CONTENTS, DEFAULT_LOOK, DEFAULT_OVERLAY, EXAMPLE, GROUPS, isShortcut, LOOKS, MARGIN, METRICS, moveGroup, paintTitles, RANGES, showOnly, SPOTS, toggleMetric,
+  type Group, type GroupId, type OverlayConfig, type OverlayLook, type Spot
 } from '../../../shared/overlay'
 import type { LibraryApi, LibrarySnapshot } from '../../../shared/types'
 import { followDrag } from '../drag'
@@ -14,11 +14,6 @@ import { OverlayView } from './OverlayView'
 const SAVE_AFTER_MS = 250
 const SPOT_NAMES: Record<Spot, string> = { topLeft: 'Top left', top: 'Top', topRight: 'Top right', left: 'Left', right: 'Right', bottomLeft: 'Bottom left', bottom: 'Bottom', bottomRight: 'Bottom right' }
 const SEPARATOR_NAMES = { line: 'Line', dot: 'Dot', none: 'None' }
-
-/** Made-up numbers, so that the editor shows how it looks without a game. */
-const EXAMPLE: Sample = {
-  values: { fps: 118, low: 87, frameTime: 8.5, latency: 24, gpuTime: 7.4, cpuTime: 5.1, gpu: 92, gpuTemp: 66, gpuPower: 412, gpuClock: 2685, gpuMemory: 10.2, gpuFan: 54, cpu: 38, cpuCore: 71, memory: 28.6, time: new Date(2026, 0, 1, 21, 45).getTime() }
-}
 
 interface Props {
   api: LibraryApi
@@ -43,7 +38,10 @@ export function OverlayEditor({ api, snapshot, run }: Props) {
     const timer = setTimeout(() => latestSave.current(), SAVE_AFTER_MS)
     return () => clearTimeout(timer)
   }, [config])
-  useEffect(() => () => latestSave.current(), [])
+  useEffect(() => () => {
+    latestSave.current()
+    void api.previewOverlay(false)
+  }, [api])
 
   const change = (patch: Partial<OverlayConfig>) => {
     const next = record(history, { ...config, ...patch }, gesture.current)
@@ -99,11 +97,14 @@ export function OverlayEditor({ api, snapshot, run }: Props) {
             <h1>Performance overlay</h1>
             <p className="muted">One thin line above the game, with frame rate, latency and how busy your PC is.</p>
           </div>
-          <button type="button" className={`button ${state?.on ? '' : 'primary'}`} aria-pressed={state?.on ?? false} onClick={() => run('showOverlay', () => api.showOverlay(!state?.on))}>{state?.on ? 'Turn off' : 'Turn on'}</button>
+          <div className="ov-switches">
+            <button type="button" className="button" aria-pressed={state?.preview ?? false} onClick={() => run('previewOverlay', () => api.previewOverlay(!state?.preview))}><Icon name="screen" />{state?.preview ? 'Stop preview' : 'Preview on screen'}</button>
+            <button type="button" className={`button ${state?.on ? '' : 'primary'}`} aria-pressed={state?.on ?? false} onClick={() => run('showOverlay', () => api.showOverlay(!state?.on))}>{state?.on ? 'Turn off' : 'Turn on'}</button>
+          </div>
         </div>
         {state?.problem && <p className="card-error" role="alert">{state.problem}</p>}
         <p className="card-text" aria-live="polite">
-          {!state?.on ? 'Off. Nothing is measured now.' : state.program ? `On, and measuring ${state.program.startsWith('<') ? 'the game in front' : state.program}.` : config.onlyInGame ? 'On. It appears as soon as a game is in front.' : 'On. No game is in front.'}
+          {state?.preview ? 'Preview. These example numbers are on your screen now, and your changes show there at once.' : !state?.on ? 'Off. Nothing is measured now.' : state.program ? `On, and measuring ${state.program.startsWith('<') ? 'the game in front' : state.program}.` : config.onlyInGame ? 'On. It appears as soon as a game is in front.' : 'On. No game is in front.'}
         </p>
 
         <div className="ov-stage ov-bench" aria-label="Preview">

@@ -21,6 +21,7 @@ const api: LibraryApi = {
   setStartWithWindows: call('setStartWithWindows'),
   runAction: call('runAction'),
   showOverlay: call('showOverlay'),
+  previewOverlay: call('previewOverlay'),
   openDlssManager: call('openDlssManager'),
   openSteamKeyPage: call('openSteamKeyPage'),
   setSteamApiKey: call('setSteamApiKey'),

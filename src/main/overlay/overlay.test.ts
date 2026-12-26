@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_OVERLAY, type OverlayConfig, type Sample } from '../../shared/overlay'
+import { DEFAULT_OVERLAY, EXAMPLE, type OverlayConfig, type Sample } from '../../shared/overlay'
 import { FrameReader } from './frames'
 import { Overlay } from './overlay'
 import { placeOverlay } from './place'
@@ -112,6 +112,39 @@ describe('Overlay', () => {
   }
   const front = (pid: number, full = true): FrontWindow => ({ pid, full, x: 0, y: 0, width: 100, height: 100 })
   const draw = (hear: { frame(line: string): void }, options?: Parameters<typeof row>[2]) => { hear.frame(HEAD); for (let i = 0; i < 10; i++) hear.frame(row(i * 10, 10, options)) }
+
+  it('shows a preview without measuring anything', async () => {
+    const { overlay, window, stop, shortcuts } = setUp()
+    overlay.update()
+    overlay.preview(true)
+    await vi.advanceTimersByTimeAsync(600)
+    expect(overlay.state).toEqual({ on: false, preview: true })
+    expect(window.sample.mock.calls).toEqual([[EXAMPLE]])
+    expect(window.setVisible).toHaveBeenLastCalledWith(true)
+    expect(vi.getTimerCount()).toBe(0)
+    shortcuts.register.mock.calls[0]![1]()
+    expect(overlay.state).toEqual({ on: false })
+    expect(window.close).toHaveBeenCalledTimes(1)
+    expect(stop).not.toHaveBeenCalled()
+  })
+
+  it('goes back to the real overlay after a preview', async () => {
+    const { overlay, window } = setUp()
+    overlay.show(true)
+    overlay.preview(true)
+    await vi.advanceTimersByTimeAsync(1100)
+    expect(window.sample).toHaveBeenLastCalledWith(EXAMPLE)
+    overlay.preview(false)
+    expect(overlay.state).toEqual({ on: true })
+    expect(window.close).not.toHaveBeenCalled()
+    expect(window.sample).not.toHaveBeenLastCalledWith(EXAMPLE)
+    expect(window.setVisible).toHaveBeenLastCalledWith(false)
+    overlay.preview(true)
+    overlay.show(false)
+    expect(overlay.state).toEqual({ on: false })
+    expect(window.close).toHaveBeenCalledTimes(1)
+    await overlay.close()
+  })
 
   it('runs nothing until it is on, and ends everything after', async () => {
     const { overlay, window, stop, shortcuts } = setUp()

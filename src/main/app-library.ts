@@ -44,7 +44,7 @@ export interface AppLibraryOptions {
   playtime?: Pick<PlaytimeCounter, 'beforeLaunch' | 'fill' | 'count' | 'clear' | 'close'>
   /** Knows which games are open, whoever started them. */
   running?: Pick<RunningGames, 'ids'>
-  overlay?: Pick<Overlay, 'state' | 'show' | 'close'>
+  overlay?: Pick<Overlay, 'state' | 'show' | 'preview' | 'close'>
   /** Whether Windows starts the app at sign-in. Read each time, because Task Manager can change it too. */
   startup?: { isOn(): boolean; set(on: boolean): void }
   dlssManager?: Pick<DlssManager, 'installed' | 'show'>
@@ -205,6 +205,11 @@ export class AppLibrary implements LibraryApi {
 
   async showOverlay(on: boolean): Promise<Result> {
     this.options.overlay?.show(on)
+    return { ok: true }
+  }
+
+  async previewOverlay(on: boolean): Promise<Result> {
+    this.options.overlay?.preview(on)
     return { ok: true }
   }
 

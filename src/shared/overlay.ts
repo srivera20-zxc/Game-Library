@@ -147,6 +147,8 @@ export interface Sample {
 export interface OverlayState {
   /** Switched on. It can still be waiting for a game. */
   on: boolean
+  /** It shows the example numbers, whether it is on or not. */
+  preview?: true
   /** The program that is being measured, for example `Hades.exe`. */
   program?: string
   problem?: string
@@ -166,6 +168,11 @@ export function isShortcut(value: unknown): value is string {
   const key = parts.pop()!
   if (!KEY.test(key) || new Set(parts).size !== parts.length || !parts.every((part) => MODIFIERS.includes(part))) return false
   return /^F\d/.test(key) || parts.some((part) => part !== 'Shift')
+}
+
+/** Made-up numbers, to show the overlay without a game. */
+export const EXAMPLE: Sample = {
+  values: { fps: 118, low: 87, frameTime: 8.5, latency: 24, gpuTime: 7.4, cpuTime: 5.1, gpu: 92, gpuTemp: 66, gpuPower: 412, gpuClock: 2685, gpuMemory: 10.2, gpuFan: 54, cpu: 38, cpuCore: 71, memory: 28.6, time: new Date(2026, 0, 1, 21, 45).getTime() }
 }
 
 /** Puts a group where another one is. */
