@@ -1,5 +1,5 @@
 import { normalise } from '../../shared/collections'
-import type { Game, PlayMode } from '../../shared/types'
+import type { Game, PlayMode, VrSupport } from '../../shared/types'
 import { indieShare, judgeIndie } from './indie'
 import { tidyModes } from './modes'
 import { mapSteamStoreItems, type SteamStoreItem } from './steam'
@@ -23,6 +23,8 @@ const GAME = 0
 interface SteamMatch {
   appId: string
   modes?: PlayMode[]
+  /** Missing in answers saved before 0.4.0, which are asked for again. `unknown`: Steam does not say. */
+  vr?: VrSupport | 'unknown'
   /** See IndieEvidence. */
   share: number
   companies: string[]
@@ -48,8 +50,8 @@ export function parseSavedLookups(raw: unknown): SavedLookups | undefined {
     const { at, title, match } = asObject(value)
     if (asCount(at) === undefined || typeof title !== 'string') return false
     if (match === undefined) return true
-    const { appId, modes, share, companies } = asObject(match)
-    return typeof appId === 'string' && asCount(share) !== undefined && Array.isArray(companies) && (modes === undefined || Array.isArray(modes))
+    const { appId, modes, vr, share, companies } = asObject(match)
+    return typeof appId === 'string' && asCount(share) !== undefined && Array.isArray(companies) && (modes === undefined || Array.isArray(modes)) && (vr === undefined || typeof vr === 'string')
   })
   const declaredOk = Object.values(asObject(declared)).every((value) => {
     const { at, indie } = asObject(value)
@@ -92,8 +94,8 @@ export function matchTitle(game: Pick<Game, 'title' | 'companies'>, found: Reado
       (companies.length === 0 || item.companies?.some((theirs) => companies.some((ours) => sameCompany(ours, theirs))))
   )
   if (!title || fits.length !== 1) return undefined
-  const [appId, { modes, tags = [], companies: theirs = [] }] = fits[0]!
-  return { appId, modes, share: indieShare(tags), companies: theirs }
+  const [appId, { modes, vr = 'unknown', tags = [], companies: theirs = [] }] = fits[0]!
+  return { appId, modes, vr, share: indieShare(tags), companies: theirs }
 }
 
 /**
@@ -136,12 +138,14 @@ export class SteamLookup {
       if (game.store === 'steam') return game.indie === undefined ? { ...game, indie: judgeIndie({ declared: this.saved.declared[game.storeGameId]?.indie }) } : game
       const match = mayLookUp(game) ? this.saved.matches[game.id]?.match : undefined
       if (!match) return game
-      const { appId, modes = [], share, companies } = match
+      const { appId, modes = [], vr, share, companies } = match
       return {
         ...game,
         // Only Steam's games are matched, so answers saved by earlier versions say this too.
         kind: game.kind ?? 'game',
         modes: tidyModes([...(game.modes ?? []), ...modes]),
+        // The version from another store may lack an optional VR mode.
+        vr: game.vr ?? (vr === 'none' || vr === 'only' ? vr : undefined),
         indie: judgeIndie({ share, companies: [...companies, ...(game.companies ?? [])], declared: this.saved.declared[appId]?.indie }) ?? game.indie
       }
     })
@@ -211,6 +215,7 @@ export class SteamLookup {
 
   private needsMatch(game: Game): boolean {
     const known = this.saved.matches[game.id]
+    if (known?.match && known.match.vr === undefined) return true
     return !known || known.title !== game.title || !this.isFresh(known.at, known.match ? MATCH_DAYS : NO_MATCH_DAYS)
   }
 
@@ -241,7 +246,7 @@ export class SteamLookup {
     const known = this.saved.matches[game.id]
     // A game that left Steam is still the same game.
     const kept = known?.title === game.title ? known.match : undefined
-    this.saved.matches[game.id] = { at: this.now(), title: game.title, match: match ?? kept }
+    this.saved.matches[game.id] = { at: this.now(), title: game.title, match: match ?? (kept && { ...kept, vr: kept.vr ?? 'unknown' }) }
   }
 
   private async readDeclared(appId: string): Promise<void> {

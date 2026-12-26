@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { epicModes, steamModes, xboxModes } from './modes'
+import { epicModes, steamModes, steamVr, xboxModes } from './modes'
 
 test.each<[string, unknown[], string[] | undefined]>([
   ['Hollow Knight', [2], ['single']],
@@ -30,3 +30,11 @@ test.each<[string[], string[] | undefined]>([
   [['Competitive', 'Single Player'], ['single']],
   [['Controller Support', 'Cross Platform'], undefined]
 ])('Epic: %j', (features, modes) => expect(epicModes(features)).toEqual(modes))
+
+test.each([
+  ['Half-Life: Alyx', [2, 22, 52, 54, 31], 'only'],
+  ["No Man's Sky", [2, 1, 22, 52, 53], 'supported'],
+  ['the older category alone', [2, 31], 'supported'],
+  ['Cyberpunk 2077', [2, 22, 29], 'none'],
+  ['no categories', [], undefined]
+])('Steam VR: %s', (_name, ids, vr) => expect(steamVr(ids)).toBe(vr))

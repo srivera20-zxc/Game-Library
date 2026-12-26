@@ -1,15 +1,16 @@
 /** Rules in words, and ready-made ones. */
-import { createMatcher, isCatalogueOnly, isNeverPlayed, LIMITS, sameName, type Automatic, type RuleField, LENGTHS } from '../../shared/collections'
+import { createMatcher, isCatalogueOnly, isNeverPlayed, LIMITS, sameName, type Automatic, type RuleField, LENGTHS, VR } from '../../shared/collections'
 import { isSetAside } from '../../shared/extras'
 import type { CollectionRule, Game } from '../../shared/types'
-import { capitalise, formatPlaytime, formatSize, LENGTHS_TEXT, listed, PLAYERS_TEXT, STORES } from './format'
+import { capitalise, formatPlaytime, formatSize, LENGTHS_TEXT, listed, PLAYERS_TEXT, STORES, VR_TEXT } from './format'
 import { countGenres, type UserData } from './library'
 
 const GB = 1024 ** 3
 
 const either = (items: string[]): string => listed(items, 'or')
 
-const lower = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1)
+/** Keeps abbreviations such as VR. */
+const lower = (text: string): string => (/^[A-Z]{2}/.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1))
 
 function formatDays(days: number): string {
   if (days === 1) return 'day'
@@ -31,6 +32,8 @@ export function describeRule(rule: CollectionRule): string {
       return PLAYERS_TEXT[rule.is]
     case 'indie':
       return rule.is ? 'Indie' : 'Not indie'
+    case 'vr':
+      return VR_TEXT[rule.is]
     case 'length':
       return `Length ${lower(LENGTHS_TEXT[rule.is])}`
     case 'store':
@@ -97,6 +100,7 @@ const STARTING_POINTS: { name: string; automatic: Automatic; works?: (game: Game
   { name: 'Single-player backlog', automatic: all({ field: 'players', is: 'single' }, NOT_FINISHED) },
   { name: 'Indie backlog', automatic: all({ field: 'indie', is: true }, NOT_FINISHED) },
   { name: 'Big games to play', automatic: all({ field: 'indie', is: false }, NOT_FINISHED) },
+  { name: 'VR games', automatic: all({ field: 'vr', is: 'vr' }) },
   { name: 'Installed and not finished', automatic: all({ field: 'installed', is: true }, NOT_FINISHED) },
   { name: 'Not started', automatic: all({ field: 'playtime', is: 'atMost', minutes: 0 }, NOT_FINISHED), works: (game) => game.playtimeMinutes !== undefined },
   { name: 'Short on space', automatic: all({ field: 'size', is: 'atLeast', bytes: 20 * GB }, { field: 'lastPlayed', is: 'notWithin', days: 90 }), works: (game) => game.installed && game.sizeBytes !== undefined && game.lastPlayedAt !== undefined },
@@ -126,6 +130,8 @@ const NARROWING: CollectionRule[] = [
   { field: 'players', is: 'single' },
   { field: 'players', is: 'singleOnly' },
   { field: 'players', is: 'coop' },
+  { field: 'vr', is: 'vr' },
+  { field: 'vr', is: 'none' },
   { field: 'installed', is: true },
   NOT_FINISHED,
   { field: 'playtime', is: 'atMost', minutes: 120 }
@@ -184,6 +190,7 @@ export const RULE_FIELDS: Record<RuleField, FieldInfo> = {
   genre: { label: 'Genre', conditions: IS, input: { kind: 'genres' }, start: { field: 'genre', anyOf: [] } },
   players: { label: 'Players', conditions: PLAYERS_CONDITIONS, start: { field: 'players', is: 'single' } },
   indie: { label: 'Indie', conditions: YES_NO, start: { field: 'indie', is: true } },
+  vr: { label: 'VR', conditions: [['vr', 'can be played in VR'], ['only', 'is VR only'], ['none', 'has no VR']], start: { field: 'vr', is: 'vr' } },
   length: { label: 'Length', conditions: LENGTHS.map((choice) => [choice, `is ${lower(LENGTHS_TEXT[choice])}`]), start: { field: 'length', is: 'short' } },
   installed: { label: 'Installed', conditions: YES_NO, start: { field: 'installed', is: true } },
   finished: { label: 'Finished', conditions: YES_NO, start: { field: 'finished', is: false } },
@@ -224,7 +231,7 @@ export interface Preview {
   catalogue: number
 }
 
-const EXPLAINED: RuleField[] = ['players', 'indie', 'length', 'playtime', 'genre', 'lastPlayed', 'size', 'added']
+const EXPLAINED: RuleField[] = ['players', 'indie', 'vr', 'length', 'playtime', 'genre', 'lastPlayed', 'size', 'added']
 
 export function previewRules(automatic: Automatic, games: Game[], userData: UserData, now: number): Preview {
   const matcher = createMatcher(automatic, now)

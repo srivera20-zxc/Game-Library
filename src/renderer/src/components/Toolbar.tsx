@@ -1,5 +1,5 @@
 import type { RefObject } from 'react'
-import { gameCount, LENGTHS_TEXT, listed, PLAYERS_TEXT, STORE_IDS, STORES } from '../format'
+import { gameCount, LENGTHS_TEXT, listed, PLAYERS_TEXT, STORE_IDS, STORES, VR_TEXT } from '../format'
 import { CHIP_FILTERS, naturalSort, NO_FILTERS, PLAYTIMES, type ChipKey, type ChoiceCounts, type Filters, type GenreChoices, type Sort, type SortKey } from '../library'
 import { GenrePicker } from './GenrePicker'
 import { Icon } from './Icon'
@@ -26,6 +26,7 @@ const SELECTS: Record<SelectKey, { label: string; options: [value: string, label
 const CHIPS: Record<ChipKey, { label: string; heading?: boolean; text: Record<string, string>; about?: string; unknown?: string }> = {
   players: { label: 'Players', text: PLAYERS_TEXT, unknown: 'Their store does not list player modes' },
   indie: { label: 'Indie', text: { indie: 'Indie', notIndie: 'Not indie' }, unknown: 'Nothing shows whether they are indie' },
+  vr: { label: 'VR', text: VR_TEXT, unknown: 'Steam does not say, or says VR is optional and their own store may lack it' },
   finished: { label: 'Finished', text: { finished: 'Finished', notFinished: 'Not finished' } },
   hdr: { label: 'HDR', text: { on: 'Starts with HDR', off: 'Starts without HDR' }, about: 'Installed games only' },
   playtime: {

@@ -1,5 +1,5 @@
 import { isSetAside } from './extras'
-import type { Collection, CollectionRule, Game, PlayMode, StoreId, UserGameData, LengthChoice } from './types'
+import type { Collection, CollectionRule, Game, PlayMode, StoreId, UserGameData, LengthChoice, VrChoice } from './types'
 
 export type Automatic = NonNullable<Collection['automatic']>
 export type RuleField = CollectionRule['field']
@@ -9,6 +9,8 @@ export const LIMITS = { rules: 20, name: 60, title: 100, genres: 50, minutes: 10
 export const PLAY_MODES = ['single', 'multiplayer', 'coop', 'couch'] as const satisfies PlayMode[]
 export const PLAYERS = ['single', 'singleOnly', 'multiplayer', 'coop', 'couch'] as const satisfies (PlayMode | 'singleOnly')[]
 export type Players = (typeof PLAYERS)[number]
+
+export const VR = ['vr', 'only', 'none'] as const satisfies VrChoice[]
 
 export const LENGTHS = ['short', 'medium', 'long', 'huge'] as const satisfies LengthChoice[]
 
@@ -88,6 +90,8 @@ function compile(rule: CollectionRule, now: number): Test {
       const { is } = rule
       return ({ modes }) => modes && (is === 'singleOnly' ? modes.every((mode) => mode === 'single') : modes.includes(is))
     }
+    case 'vr':
+      return ({ vr }) => vr && (rule.is === 'vr' ? vr !== 'none' : vr === rule.is)
     case 'length':
       return (game) => {
         const choice = lengthChoice(game)
@@ -249,6 +253,10 @@ export function parseRule(value: unknown): CollectionRule | undefined {
     }
     case 'players': {
       const is = PLAYERS.find((choice) => choice === withKeys(value, ['field', 'is'])?.is)
+      return is && { field, is }
+    }
+    case 'vr': {
+      const is = VR.find((choice) => choice === withKeys(value, ['field', 'is'])?.is)
       return is && { field, is }
     }
     case 'length': {

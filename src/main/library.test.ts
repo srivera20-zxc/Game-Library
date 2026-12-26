@@ -421,12 +421,12 @@ describe('syncing', () => {
   })
 
   it('keeps known genres, player modes and indie when a later sync could not get them', async () => {
-    steam.fetchLibrary.mockResolvedValueOnce([owned('1', { genres: ['Action'], modes: ['single'], indie: false }), owned('2', { genres: ['Puzzle'], indie: false })])
+    steam.fetchLibrary.mockResolvedValueOnce([owned('1', { genres: ['Action'], modes: ['single'], vr: 'only', indie: false }), owned('2', { genres: ['Puzzle'], indie: false })])
     steam.fetchLibrary.mockResolvedValueOnce([owned('1'), owned('2', { genres: ['Racing'], indie: true })])
     const app = await open()
     await app.sync('steam')
     await app.sync('steam')
-    expect((await app.getSnapshot()).games.map(({ genres, modes, indie }) => [genres, modes, indie])).toEqual([[['Action'], ['single'], false], [['Racing'], undefined, true]])
+    expect((await app.getSnapshot()).games.map(({ genres, modes, vr, indie }) => [genres, modes, indie, ...(vr ? [vr] : [])])).toEqual([[['Action'], ['single'], false, 'only'], [['Racing'], undefined, true]])
   })
 
   it('adds details looked up after a sync, without saving them as the store\'s own', async () => {

@@ -27,6 +27,12 @@ Each choice under Filters shows how many games it would leave. Games that a choi
 
 Next to Genre, **Any of these** shows games with at least one of the ticked genres, and **All of these** only games that have every one. With "All", the number next to a genre is what would be left after ticking it.
 
+**VR** shows every game that can be played in VR, **VR only** those that need a headset, and **Not VR** those without a VR mode. It comes from Steam. When Steam says that VR is optional, the same game from Epic or Game Pass stays "not known", because that version may lack it.
+
+## Exceptions in collections
+
+A collection with rules shows next to **Edit rules** how many games are always in it and how many you excluded. Select that to see both lists. For each game choose **Always in**, **By rules** or **Excluded**. To force in a game that the rules leave out, right-click it and choose **Add to collection**.
+
 ## Where your data is
 
 Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm start`. Uninstalling keeps it. Delete the folder to remove it.

@@ -57,6 +57,8 @@ export interface Game {
   genres?: string[]
   /** Never empty. undefined when the store lists none. */
   modes?: PlayMode[]
+  /** undefined when unknown. */
+  vr?: VrSupport
   /** false when a large company made or published it. undefined when there is none either way. */
   indie?: boolean
   /** About how long the game takes, from Steam's public reviews. undefined when unknown, and for games without single-player. */
@@ -76,7 +78,7 @@ export interface Game {
 
 /** What a scan of this PC found. Merged over library entries by id. */
 export type InstalledGame = Pick<Game, 'id' | 'store' | 'storeGameId' | 'title'> &
-  Partial<Pick<Game, 'installPath' | 'sizeBytes' | 'playtimeMinutes' | 'lastPlayedAt' | 'neverPlayed' | 'kind' | 'coverUrl' | 'heroUrl' | 'genres' | 'modes' | 'indie' | 'companies' | 'launch'>>
+  Partial<Pick<Game, 'installPath' | 'sizeBytes' | 'playtimeMinutes' | 'lastPlayedAt' | 'neverPlayed' | 'kind' | 'coverUrl' | 'heroUrl' | 'genres' | 'modes' | 'vr' | 'indie' | 'companies' | 'launch'>>
 
 /** What a store's online library or catalogue returned. */
 export type LibraryGame = Omit<Game, 'installed' | 'installPath' | 'sizeBytes' | 'neverPlayed' | 'addedAt' | 'countedSince'>
@@ -120,6 +122,8 @@ export type CollectionRule =
   | { field: 'installed' | 'finished' | 'favourite' | 'gamePass' | 'indie'; is: boolean }
   /** `singleOnly`: single-player and nothing else. The others say what a game includes. */
   | { field: 'players'; is: PlayMode | 'singleOnly' }
+  /** `vr`: with or without the choice to play on a screen. `none`: no VR at all. */
+  | { field: 'vr'; is: VrChoice }
   /** By the middle value of the length. */
   | { field: 'length'; is: LengthChoice }
   | { field: 'store'; anyOf: StoreId[] }
@@ -129,6 +133,10 @@ export type CollectionRule =
   | { field: 'playtime'; is: 'atLeast' | 'atMost'; minutes: number }
   | { field: 'size'; is: 'atLeast' | 'atMost'; bytes: number }
   | { field: 'lastPlayed' | 'added'; is: 'within' | 'notWithin'; days: number }
+
+/** `supported`: VR is optional. */
+export type VrSupport = 'none' | 'supported' | 'only'
+export type VrChoice = 'vr' | 'only' | 'none'
 
 /** Up to 5 hours, 5 to 15, 15 to 40, and 40 or more. */
 export type LengthChoice = 'short' | 'medium' | 'long' | 'huge'

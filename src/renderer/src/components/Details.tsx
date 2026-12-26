@@ -1,5 +1,5 @@
 import type { Collection, CollectionRule, Game, GameAction, StoreStatus, UserGameData } from '../../../shared/types'
-import { capitalise, formatDate, formatLastPlayed, formatLength, formatModes, formatPlaytime, formatSize, storeLabel, STORES } from '../format'
+import { capitalise, formatDate, formatLastPlayed, formatLength, formatModes, formatPlaytime, formatSize, storeLabel, STORES, VR_DETAILS } from '../format'
 import { isGenre, type Flag } from '../library'
 import { describeRule } from '../rules'
 import { Hero } from './Cover'
@@ -77,6 +77,7 @@ export function Details(props: Props) {
           <div><dt>Last played</dt><dd>{formatLastPlayed(game, now)}</dd></div>
           <div><dt>Size</dt><dd>{game.installed ? formatSize(game.sizeBytes) : 'Not installed'}</dd></div>
           {game.modes && <div><dt>Players</dt><dd>{formatModes(game.modes)}</dd></div>}
+          {game.vr && <div><dt>VR</dt><dd>{VR_DETAILS[game.vr]}</dd></div>}
           {game.indie !== undefined && <div><dt>Indie</dt><dd>{game.indie ? 'Yes' : 'No'}</dd></div>}
           {genres.length > 0 && <div><dt>Genre</dt><dd>{genres.join(', ')}</dd></div>}
           {game.installed && (

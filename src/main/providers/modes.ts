@@ -1,5 +1,5 @@
 import { PLAY_MODES } from '../../shared/collections'
-import type { PlayMode } from '../../shared/types'
+import type { PlayMode, VrSupport } from '../../shared/types'
 
 /** In a fixed order, without repeats. undefined when nothing is left. */
 export function tidyModes(found: Iterable<PlayMode>): PlayMode[] | undefined {
@@ -26,6 +26,12 @@ const STEAM_MODES = new Map<unknown, PlayMode[]>([
 ])
 
 export const steamModes = (categoryIds: unknown[]): PlayMode[] | undefined => tidyModes(categoryIds.flatMap((id) => STEAM_MODES.get(id) ?? []))
+
+/** 54 is VR Only, 53 is VR Supported, and 31 is the older VR Support. Without any category, Steam says nothing. */
+export function steamVr(categoryIds: unknown[]): VrSupport | undefined {
+  if (categoryIds.length === 0) return undefined
+  return categoryIds.includes(54) ? 'only' : categoryIds.includes(53) || categoryIds.includes(31) ? 'supported' : 'none'
+}
 
 /** The names of attributes in Microsoft's catalogue, such as XblOnlineCoop, CoopSupportLocal or SharedSplitScreen. */
 export function xboxModes(attributes: string[]): PlayMode[] | undefined {

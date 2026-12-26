@@ -95,6 +95,22 @@ describe('looking up', () => {
     expect(onChange).toHaveBeenCalled()
   })
 
+  it('says VR for other stores only when their version cannot differ, and asks again for answers without it', async () => {
+    const withVr = (id: number, name: string, features: number[]) => ({ ...found(id, name, [2]), categories: { supported_player_categoryids: [2], feature_categoryids: features } })
+    const { system, asked } = fakeSteam({ A: withVr(1, 'A', [54]), B: withVr(2, 'B', [53]), C: withVr(3, 'C', [22]) }, { 1: ['1'], 2: ['1'], 3: ['1'], 4: ['1'] })
+    const at = Date.now()
+    const old = (appId: string, title: string) => ({ at, title, match: { appId, share: 0, companies: [] } })
+    const games = [pass('A'), pass('B'), pass('C'), pass('Gone')]
+    let saved = { matches: Object.fromEntries(games.map((game, i) => [game.id, old(String(i + 1), game.title)])), declared: {} }
+    const cache = { load: async () => structuredClone(saved), save: async (next: unknown) => void (saved = JSON.parse(JSON.stringify(next))) }
+    const lookup = await SteamLookup.open({ system, cache })
+    await lookup.lookUp(games)
+    expect(lookup.fill(games).map(({ vr }) => vr)).toEqual(['only', undefined, 'none', undefined])
+    asked.length = 0
+    await (await SteamLookup.open({ system, cache })).lookUp(games)
+    expect(asked).toEqual([])
+  })
+
   it('does not call a Steam game not indie only because its developer does not say indie', async () => {
     const { system } = fakeSteam({}, { 7: ['1'] })
     const lookup = await SteamLookup.open({ system })
@@ -120,7 +136,7 @@ describe('looking up', () => {
 
   it('knows from answers saved by an earlier version that they are games, without asking again', async () => {
     const { system, asked } = fakeSteam({})
-    const saved = { matches: { 'epic:A Beta': { at: 1e12, title: 'A Beta', match: { appId: '1', share: 1, companies: [] } }, 'epic:B Beta': { at: 1e12, title: 'B Beta' } }, declared: {} }
+    const saved = { matches: { 'epic:A Beta': { at: 1e12, title: 'A Beta', match: { appId: '1', vr: 'none' as const, share: 1, companies: [] } }, 'epic:B Beta': { at: 1e12, title: 'B Beta' } }, declared: {} }
     const lookup = await SteamLookup.open({ system, now: () => 1e12, cache: { load: async () => saved, save: async () => undefined } })
     const games = [epic('A Beta'), epic('B Beta')]
     await lookup.lookUp(games)

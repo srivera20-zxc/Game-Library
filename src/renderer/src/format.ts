@@ -1,5 +1,5 @@
 import { isNeverPlayed, type Players } from '../../shared/collections'
-import type { Game, PlayMode, StoreId, StoreStatus, GameLength, LengthChoice } from '../../shared/types'
+import type { Game, PlayMode, StoreId, StoreStatus, GameLength, LengthChoice, VrChoice, VrSupport } from '../../shared/types'
 
 export const NOT_AVAILABLE = 'Not available'
 
@@ -28,6 +28,11 @@ export const PLAYERS_TEXT: Record<Players, string> = {
   coop: 'Co-op',
   couch: 'Couch play'
 }
+
+export const VR_TEXT: Record<VrChoice, string> = { vr: 'VR', only: 'VR only', none: 'Not VR' }
+
+/** For the details of one game. */
+export const VR_DETAILS: Record<VrSupport, string> = { none: 'No', supported: 'Optional', only: 'Needs a headset' }
 
 export const LENGTHS_TEXT: Record<LengthChoice, string> = {
   short: 'Up to 5 hours',

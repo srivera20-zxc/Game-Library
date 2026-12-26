@@ -1,6 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { join, normalize } from 'node:path'
-import type { Game, InstalledGame, LibraryGame, PlayMode, Provider } from '../../shared/types'
+import type { Game, InstalledGame, LibraryGame, PlayMode, Provider, VrSupport } from '../../shared/types'
 import {
   asArray,
   asCount,
@@ -18,7 +18,7 @@ import {
 } from './system'
 import { steamGenres, type SteamTag } from './genres'
 import { indieShare, judgeIndie } from './indie'
-import { steamModes } from './modes'
+import { steamModes, steamVr } from './modes'
 import { parseVdf, vdfObject, vdfText } from './vdf'
 
 const ART = 'https://shared.steamstatic.com/store_item_assets/'
@@ -50,6 +50,7 @@ export interface SteamStoreItem {
   heroUrl?: string
   tags?: SteamTag[]
   modes?: PlayMode[]
+  vr?: VrSupport
   /** Developers and publishers. */
   companies?: string[]
 }
@@ -123,6 +124,7 @@ export function mapSteamStoreItems(response: unknown): Map<string, SteamStoreIte
               return typeof tagid === 'number' ? [{ id: tagid, weight: asCount(weight) ?? 0 }] : []
             }),
             modes: steamModes(asArray(asObject(item.categories).supported_player_categoryids)),
+            vr: steamVr([...asArray(asObject(item.categories).supported_player_categoryids), ...asArray(asObject(item.categories).feature_categoryids)]),
             companies: ['developers', 'publishers'].flatMap((role) =>
               asArray(asObject(item.basic_info)[role]).flatMap((company) => asText(asObject(company).name) ?? [])
             )
@@ -211,12 +213,13 @@ function kindOf(type: number | undefined): Game['kind'] {
   return PLAYED_TYPES.includes(type) ? 'game' : EXTRA_TYPES.includes(type) ? 'extra' : undefined
 }
 
-function detailsOf(item: SteamStoreItem | undefined, tagNames: ReadonlyMap<number, string>): Pick<LibraryGame, 'genres' | 'modes' | 'indie'> {
+function detailsOf(item: SteamStoreItem | undefined, tagNames: ReadonlyMap<number, string>): Pick<LibraryGame, 'genres' | 'modes' | 'vr' | 'indie'> {
   // Players tag tools as games for fun.
   if (!item?.tags || item.type === STORE_TYPE_SOFTWARE) return {}
   return {
     genres: steamGenres(item.tags, tagNames),
     modes: item.modes,
+    vr: item.vr,
     indie: judgeIndie({ share: indieShare(item.tags), companies: item.companies })
   }
 }

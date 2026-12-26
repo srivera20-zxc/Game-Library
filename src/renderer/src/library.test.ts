@@ -3,7 +3,7 @@ import { changeGames, type UserData as SavedData } from '../../main/user-data'
 import { collectionMembers } from '../../shared/collections'
 import type { Collection, Game, UserDataChange } from '../../shared/types'
 import {
-  checkCollectionName, countChoices, countGames, countGenreChoices, countGenres, filterGames, filtersFor, gamesInView, gamesWithHdr, isFiltering, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove, FIXED_VIEWS, movesOf, planIsGame,
+  checkCollectionName, countChoices, countGames, countGenreChoices, countGenres, filterGames, filtersFor, gamesInView, gamesWithHdr, isFiltering, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove, FIXED_VIEWS, movesOf, planIsGame, planExceptions,
   rulesForView, selectRange, sortGames, toggleGame, type Edit, type Filters, type Sort, type UserData, type View
 } from './library'
 
@@ -116,8 +116,8 @@ describe('sorting', () => {
 describe('saving a view as a collection', () => {
   const xbox = { store: 'xbox', access: 'gamepass' } as const
   const games = [
-    game('rpgInstalled', { length: { low: 100, middle: 200, high: 400 }, modes: ['single'], indie: true, genres: ['Role-playing', 'Stealth'], installed: true, playtimeMinutes: 30, lastPlayedAt: new Date(2026, 5, 1).toISOString() }),
-    game('rpgOwned', { length: { low: 1000, middle: 2400, high: 4000 }, modes: ['single', 'multiplayer'], indie: false, genres: ['Role-playing'], playtimeMinutes: 0 }),
+    game('rpgInstalled', { length: { low: 100, middle: 200, high: 400 }, vr: 'supported', modes: ['single'], indie: true, genres: ['Role-playing', 'Stealth'], installed: true, playtimeMinutes: 30, lastPlayedAt: new Date(2026, 5, 1).toISOString() }),
+    game('rpgOwned', { length: { low: 1000, middle: 2400, high: 4000 }, vr: 'none', modes: ['single', 'multiplayer'], indie: false, genres: ['Role-playing'], playtimeMinutes: 0 }),
     game('rpgFinished', { genres: ['Role-playing'], playtimeMinutes: 900 }),
     game('puzzle', { genres: ['Puzzle'], store: 'epic' }),
     game('unknown'),
@@ -148,6 +148,8 @@ describe('saving a view as a collection', () => {
     { players: 'singleOnly' },
     { players: 'multiplayer', store: 'xbox' },
     { indie: 'notIndie' },
+    { vr: 'vr' },
+    { vr: 'none', indie: 'notIndie' },
     { length: 'short' }
   ]
   it.each(views.flatMap((view) => filters.map((filter) => ({ view, filter }))))('holds what was on screen for $view with $filter', ({ view, filter }) => {
@@ -171,6 +173,7 @@ describe('saving a view as a collection', () => {
     const counts = countChoices(games, data, { ...NO_FILTERS, players: 'single', genres: ['Role-playing'] }, NOW)
     expect(counts.players).toEqual({ choices: { single: 3, singleOnly: 2, multiplayer: 2, coop: 1, couch: 0 }, unknown: 2 })
     expect(counts.indie).toEqual({ choices: { indie: 2, notIndie: 1 }, unknown: 0 })
+    expect(counts.vr).toEqual({ choices: { vr: 1, only: 0, none: 1 }, unknown: 1 })
     expect(counts.finished).toEqual({ choices: { notFinished: 3, finished: 0 }, unknown: 0 })
     expect(counts.length).toEqual({ choices: { short: 1, medium: 0, long: 0, huge: 1 }, unknown: 1 })
   })
@@ -274,6 +277,7 @@ describe('changing many games', () => {
     ['moved, though not a game', planMove(saved.games, ['steam:5'], { name: 'Next', byRules: never }, { name: 'RPG', byRules: never }), 1],
     ['this is a game', planIsGame(byId, saved.games, [...more, 'steam:5', 'steam:6', 'steam:7'], true), 3],
     ['not a game', planIsGame(byId, saved.games, [...more, 'steam:5', 'steam:6', 'steam:7'], false), 4],
+    ['forced in, excluded or left to the rules', planExceptions(saved.games, 'rpg', new Map([['steam:1', 'out'], ['steam:3', 'rules'], ['steam:4', 'in']])), 2],
     ['HDR on', planHdr(saved.games, more, new Set(['steam:2']), true), 3],
     ['HDR off', planHdr(saved.games, more, new Set(['steam:3']), false), 2]
   ])('undoes %s exactly, also for games that already had it', (_name, edit, changed) => {
@@ -301,6 +305,17 @@ describe('changing many games', () => {
   it('lets an excluded game back in through the rules, or by hand when they do not match', () => {
     expect(apply(saved, planMembership(saved.games, ['steam:4'], 'RPG', true, byRules), 'change').games['steam:4']).toEqual({ hdr: true })
     expect(apply(saved, planMembership(saved.games, ['steam:4'], 'RPG', true, never), 'change').games['steam:4']).toEqual({ hdr: true, collections: ['RPG'] })
+  })
+  it('keeps a game that was forced in, whatever the rules say, and lets go of it again', () => {
+    const list = ['a', 'b'].map((id) => game(id, { installed: id === 'a' }))
+    const rules: Collection[] = [{ name: 'Here', automatic: { match: 'all', rules: [{ field: 'installed', is: true }] } }]
+    const data: SavedData = { games: { a: { excludedFrom: ['Here'] }, b: { excludedFrom: ['Here'] } }, collections: rules }
+    const inside = ({ games }: SavedData) => [...collectionMembers(rules, list, games, NOW).get('Here')!]
+    expect(inside(data)).toEqual([])
+    const forced = apply(data, planExceptions(data.games, 'Here', new Map([['a', 'in'], ['b', 'in']])), 'change')
+    expect(inside(forced)).toEqual(['a', 'b'])
+    expect(inside(apply(forced, planExceptions(forced.games, 'Here', new Map([['a', 'rules'], ['b', 'rules']])), 'change'))).toEqual(['a'])
+    expect(planExceptions(forced.games, 'Here', new Map([['a', 'in']])).ids).toEqual([])
   })
   it('moves a game out of one collection and into the other', () => {
     const { games } = apply(saved, planMove(saved.games, ['steam:1', 'steam:3'], { name: 'RPG', byRules }, { name: 'Next', byRules: never }), 'change')

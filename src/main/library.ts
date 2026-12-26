@@ -50,6 +50,7 @@ function overlay(known: Game, found: InstalledGame, foundAt: string | undefined)
     heroUrl: known.heroUrl ?? found.heroUrl,
     genres: known.genres ?? found.genres,
     modes: known.modes ?? found.modes,
+    vr: known.vr ?? found.vr,
     indie: known.indie ?? found.indie,
     addedAt: earliest(known.addedAt, foundAt),
     launch: known.launch || found.launch ? { ...known.launch, ...found.launch } : undefined
@@ -79,7 +80,7 @@ function keepDetails<T extends LibraryGame | InstalledGame>(before: readonly T[]
   const known = new Map(before.map((game) => [game.id, game]))
   return after.map((game) => {
     const old = known.get(game.id)
-    return old ? { ...game, kind: game.kind ?? old.kind, genres: game.genres ?? old.genres, modes: game.modes ?? old.modes, indie: game.indie ?? old.indie } : game
+    return old ? { ...game, kind: game.kind ?? old.kind, genres: game.genres ?? old.genres, modes: game.modes ?? old.modes, vr: game.vr ?? old.vr, indie: game.indie ?? old.indie } : game
   })
 }
 

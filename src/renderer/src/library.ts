@@ -1,6 +1,6 @@
-import { asksForCatalogue, createMatcher, isCatalogueOnly, isExcluded, isInByHand, LIMITS, normalise, parseAutomatic, PLAYERS, sameName, startOfDay, wantsHdr, type Players, LENGTHS } from '../../shared/collections'
+import { asksForCatalogue, createMatcher, isCatalogueOnly, isExcluded, isInByHand, LIMITS, normalise, parseAutomatic, PLAYERS, sameName, startOfDay, wantsHdr, type Players, LENGTHS, VR } from '../../shared/collections'
 import { isExtra } from '../../shared/extras'
-import type { Collection, CollectionRule, Game, StoreId, UserDataChange, UserGameData, LengthChoice } from '../../shared/types'
+import type { Collection, CollectionRule, Game, StoreId, UserDataChange, UserGameData, LengthChoice, VrChoice } from '../../shared/types'
 
 export type UserData = Record<string, UserGameData>
 
@@ -32,6 +32,7 @@ export interface Filters {
   playtime: keyof typeof PLAYTIMES | 'any'
   players: Players | 'any'
   indie: 'any' | 'indie' | 'notIndie'
+  vr: VrChoice | 'any'
   length: LengthChoice | 'any'
   /** Whether Play turns on HDR first. Only for installed games, and never a rule, because a collection can turn HDR on. */
   hdr: 'any' | 'on' | 'off'
@@ -40,7 +41,7 @@ export interface Filters {
   genreMatch: 'any' | 'all'
 }
 
-export const NO_FILTERS: Filters = { search: '', store: 'any', install: 'any', finished: 'any', playtime: 'any', players: 'any', indie: 'any', length: 'any', hdr: 'any', genres: [], genreMatch: 'any' }
+export const NO_FILTERS: Filters = { search: '', store: 'any', install: 'any', finished: 'any', playtime: 'any', players: 'any', indie: 'any', vr: 'any', length: 'any', hdr: 'any', genres: [], genreMatch: 'any' }
 export const RECENT_DAYS = 90
 
 /** The direction people expect first: A to Z, but most played, latest and largest. */
@@ -76,6 +77,7 @@ export function filterRules(filters: Filters): CollectionRule[] {
   else if (filters.genres.length > 0) rules.push({ field: 'genre', anyOf: filters.genres })
   if (filters.players !== 'any') rules.push({ field: 'players', is: filters.players })
   if (filters.indie !== 'any') rules.push({ field: 'indie', is: filters.indie === 'indie' })
+  if (filters.vr !== 'any') rules.push({ field: 'vr', is: filters.vr })
   if (filters.length !== 'any') rules.push({ field: 'length', is: filters.length })
   if (normalise(filters.search)) rules.push({ field: 'title', contains: filters.search.trim().slice(0, LIMITS.title) })
   if (filters.store !== 'any') rules.push({ field: 'store', anyOf: [filters.store] })
@@ -196,6 +198,7 @@ export function countGames(games: Game[], userData: UserData, now: number): Coun
 export const CHIP_FILTERS = {
   players: PLAYERS,
   indie: ['indie', 'notIndie'],
+  vr: VR,
   finished: ['notFinished', 'finished'],
   hdr: ['on', 'off'],
   playtime: Object.keys(PLAYTIMES) as (keyof typeof PLAYTIMES)[],
@@ -206,6 +209,7 @@ export type ChipKey = keyof typeof CHIP_FILTERS
 const LACKS: { [K in ChipKey]?: (game: Game) => boolean } = {
   players: ({ modes }) => modes === undefined,
   indie: ({ indie }) => indie === undefined,
+  vr: ({ vr }) => vr === undefined,
   playtime: ({ playtimeMinutes }) => playtimeMinutes === undefined,
   length: ({ length }) => length === undefined
 }
@@ -357,6 +361,22 @@ export const planMembership = (userData: UserData, ids: string[], name: string, 
       ...(excluded !== nextExcluded && { [toExcluded ? 'excludeFrom' : 'includeIn']: [name] })
     })
     return [step(nextHand, nextExcluded), step(hand, excluded)]
+  })
+
+/** How one game relates to the rules of an automatic collection. */
+export type Exception = 'in' | 'rules' | 'out'
+
+/** Being added by hand wins, as in `collectionMembers`. */
+export const exceptionOf = (name: string, data: UserGameData | undefined): Exception => (isInByHand(name, data) ? 'in' : isExcluded(name, data) ? 'out' : 'rules')
+
+export const planExceptions = (userData: UserData, name: string, choices: ReadonlyMap<string, Exception>): Edit =>
+  planEach(userData, [...choices.keys()], (id) => {
+    const [was, is] = [exceptionOf(name, userData[id]), choices.get(id)!]
+    const change = (from: Exception, to: Exception): UserDataChange => ({
+      ...((from === 'in' || to === 'in') && { [to === 'in' ? 'addToCollections' : 'removeFromCollections']: [name] }),
+      ...((from === 'out' || to === 'out') && { [to === 'out' ? 'excludeFrom' : 'includeIn']: [name] })
+    })
+    return was === is ? undefined : [change(was, is), change(is, was)]
   })
 
 /** Adds to one collection and removes from the other as one change, with one undo. */
