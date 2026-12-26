@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseRule } from '../../shared/collections'
 import type { CollectionRule, Game } from '../../shared/types'
-import { describeRule, freeName, narrowings, previewRules, RULE_FIELDS, startingPoints, suggestName } from './rules'
+import { describeRule, freeName, narrowings, previewRules, RULE_FIELDS, startingPoints, suggestName, withUnknown } from './rules'
 
 const NOW = new Date(2026, 5, 15).getTime()
 const GB = 1024 ** 3
@@ -13,6 +13,7 @@ describe('rules in words', () => {
     [{ field: 'finished', is: false }, 'Not finished'],
     [{ field: 'players', is: 'single' }, 'Single-player'],
     [{ field: 'players', is: 'singleOnly' }, 'Single-player only'],
+    [{ field: 'players', is: 'single', orUnknown: true }, 'Single-player, or not known'],
     [{ field: 'indie', is: false }, 'Not indie'],
     [{ field: 'length', is: 'medium' }, 'Length 5 to 15 hours'],
     [{ field: 'length', is: 'short' }, 'Length up to 5 hours'],
@@ -94,6 +95,12 @@ describe('the preview', () => {
     expect(preview.unknown).toEqual([{ field: 'playtime', count: 2 }, { field: 'genre', count: 2 }])
     expect(preview.catalogue).toBe(1)
   })
+})
+
+it('lets unknown values in, and leaves a rule that still counts when that is undone', () => {
+  const rule: CollectionRule = { field: 'indie', is: true }
+  expect(parseRule(withUnknown(rule, true))).toEqual({ ...rule, orUnknown: true })
+  expect(parseRule(withUnknown(withUnknown(rule, true), false))).toEqual(rule)
 })
 
 it('starts each rule in the builder either complete or visibly empty', () => {

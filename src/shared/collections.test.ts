@@ -99,6 +99,35 @@ describe('unknown values', () => {
   })
 })
 
+describe('unknown values that a rule lets in', () => {
+  const single: CollectionRule = { field: 'players', is: 'single' }
+  const open: CollectionRule = { ...single, orUnknown: true }
+  it('takes games without the value, and still leaves out those that do not match', () => {
+    expect(check([single])).toBe('unknown')
+    expect(check([open])).toBe('in')
+    expect(check([open], { modes: ['multiplayer'] })).toBe('out')
+    expect(check([open], { modes: ['single'] })).toBe('in')
+  })
+  it('counts for its own rule only', () => {
+    expect(check([open, { field: 'indie', is: true }])).toBe('unknown')
+    expect(check([open, { field: 'indie', is: true, orUnknown: true }])).toBe('in')
+    expect(check([open, { field: 'installed', is: true }])).toBe('out')
+  })
+  it('works with any of the rules', () => {
+    expect(check([open, { field: 'installed', is: true }], {}, undefined, 'any')).toBe('in')
+    expect(check([single, { field: 'installed', is: true }], {}, undefined, 'any')).toBe('unknown')
+  })
+  it('does not bring in the Game Pass catalogue', () => {
+    expect(createMatcher({ match: 'all', rules: [open] }, NOW).check(catalogue(), undefined)).toBe('out')
+  })
+  it('is read back as saved, and only for fields that can miss a value', () => {
+    expect(parseRule(open)).toEqual(open)
+    expect(parseRule({ ...single, orUnknown: false })).toBeUndefined()
+    expect(parseRule({ field: 'installed', is: true, orUnknown: true })).toBeUndefined()
+    expect(parseRule({ field: 'title', contains: 'a', orUnknown: true })).toBeUndefined()
+  })
+})
+
 describe('days', () => {
   const within: CollectionRule = { field: 'lastPlayed', is: 'within', days: 30 }
   it('are whole calendar days, so a game shown as 30 days ago is within 30 days', () => {

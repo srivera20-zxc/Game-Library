@@ -5,6 +5,7 @@ export interface Release {
 
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
+  { version: '0.4.2', changes: ['Rules no longer have to leave out games whose value is not known: choose Include them under the rules of a collection.'] },
   {
     version: '0.4.1',
     changes: [

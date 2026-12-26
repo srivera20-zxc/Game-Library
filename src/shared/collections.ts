@@ -60,7 +60,10 @@ export function startOfDay(time: number, daysEarlier = 0): number {
   return new Date(day.getFullYear(), day.getMonth(), day.getDate() - daysEarlier).getTime()
 }
 
-/** undefined means the value is unknown, which never counts as a match. */
+/** The fields that can miss a value, in the order they are explained. */
+export const CAN_BE_UNKNOWN: readonly RuleField[] = ['players', 'indie', 'vr', 'length', 'playtime', 'genre', 'lastPlayed', 'size', 'added']
+
+/** undefined means the value is unknown, which counts as a match only when the rule says so. */
 type Test = (game: Game, data: UserGameData | undefined) => boolean | undefined
 
 function compare(value: number | undefined, is: 'atLeast' | 'atMost', limit: number): boolean | undefined {
@@ -74,6 +77,11 @@ function since(date: string | undefined, is: 'within' | 'notWithin', first: numb
 }
 
 function compile(rule: CollectionRule, now: number): Test {
+  const test = compileCondition(rule, now)
+  return rule.orUnknown ? (game, data) => test(game, data) ?? true : test
+}
+
+function compileCondition(rule: CollectionRule, now: number): Test {
   switch (rule.field) {
     case 'installed':
       return (game) => game.installed === rule.is
@@ -241,6 +249,13 @@ const isPlainText = (value: unknown, max: number): value is string =>
 
 /** undefined unless every field is present, known and within the limits. */
 export function parseRule(value: unknown): CollectionRule | undefined {
+  if (typeof value !== 'object' || value === null || !Object.hasOwn(value, 'orUnknown')) return parseCondition(value)
+  const { orUnknown, ...condition } = value as Fields
+  const rule = parseCondition(condition)
+  return rule && orUnknown === true && CAN_BE_UNKNOWN.includes(rule.field) ? { ...rule, orUnknown } : undefined
+}
+
+function parseCondition(value: unknown): CollectionRule | undefined {
   const field = (value as Fields | null | undefined)?.field as RuleField | undefined
   switch (field) {
     case 'installed':

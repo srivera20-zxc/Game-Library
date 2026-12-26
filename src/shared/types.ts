@@ -118,7 +118,10 @@ export interface UserDataChange {
  * A rule never matches a game whose value is unknown. For example, `playtime atMost 60`
  * leaves out games with no playtime data instead of treating them as unplayed.
  */
-export type CollectionRule =
+/** `orUnknown`: also takes games whose value is missing. Only for fields that can miss one. */
+export type CollectionRule = RuleCondition & { orUnknown?: true }
+
+type RuleCondition =
   | { field: 'installed' | 'finished' | 'favourite' | 'gamePass' | 'indie'; is: boolean }
   /** `singleOnly`: single-player and nothing else. The others say what a game includes. */
   | { field: 'players'; is: PlayMode | 'singleOnly' }

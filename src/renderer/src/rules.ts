@@ -1,5 +1,5 @@
 /** Rules in words, and ready-made ones. */
-import { createMatcher, isCatalogueOnly, isNeverPlayed, LIMITS, sameName, type Automatic, type RuleField, LENGTHS, VR } from '../../shared/collections'
+import { CAN_BE_UNKNOWN, createMatcher, isCatalogueOnly, isNeverPlayed, LIMITS, sameName, type Automatic, type RuleField, LENGTHS, VR } from '../../shared/collections'
 import { isSetAside } from '../../shared/extras'
 import type { CollectionRule, Game } from '../../shared/types'
 import { capitalise, formatPlaytime, formatSize, LENGTHS_TEXT, listed, PLAYERS_TEXT, STORES, VR_TEXT } from './format'
@@ -18,7 +18,9 @@ function formatDays(days: number): string {
   return days === 30 ? 'month' : `${days / 30} months`
 }
 
-export function describeRule(rule: CollectionRule): string {
+export const describeRule = (rule: CollectionRule): string => `${describeCondition(rule)}${rule.orUnknown ? ', or not known' : ''}`
+
+function describeCondition(rule: CollectionRule): string {
   switch (rule.field) {
     case 'installed':
       return rule.is ? 'Installed' : 'Not installed'
@@ -77,7 +79,7 @@ export function suggestName({ rules }: Automatic, taken: string[], start?: strin
       case 'store':
         return either(rule.anyOf.map((store) => STORES[store].name))
       default: {
-        const words = describeRule(rule)
+        const words = describeCondition(rule)
         return i === 0 && !start ? words : lower(words)
       }
     }
@@ -144,7 +146,8 @@ export interface Narrowing {
   count: number
 }
 
-export const sameRule = (a: CollectionRule, b: CollectionRule): boolean => JSON.stringify(a) === JSON.stringify(b)
+/** Whether both ask for the same, whatever they do with unknown values. */
+export const sameRule = (a: CollectionRule, b: CollectionRule): boolean => JSON.stringify({ ...a, orUnknown: undefined }) === JSON.stringify({ ...b, orUnknown: undefined })
 
 /** Rules to add with one click. Those that would leave no games, or change nothing, are left out. */
 export function narrowings(rules: CollectionRule[], games: Game[], userData: UserData, now: number): Narrowing[] {
@@ -210,6 +213,12 @@ export const conditionOf = (rule: CollectionRule): string => ('is' in rule ? Str
 export const withCondition = (rule: CollectionRule, value: string): CollectionRule =>
   ({ ...rule, is: value === 'true' ? true : value === 'false' ? false : value }) as CollectionRule
 
+/** Whether games without the value count as a match. */
+export function withUnknown(rule: CollectionRule, on: boolean): CollectionRule {
+  const { orUnknown: _, ...condition } = rule
+  return on ? { ...condition, orUnknown: true } : condition
+}
+
 export type AmountRule = Extract<CollectionRule, { field: 'playtime' | 'size' | 'lastPlayed' | 'added' }>
 
 export function amountOf(rule: AmountRule): number {
@@ -225,13 +234,11 @@ export function withAmount(rule: AmountRule, amount: number): CollectionRule {
 
 export interface Preview {
   games: Game[]
-  /** Left out only because this value is unknown. */
+  /** Left out because this value is unknown. A game that misses several counts for each. */
   unknown: { field: RuleField; count: number }[]
   /** Would match, but are only in the Game Pass catalogue. */
   catalogue: number
 }
-
-const EXPLAINED: RuleField[] = ['players', 'indie', 'vr', 'length', 'playtime', 'genre', 'lastPlayed', 'size', 'added']
 
 export function previewRules(automatic: Automatic, games: Game[], userData: UserData, now: number): Preview {
   const matcher = createMatcher(automatic, now)
@@ -245,5 +252,5 @@ export function previewRules(automatic: Automatic, games: Game[], userData: User
     else if (outcome === 'unknown') for (const field of matcher.missing(game, data)) missing.set(field, (missing.get(field) ?? 0) + 1)
     else if (isCatalogueOnly(game) && !isSetAside(game, data) && matcher.matches(game, data)) catalogue++
   }
-  return { games: found, unknown: EXPLAINED.flatMap((field) => (missing.has(field) ? [{ field, count: missing.get(field)! }] : [])), catalogue }
+  return { games: found, unknown: CAN_BE_UNKNOWN.flatMap((field) => (missing.has(field) ? [{ field, count: missing.get(field)! }] : [])), catalogue }
 }

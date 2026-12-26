@@ -4,7 +4,7 @@ import { isSetAside } from '../../../shared/extras'
 import type { Collection, CollectionRule, Game, StoreId } from '../../../shared/types'
 import { gameCount, STORE_IDS, STORES } from '../format'
 import { countGenres, hasGenre, type GenreCount, type NameCheck, type UserData } from '../library'
-import { amountOf, conditionOf, describeRule, freeName, narrowings, previewRules, RULE_FIELDS, sameRule, startingPoints, suggestName, withAmount, withCondition, type AmountRule, type StartingPoint } from '../rules'
+import { amountOf, conditionOf, describeRule, freeName, narrowings, previewRules, RULE_FIELDS, sameRule, startingPoints, suggestName, withAmount, withCondition, withUnknown, type AmountRule, type StartingPoint } from '../rules'
 import { Cover } from './Cover'
 import { Dialog } from './Dialog'
 import { GenrePicker } from './GenrePicker'
@@ -106,6 +106,8 @@ export function CollectionEditor({ current, automatic: given, excluded: before, 
     change(others.length < drafts.length ? others : [...drafts, draft(rule)])
   }
 
+  const includeUnknown = (field: RuleField) => change(drafts.map(({ key, rule }) => ({ key, rule: rule.field === field ? withUnknown(rule, true) : rule })))
+
   /** Counts for one genre rule: the games that the other rules would leave. */
   const genresFor = (key: number): GenreCount[] => {
     const others = match === 'all' ? drafts.filter((other) => other.key !== key).flatMap(({ rule }) => parseRule(rule) ?? []) : []
@@ -196,7 +198,7 @@ export function CollectionEditor({ current, automatic: given, excluded: before, 
               </div>
             )}
             {preview.unknown.map(({ field, count }) => (
-              <p key={field} className="preview-note"><Icon name="warning" />{gameCount(count)} left out only because the {UNKNOWN_NAMES[field]} is not known.</p>
+              <p key={field} className="preview-note"><Icon name="warning" /><span>{gameCount(count)} left out because the {UNKNOWN_NAMES[field]} is not known. <button type="button" className="link" onClick={() => includeUnknown(field)}>Include {count === 1 ? 'it' : 'them'}</button></span></p>
             ))}
             {preview.catalogue > 0 && (
               <p className="preview-note">
@@ -302,6 +304,11 @@ function RuleRow({ isNew, rule, genres, genresKnown, invalid, onChange, onRemove
         <span className="rule-word">{conditions[0]![1]}</span>
       )}
       <span className="rule-value"><RuleValue key={rule.field} rule={rule} genres={genres} genresKnown={genresKnown} onChange={onChange} /></span>
+      {rule.orUnknown && (
+        <button type="button" className="chip or-unknown" aria-label={`Leave out games whose ${UNKNOWN_NAMES[rule.field]} is not known`} title="Leave these out again" onClick={() => onChange(withUnknown(rule, false))}>
+          <span>or not known</span><Icon name="close" />
+        </button>
+      )}
       <button type="button" className="icon-button" aria-label={`Remove ${label} rule`} title="Remove" onClick={onRemove}><Icon name="close" /></button>
     </li>
   )
