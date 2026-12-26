@@ -5,6 +5,7 @@ import {
 } from '../../../shared/overlay'
 import type { LibraryApi, LibrarySnapshot } from '../../../shared/types'
 import { followDrag } from '../drag'
+import { record, redo, undo, type History } from '../history'
 import { showShortcut, shortcutFrom } from '../shortcut'
 import type { Run } from '../useLibrary'
 import { Icon } from './Icon'
@@ -26,7 +27,8 @@ interface Props {
 }
 
 export function OverlayEditor({ api, snapshot, run }: Props) {
-  const [config, setConfig] = useState(snapshot.settings.overlay ?? DEFAULT_OVERLAY)
+  const [history, setHistory] = useState<History<OverlayConfig>>({ past: [], now: snapshot.settings.overlay ?? DEFAULT_OVERLAY, future: [] })
+  const config = history.now
   const state = snapshot.overlay
   const unsaved = useRef<OverlayConfig>(undefined)
   const save = () => {
@@ -44,10 +46,41 @@ export function OverlayEditor({ api, snapshot, run }: Props) {
   useEffect(() => () => latestSave.current(), [])
 
   const change = (patch: Partial<OverlayConfig>) => {
-    const next = { ...config, ...patch }
-    unsaved.current = next
-    setConfig(next)
+    const next = record(history, { ...config, ...patch }, gesture.current)
+    unsaved.current = next.now
+    setHistory(next)
   }
+  const step = (next: History<OverlayConfig> | undefined) => {
+    if (!next) return
+    unsaved.current = next.now
+    setHistory(next)
+  }
+  /** Counts presses and clicks, so that a whole drag is one step. */
+  const gesture = useRef(0)
+  const onKeyDown = (event: globalThis.KeyboardEvent) => {
+    // Escape only calls off a drag, and a held key goes on with its step.
+    if (!event.repeat && event.key !== 'Escape') gesture.current++
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || document.querySelector('dialog[open]')) return
+    // The box that waits for a new shortcut takes any keys.
+    if (event.target instanceof Element && event.target.matches('[data-listening]')) return
+    const key = event.key.toLowerCase()
+    if (key !== 'z' && key !== 'y') return
+    // Here, these keys never undo something in the library.
+    event.preventDefault()
+    event.stopPropagation()
+    step(key === 'y' || event.shiftKey ? redo(history) : undo(history))
+  }
+  const latestKeyDown = useRef(onKeyDown)
+  latestKeyDown.current = onKeyDown
+  useEffect(() => {
+    const listening = new AbortController()
+    const options = { capture: true, signal: listening.signal }
+    const count = () => { gesture.current++ }
+    window.addEventListener('pointerdown', count, options)
+    window.addEventListener('click', count, options)
+    window.addEventListener('keydown', (event) => latestKeyDown.current(event), options)
+    return () => listening.abort()
+  }, [])
   const changeLook = (patch: Partial<OverlayLook>) => change({ look: { ...config.look, ...patch } })
   const { look, groups } = config
 
@@ -73,7 +106,13 @@ export function OverlayEditor({ api, snapshot, run }: Props) {
           {!state?.on ? 'Off. Nothing is measured now.' : state.program ? `On, and measuring ${state.program.startsWith('<') ? 'the game in front' : state.program}.` : config.onlyInGame ? 'On. It appears as soon as a game is in front.' : 'On. No game is in front.'}
         </p>
 
-        <div className="ov-stage ov-bench" aria-label="Preview"><OverlayView config={config} sample={EXAMPLE} /></div>
+        <div className="ov-stage ov-bench" aria-label="Preview">
+          <div className="ov-bench-line"><OverlayView config={config} sample={EXAMPLE} /></div>
+          <div className="ov-history">
+            <button type="button" className="icon-button" aria-label="Undo" title="Undo (Ctrl + Z)" disabled={history.past.length === 0} onClick={() => step(undo(history))}><Icon name="undo" /></button>
+            <button type="button" className="icon-button" aria-label="Redo" title="Redo (Ctrl + Y)" disabled={history.future.length === 0} onClick={() => step(redo(history))}><Icon name="redo" /></button>
+          </div>
+        </div>
 
         <section className="card" aria-labelledby="ov-content">
           <div className="card-head">
@@ -250,7 +289,7 @@ function Shortcut({ value, onChange }: { value: string; onChange: (shortcut: str
   return (
     <div className="ov-shortcut">
       <span>Shortcut</span>
-      <button type="button" className="button" aria-label={`Shortcut: ${showShortcut(value)}. Select to change it.`} onClick={() => { setError(''); setListening(true) }} onBlur={() => setListening(false)} onKeyDown={onKeyDown}>{listening ? 'Press the new keys' : showShortcut(value)}</button>
+      <button type="button" className="button" data-listening={listening || undefined} aria-label={`Shortcut: ${showShortcut(value)}. Select to change it.`} onClick={() => { setError(''); setListening(true) }} onBlur={() => setListening(false)} onKeyDown={onKeyDown}>{listening ? 'Press the new keys' : showShortcut(value)}</button>
       <span className="field-error" role="alert">{error}</span>
     </div>
   )

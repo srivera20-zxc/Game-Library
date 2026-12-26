@@ -105,6 +105,13 @@ try {
       }
       await mouse('mouseReleased', at.x + move, 0, at.y + down)
     }
+    // `press`: { key, code, ctrl, shift }
+    if (step.press) {
+      const { key, code, ctrl, shift } = step.press
+      const about = { key, code, windowsVirtualKeyCode: key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0, modifiers: (ctrl ? 2 : 0) + (shift ? 8 : 0) }
+      await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...about })
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', ...about })
+    }
     for (const text of step.type ?? '') {
       await send('Input.dispatchKeyEvent', { type: 'keyDown', key: text, text })
       await send('Input.dispatchKeyEvent', { type: 'keyUp', key: text })

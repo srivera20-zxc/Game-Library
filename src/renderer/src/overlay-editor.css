@@ -36,3 +36,9 @@
 .ov-metrics { display: flex; flex-wrap: wrap; gap: 6px; }
 .ov-between { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-top: var(--space-4); }
 .overlay-editor .card > .ov-presets { justify-content: flex-start; margin-top: var(--space-3); }
+.ov-bench-line { flex: 1; min-width: 0; }
+.ov-history { display: flex; gap: 4px; margin-left: var(--space-3); padding: 3px; border-radius: 8px; background: rgb(11 13 16 / 0.6); }
+.ov-history .icon-button { width: 32px; height: 32px; color: #fff; }
+.ov-history .icon-button:hover:enabled { background: rgb(255 255 255 / 0.18); color: #fff; }
+.ov-history .icon-button:disabled { opacity: 0.35; }
+.ov-history .icon { width: 18px; height: 18px; }

@@ -6,6 +6,12 @@ export interface Release {
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.5.2',
+    changes: [
+      'Undo and redo your changes to the performance overlay, with the arrows next to its preview or with Ctrl + Z and Ctrl + Y.'
+    ]
+  },
+  {
     version: '0.5.1',
     changes: [
       'The performance overlay is now one thin line, for example FPS: 118 | GPU: 92% 66°C | CPU: 38%. It replaces the grid. Your shortcut and its place on the screen stay.',
