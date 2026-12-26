@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import type { UserDataChange } from '../shared/types'
 import { openStore } from './store'
 import { changeGames, createCollection, deleteCollection, emptyUserData, parseUserData, updateCollection, type Change, type UserData } from './user-data'
 
@@ -43,6 +44,23 @@ describe('changing many games', () => {
     expect(changeGames(start, ['steam:2'], { excludeFrom: ['Gone'] }).ok).toBe(false)
     expect(parseUserData({ games: { 'steam:1': { excludedFrom: ['Gone'] } }, collections: [] })).toEqual(emptyUserData())
     expect(parseUserData({ games: { 'steam:1': { excludedFrom: 'RPG' } }, collections: [] })).toBeUndefined()
+  })
+  it('keeps the word on whether something is a game, across a restart too', () => {
+    for (const isGame of [true, false]) {
+      const data = must(changeGames(start, ['steam:9'], { isGame }))
+      expect(data.games['steam:9']).toEqual({ isGame })
+      expect(parseUserData(JSON.parse(JSON.stringify(data)))).toEqual(data)
+      expect(must(changeGames(data, ['steam:9'], { hidden: true })).games['steam:9']).toEqual({ isGame, hidden: true })
+      expect(must(changeGames(data, ['steam:9'], { isGame: null })).games['steam:9']).toBeUndefined()
+    }
+    expect(parseUserData({ games: { 'steam:9': { isGame: 'no' } }, collections: [] })).toBeUndefined()
+  })
+  it('makes something a game again when it becomes a favourite, finished or part of a collection', () => {
+    const data = must(changeGames(must(createCollection(start, { name: 'Mine' })), ['steam:9'], { isGame: false }))
+    const after = (change: UserDataChange) => must(changeGames(data, ['steam:9'], change)).games['steam:9']
+    expect([after({ favourite: true }), after({ finished: true }), after({ addToCollections: ['Mine'] })]).toEqual([{ favourite: true }, { finished: true }, { collections: ['Mine'] }])
+    expect(after({ favourite: true, isGame: false })).toEqual({ favourite: true, isGame: false })
+    expect(after({ favourite: false })).toEqual({ isGame: false })
   })
   it('refuses a collection that is gone, without changing anything', () => {
     expect(changeGames(start, ['steam:1'], { finished: true, addToCollections: ['Gone'] }).ok).toBe(false)

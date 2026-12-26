@@ -27,12 +27,16 @@ export interface Game {
   title: string
   access: Access
   installed: boolean
+  /** What the store calls it. `extra`: a program, tool, test version or extra content. undefined when it does not say. */
+  kind?: 'game' | 'extra'
   installPath?: string
   sizeBytes?: number
   /** undefined means the store did not tell us, which is different from 0. */
   playtimeMinutes?: number
   /** ISO 8601 */
   lastPlayedAt?: string
+  /** The store's files on this PC say so. A date or playtime from anywhere else is stronger: see `isNeverPlayed`. */
+  neverPlayed?: boolean
   /** Portrait cover, https only. */
   coverUrl?: string
   /** Wide art, https only. */
@@ -59,16 +63,18 @@ export interface Game {
 
 /** What a scan of this PC found. Merged over library entries by id. */
 export type InstalledGame = Pick<Game, 'id' | 'store' | 'storeGameId' | 'title'> &
-  Partial<Pick<Game, 'installPath' | 'sizeBytes' | 'playtimeMinutes' | 'lastPlayedAt' | 'coverUrl' | 'heroUrl' | 'genres' | 'modes' | 'indie' | 'companies' | 'launch'>>
+  Partial<Pick<Game, 'installPath' | 'sizeBytes' | 'playtimeMinutes' | 'lastPlayedAt' | 'neverPlayed' | 'kind' | 'coverUrl' | 'heroUrl' | 'genres' | 'modes' | 'indie' | 'companies' | 'launch'>>
 
 /** What a store's online library or catalogue returned. */
-export type LibraryGame = Omit<Game, 'installed' | 'installPath' | 'sizeBytes' | 'addedAt'>
+export type LibraryGame = Omit<Game, 'installed' | 'installPath' | 'sizeBytes' | 'neverPlayed' | 'addedAt'>
 
 /** User-made data. Stored apart from games so a sync can never overwrite it. */
 export interface UserGameData {
   favourite?: boolean
   hidden?: boolean
   finished?: boolean
+  /** The user's own word on whether this is a game. Missing when the app decides: see `isExtra`. */
+  isGame?: boolean
   /** Whether Play turns on HDR on the main display first. Missing when the game follows its collections. */
   hdr?: boolean
   /** Names of the collections this game was added to by hand. */
@@ -82,6 +88,8 @@ export interface UserDataChange {
   favourite?: boolean
   hidden?: boolean
   finished?: boolean
+  /** null: let the app decide again. A favourite, finished or added game counts as a game again without this. */
+  isGame?: boolean | null
   /** null: follow the collections again. */
   hdr?: boolean | null
   addToCollections?: string[]

@@ -67,6 +67,16 @@ describe('unknown values', () => {
     expect(check([{ field: 'lastPlayed', is: 'within', days: 30 }], { playtimeMinutes: 0 })).toBe('out')
     expect(check([{ field: 'lastPlayed', is: 'notWithin', days: 30 }], { playtimeMinutes: 50 })).toBe('unknown')
   })
+  it('count as never played when the file on this PC says so, unless the store has seen play', () => {
+    const over = (more: Partial<Game> = {}) => ({ installed: true, neverPlayed: true, ...more })
+    const outcomes = (more?: Partial<Game>) =>
+      (['notWithin', 'within'] as const).map((is) => check([{ field: 'installed', is: true }, { field: 'lastPlayed', is, days: 90 }], over(more)))
+    expect(outcomes()).toEqual(['in', 'out'])
+    expect(outcomes({ playtimeMinutes: 50 })).toEqual(['unknown', 'unknown'])
+    expect(outcomes({ lastPlayedAt: day(3) })).toEqual(['out', 'in'])
+    // The file has no hours, so the playtime stays unknown.
+    expect(check([{ field: 'playtime', is: 'atMost', minutes: 0 }], over())).toBe('unknown')
+  })
   it('are reported only when they alone keep the game out', () => {
     const rules: CollectionRule[] = [{ field: 'installed', is: true }, { field: 'genre', anyOf: ['Action'] }, { field: 'playtime', is: 'atMost', minutes: 5 }]
     expect(check(rules, { installed: true })).toBe('unknown')

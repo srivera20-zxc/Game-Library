@@ -39,11 +39,13 @@ function overlay(known: Game, found: InstalledGame, foundAt: string | undefined)
   return {
     ...known,
     installed: true,
+    kind: known.kind ?? found.kind,
     installPath: found.installPath,
     sizeBytes: found.sizeBytes,
     // What the store counts online includes other PCs, so the local figure only fills a gap.
     playtimeMinutes: known.playtimeMinutes ?? found.playtimeMinutes,
     lastPlayedAt: latest(known.lastPlayedAt, found.lastPlayedAt),
+    neverPlayed: found.neverPlayed,
     coverUrl: known.coverUrl ?? found.coverUrl,
     heroUrl: known.heroUrl ?? found.heroUrl,
     genres: known.genres ?? found.genres,
@@ -77,7 +79,7 @@ function keepDetails<T extends LibraryGame | InstalledGame>(before: readonly T[]
   const known = new Map(before.map((game) => [game.id, game]))
   return after.map((game) => {
     const old = known.get(game.id)
-    return old ? { ...game, genres: game.genres ?? old.genres, modes: game.modes ?? old.modes, indie: game.indie ?? old.indie } : game
+    return old ? { ...game, kind: game.kind ?? old.kind, genres: game.genres ?? old.genres, modes: game.modes ?? old.modes, indie: game.indie ?? old.indie } : game
   })
 }
 

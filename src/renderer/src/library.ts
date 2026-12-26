@@ -1,9 +1,10 @@
 import { asksForCatalogue, createMatcher, isCatalogueOnly, isExcluded, isInByHand, LIMITS, normalise, parseAutomatic, PLAYERS, sameName, startOfDay, wantsHdr, type Players } from '../../shared/collections'
+import { isExtra } from '../../shared/extras'
 import type { Collection, CollectionRule, Game, StoreId, UserDataChange, UserGameData } from '../../shared/types'
 
 export type UserData = Record<string, UserGameData>
 
-export const FIXED_VIEWS = ['library', 'installed', 'favourites', 'recent', 'finished', 'gamepass', 'hidden'] as const
+export const FIXED_VIEWS = ['library', 'installed', 'favourites', 'recent', 'finished', 'gamepass', 'hidden', 'extras'] as const
 export type FixedView = (typeof FIXED_VIEWS)[number]
 export type View = { kind: FixedView } | { kind: 'collection'; name: string }
 
@@ -45,7 +46,7 @@ export const RECENT_DAYS = 90
 export const naturalSort = (key: SortKey): Sort => ({ key, descending: key !== 'name' })
 
 /** What each view would be as rules. My Library needs none, because collections leave out the catalogue too. */
-const VIEW_RULES: Record<Exclude<FixedView, 'hidden'>, CollectionRule[]> = {
+const VIEW_RULES: Record<Exclude<FixedView, 'hidden' | 'extras'>, CollectionRule[]> = {
   library: [],
   installed: [{ field: 'installed', is: true }],
   favourites: [{ field: 'favourite', is: true }],
@@ -88,10 +89,10 @@ export function filterRules(filters: Filters): CollectionRule[] {
 
 /**
  * Rules that hold the games shown now. undefined when rules cannot say it:
- * hidden games, the HDR filter, and a collection that is filled by hand or matches any of several rules.
+ * hidden games, tools and extras, the HDR filter, and a collection that is filled by hand or matches any of several rules.
  */
 export function rulesForView(view: View, collections: Collection[], filters: Filters): Collection['automatic'] {
-  if (view.kind === 'hidden' || filters.hdr !== 'any') return undefined
+  if (view.kind === 'hidden' || view.kind === 'extras' || filters.hdr !== 'any') return undefined
   let base: CollectionRule[]
   if (view.kind === 'collection') {
     const automatic = collections.find(({ name }) => sameName(name, view.name))?.automatic
@@ -111,6 +112,7 @@ export function rulesForView(view: View, collections: Collection[], filters: Fil
 export function inView(game: Game, data: UserGameData | undefined, view: View, members: ReadonlySet<string> | undefined, now: number): boolean {
   if (view.kind === 'hidden') return data?.hidden === true
   if (data?.hidden) return false
+  if (view.kind === 'extras' || isExtra(game, data)) return view.kind === 'extras' && isExtra(game, data)
   switch (view.kind) {
     case 'library':
       return !isCatalogueOnly(game)
@@ -276,27 +278,58 @@ export interface Edit {
 export type Flag = 'favourite' | 'hidden' | 'finished'
 
 /** `plan` gives undefined for a game that is already as wanted. */
-function planEach(ids: string[], plan: (id: string) => [change: UserDataChange, undo: UserDataChange] | undefined): Edit {
+function planEach(userData: UserData, ids: string[], plan: (id: string) => [change: UserDataChange, undo: UserDataChange] | undefined): Edit {
   const steps = new Map<string, Edit['steps'][number]>()
   const changed: string[] = []
   for (const id of ids) {
     const planned = plan(id)
     if (!planned) continue
     changed.push(id)
-    const key = JSON.stringify(planned)
+    // Many changes make something a game again that was marked as not a game.
+    const [change, undo] = userData[id]?.isGame === false ? [planned[0], { isGame: false, ...planned[1] }] : planned
+    const key = JSON.stringify([change, undo])
     const step = steps.get(key)
     if (step) step.ids.push(id)
-    else steps.set(key, { ids: [id], change: planned[0], undo: planned[1] })
+    else steps.set(key, { ids: [id], change, undo })
   }
   return { ids: changed, steps: [...steps.values()] }
 }
 
 export const planFlag = (userData: UserData, ids: string[], flag: Flag, on: boolean): Edit =>
-  planEach(ids, (id) => ((userData[id]?.[flag] === true) === on ? undefined : [{ [flag]: on }, { [flag]: !on }]))
+  planEach(userData, ids, (id) => ((userData[id]?.[flag] === true) === on ? undefined : [{ [flag]: on }, { [flag]: !on }]))
+
+/** Both answers are kept as the user's own, so no sync can change them. */
+export const planIsGame = (byId: ReadonlyMap<string, Game>, userData: UserData, ids: string[], on: boolean): Edit =>
+  planEach(userData, ids, (id) => {
+    const game = byId.get(id)
+    return !game || isExtra(game, userData[id]) !== on ? undefined : [{ isGame: on }, { isGame: userData[id]?.isGame ?? null }]
+  })
+
+/** Which way a change moves games between Tools and extras and the rest, for telling the user. Hidden games stay in Hidden. */
+export function movesOf({ steps }: Edit, byId: ReadonlyMap<string, Game>, userData: UserData): { toGames: number; toExtras: number } {
+  const moves = { toGames: 0, toExtras: 0 }
+  for (const { ids, change } of steps) {
+    const { favourite, finished, addToCollections = [], removeFromCollections = [] } = change
+    for (const id of ids) {
+      const [game, data = {}] = [byId.get(id), userData[id]]
+      if (!game || data.hidden) continue
+      const claimsGame = favourite || finished || addToCollections.length > 0
+      const after: UserGameData = {
+        favourite: favourite ?? data.favourite,
+        finished: finished ?? data.finished,
+        collections: [...(data.collections ?? []).filter((name) => !removeFromCollections.some((gone) => sameName(gone, name))), ...addToCollections],
+        isGame: claimsGame && data.isGame === false ? undefined : data.isGame
+      }
+      const [was, is] = [isExtra(game, data), isExtra(game, after)]
+      if (was !== is) moves[is ? 'toExtras' : 'toGames']++
+    }
+  }
+  return moves
+}
 
 /** `fromCollections`: the games whose collections turn HDR on. A game that ends up the same as them follows them again. */
 export const planHdr = (userData: UserData, ids: string[], fromCollections: ReadonlySet<string>, on: boolean): Edit =>
-  planEach(ids, (id) => {
+  planEach(userData, ids, (id) => {
     const before = userData[id]?.hdr
     const byDefault = fromCollections.has(id)
     return (before ?? byDefault) === on ? undefined : [{ hdr: on === byDefault ? null : on }, { hdr: before ?? null }]
@@ -307,11 +340,13 @@ export const planHdr = (userData: UserData, ids: string[], fromCollections: Read
  * `byRules`: whether the rules match a game, leaving aside exclusions.
  */
 export const planMembership = (userData: UserData, ids: string[], name: string, member: boolean, byRules: (id: string) => boolean): Edit =>
-  planEach(ids, (id) => {
+  planEach(userData, ids, (id) => {
     const [hand, excluded] = [isInByHand(name, userData[id]), isExcluded(name, userData[id])]
     const nextExcluded = member ? false : excluded || byRules(id)
     // Lifting the exclusion is enough when the rules then add the game.
     const nextHand = member && (hand || !(excluded && byRules(id)))
+    // Adding it again is the way back for a game that was marked as not a game.
+    if (member && hand && userData[id]?.isGame === false) return [{ addToCollections: [name] }, {}]
     if (hand === nextHand && excluded === nextExcluded) return undefined
     const step = (toHand: boolean, toExcluded: boolean): UserDataChange => ({
       ...(hand !== nextHand && { [toHand ? 'addToCollections' : 'removeFromCollections']: [name] }),
@@ -323,7 +358,7 @@ export const planMembership = (userData: UserData, ids: string[], name: string, 
 /** Adds to one collection and removes from the other as one change, with one undo. */
 export function planMove(userData: UserData, ids: string[], from: { name: string; byRules: (id: string) => boolean }, to: { name: string; byRules: (id: string) => boolean }): Edit {
   if (sameName(from.name, to.name)) return { ids: [], steps: [] }
-  return planEach(ids, (id) => {
+  return planEach(userData, ids, (id) => {
     const [added] = planMembership(userData, [id], to.name, true, to.byRules).steps
     const [removed] = planMembership(userData, [id], from.name, false, from.byRules).steps
     // The two never use the same field, because adding and removing are each other's opposite.

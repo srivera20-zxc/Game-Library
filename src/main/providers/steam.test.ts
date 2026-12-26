@@ -26,7 +26,9 @@ async function scan(manifests: Record<string, string>, system = fakeSystem()) {
 test('reads installed games with their size, folder and last played time', async () => {
   const { steamPath, games } = await scan({
     10: manifest(10, 'Sagafjäll™', 4, '"LastPlayed" "1700000000"\n"SizeOnDisk" "123456789012"\n'),
-    20: manifest(20, 'Never Played', 4, '"LastPlayed" "0"\n')
+    20: manifest(20, 'Never Played', 4, '"LastPlayed" "0"\n'),
+    30: manifest(30, 'No Line'),
+    40: manifest(40, 'Old Play', 4, '"LastPlayed" "86400"\n')
   })
   expect(games[0]).toEqual({
     id: 'steam:10',
@@ -40,7 +42,7 @@ test('reads installed games with their size, folder and last played time', async
     heroUrl: 'https://shared.steamstatic.com/store_item_assets/steam/apps/10/library_hero.jpg'
   })
   expect(games[1]).toMatchObject({ title: 'Never Played' })
-  expect(games[1]?.lastPlayedAt).toBeUndefined()
+  expect(games.map(({ lastPlayedAt, neverPlayed }) => [lastPlayedAt !== undefined, neverPlayed])).toEqual([[true, undefined], [false, true], [false, undefined], [false, undefined]])
 })
 
 test.each([
@@ -112,6 +114,19 @@ test('leaves out runtimes, SteamVR and soundtracks, but keeps similar names', as
   const items = [storeItem(4, 'Music From A Game', 11), storeItem(6, 'Desktop Software', 6)]
   const { games } = await scan(manifests, fakeSystem({ fetch: answer({ response: { store_items: items } }) }))
   expect(games.map((game) => game.title)).toEqual(['Proton Pulse', 'Desktop Software'])
+})
+
+test('passes on whether the store calls it a game', async () => {
+  const types = { 10: 0, 11: 1, 12: 2, 20: 4, 21: 6, 22: 12, 23: 13, 30: 99 }
+  const ids = Object.keys(types).map(Number)
+  const items = Object.entries(types).map(([id, type]) => storeItem(Number(id), `App ${id}`, type))
+  // An app without a public page has an entry without details.
+  const system = fakeSystem({ fetch: answer({ response: { store_items: [...items, { id: 31, success: 15 }] } }) })
+  const manifests = Object.fromEntries([...ids, 31].map((id) => [id, manifest(id, `App ${id}`)]))
+  const expected = ['game', 'game', 'game', 'extra', 'extra', 'extra', 'extra', undefined, undefined]
+  expect((await scan(manifests, system)).games.map(({ kind }) => kind)).toEqual(expected)
+  const owned = { response: { games: [...ids, 31].map((appid) => ({ appid, name: `App ${appid}` })) } }
+  expect(mapSteamOwnedGames(owned, mapSteamStoreItems({ response: { store_items: items } })).map(({ kind }) => kind)).toEqual(expected)
 })
 
 test('takes genres from store tags, and does without them when the store fails', async () => {

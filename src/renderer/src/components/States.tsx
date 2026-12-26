@@ -46,15 +46,18 @@ export interface Notice {
   problem: boolean
   /** Whether settings is where the user can act on it. */
   settings: boolean
+  /** Another place to go to. */
+  link?: { label: string; onSelect: () => void }
 }
 
 export const Notices = ({ notices, onSettings, onDismiss }: { notices: Notice[]; onSettings: () => void; onDismiss: (key: string) => void }) => (
   <>
-    {notices.map(({ key, text, problem, settings }) => (
+    {notices.map(({ key, text, problem, settings, link }) => (
       <div key={key} className={`notice ${problem ? 'problem' : ''}`} role="status">
         {problem && <Icon name="warning" />}
         <span>{text}</span>
         {settings && <button type="button" className="link" onClick={onSettings}>Open settings</button>}
+        {link && <button type="button" className="link" onClick={link.onSelect}>{link.label}</button>}
         <button type="button" className="icon-button" aria-label="Dismiss" title="Dismiss" onClick={() => onDismiss(key)}><Icon name="close" /></button>
       </div>
     ))}

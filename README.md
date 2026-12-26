@@ -33,7 +33,7 @@ Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm st
 
 | File | Contents |
 | --- | --- |
-| `user-data.json` | Favourites, hidden and finished games, collections and the games excluded from them, HDR choices |
+| `user-data.json` | Favourites, hidden and finished games, what you called a game or not a game, collections and the games excluded from them, HDR choices |
 | `settings.json` | Game Pass region and language, HDR switch |
 | `sign-in-steam.bin` | Your Steam key, encrypted for your Windows account |
 | `library-*.json`, `gamepass-catalogue.json`, `steam-lookups.json`, `xbox-sizes.json` | Copies of the last sync |
@@ -51,6 +51,15 @@ To move to another PC, copy `user-data.json` and `settings.json`. The Steam key 
 ### Leaving a game out of a collection
 
 Removing a game that the rules added also excludes it, so the rules do not add it again. Edit the rules of the collection to see its excluded games and let them back in. Adding an excluded game by hand puts it back too. **Move to another collection** adds a game to one collection and removes it from the one on screen in a single step.
+
+### Tools and extras
+
+Programs, tools, test versions, films and extra content are in **Tools and extras**, and in no other view, count or collection. The app decides in this order:
+
+1. **Your own choice.** Right-click and choose **This is a game** or **Not a game**. It stays that way after every sync.
+2. **What you did with it.** Favourites, finished games and games that you added to a collection by hand stay with your games.
+3. **What Steam calls it.** Demos and mods count as games. If Steam calls something a game, the title is not looked at, so some betas and servers stay with your games.
+4. **The end of its title**, when no store says what it is: Benchmark, Bonus Content, Artbook, Dedicated Server, Playtest or Beta. The list is in `src/shared/extras.ts`.
 
 ### Player modes and indie
 
@@ -104,6 +113,7 @@ Syncing uses PowerShell too, apart from HDR: the app asks it for the list of ins
 
 - The app cannot tell whether you have a Game Pass subscription, and does not list Xbox games that you bought but have not installed.
 - Xbox games have no playtime, because Microsoft does not offer it.
+- "Never" as the last-played date of an installed Steam game means that Steam has no play on record on this PC. If you played it on another PC, a Steam key brings in the date.
 - Epic playtime and last-played dates appear only when the launcher has saved them.
 - Epic marks few games as indie, so many small Epic games are "not known".
 - Epic's store button opens a search for the game's title.

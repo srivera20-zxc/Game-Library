@@ -226,7 +226,8 @@ function isStoredGame(value: unknown, store: StoreId): value is Fields {
     typeof value.title === 'string' &&
     optional('string', value, ['installPath', 'lastPlayedAt', 'coverUrl', 'heroUrl', 'description']) &&
     optional('number', value, ['sizeBytes', 'playtimeMinutes']) &&
-    optional('boolean', value, ['indie']) &&
+    optional('boolean', value, ['indie', 'neverPlayed']) &&
+    [undefined, 'game', 'extra'].includes(value.kind as string | undefined) &&
     isTexts(value.genres) &&
     isTexts(value.modes) &&
     isTexts(value.companies) &&
