@@ -123,7 +123,7 @@ describe('Overlay', () => {
     hear.line(front(7))
     await vi.advanceTimersByTimeAsync(300)
     expect(overlay.state).toMatchObject({ on: true, program: 'Real.exe' })
-    expect(window.sample.mock.lastCall![0].values).toMatchObject({ fps: 200, low: 200, latency: 19 })
+    expect(window.sample.mock.lastCall![0].values).toMatchObject({ fps: 200, low: 200, latency: 21.5 })
     await vi.advanceTimersByTimeAsync(1100)
     expect(overlay.state).toMatchObject({ on: true, program: '<unknown>' })
     expect(window.sample.mock.lastCall![0].values).toMatchObject({ fps: 100 })

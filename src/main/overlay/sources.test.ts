@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { findPresentMon, keepRunning, parseGpu, parseNews, PcMeter, readEnd, watchHelper, type End, type News } from './sources'
+import { findPresentMon, keepRunning, knowsPcLatency, parseGpu, parseNews, PcMeter, readEnd, watchHelper, type End, type News } from './sources'
 
 describe('parseNews', () => {
   it('reads the window in front', () => {
@@ -39,6 +39,9 @@ describe('parseNews', () => {
 })
 
 describe('PresentMon', () => {
+  it('is asked for the latency of the game only when it knows how', () => {
+    expect(['2.3.1', '2.4.0', '2.6.1', '2.10.0', '3.0.0'].map((version) => knowsPcLatency(`C:\\a\\PresentMon-${version}-x64.exe`))).toEqual([false, true, true, true, true])
+  })
   it('knows a lack of rights from other trouble', () => {
     expect(readEnd('error: failed to start trace session: access denied.\r\n')).toBe('denied')
     expect(readEnd('error: failed to start trace session: error code 1450.\r\n')).toBe('ended')

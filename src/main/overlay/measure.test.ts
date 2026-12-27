@@ -86,13 +86,27 @@ describe('latency', () => {
   const reflex = (): void => hear(`reflex ${GAME} 0 1000000 1017000 1013000 10000`)
   const draw = (options?: Parameters<typeof row>[2]): void => { for (let i = 0; i < 100; i++) measured.hearFrame(row(i * 10, 10, { until: 4, ...options })) }
 
+  // Frames of 10 ms: a click waits 5 ms for one, on average.
   it('takes the best that there is, and marks only the estimate', () => {
     draw()
-    expect([value('latency'), measured.latencyEstimated(GAME, 500)]).toEqual([13, true])
+    expect([value('latency'), measured.latencyEstimated(GAME, 500)]).toEqual([5 + 13, true])
     reflex()
-    expect([value('latency'), measured.latencyEstimated(GAME, 500)]).toEqual([21, false])
+    expect([value('latency'), measured.latencyEstimated(GAME, 500)]).toEqual([5 + 21, false])
     draw({ latency: '31.5' })
     expect([value('latency'), measured.latencyEstimated(GAME, 500)]).toEqual([31.5, false])
+  })
+
+  it('adds no wait when the game says when the input came', () => {
+    draw()
+    hear(`reflex ${GAME} 997000 1000000 1017000 1013000 10000`)
+    expect(value('latency')).toBe(3 + 21)
+  })
+
+  it('is like NVIDIA\'s number at a low frame rate too', () => {
+    // Path of Exile at 59 frames per second, where NVIDIA's overlay said 14.8.
+    for (let i = 0; i < 100; i++) measured.hearFrame(row(i * 17, 17, { until: 3.3 }))
+    hear(`reflex ${GAME} 0 1000000 1002100 1006000 17000`)
+    expect(Math.abs(value('latency')! - 14.8)).toBeLessThan(1.5)
   })
 
   it('takes Intel\'s own number', () => {
@@ -102,7 +116,7 @@ describe('latency', () => {
 
   it('goes to the end of the graphics card\'s work without PresentMon', () => {
     reflex()
-    expect(value('latency')).toBe(13)
+    expect(value('latency')).toBe(5 + 13)
   })
 })
 
@@ -122,7 +136,7 @@ describe('what is no fact', () => {
   it('marks a latency that stops before the screen', () => {
     hear(`rt ${GAME} 5000 5000|Game.exe`)
     hear(`reflex ${GAME} 0 1000000 1002000 1006000 5000`)
-    expect(value('latency')).toBe(6)
+    expect(value('latency')).toBe(2.5 + 6)
     expect(measured.latencyEstimated(GAME, 500)).toBe(true)
   })
   it('drops an old temperature of the processor', () => {

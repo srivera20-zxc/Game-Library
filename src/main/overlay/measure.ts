@@ -167,19 +167,24 @@ export class Measurements {
     const ratio = this.frames.generatedRatio(pid, ms)
     const shown = ratio && rateOf(this.frames.recent(pid, 'between', ms))
     if (ratio && shown) return shown / ratio
-    const time = average(this.frames.recent(pid, 'simulation', ms)) ?? this.reflex.average(pid, 'frameTime', ms)
+    const time = this.reflex.average(pid, 'frameTime', ms) ?? average(this.frames.recent(pid, 'simulation', ms))
     return time && 1000 / time
   }
 
   private latency(pid: number, ms: number): { value: number; from: SourceName; short?: true } | undefined {
+    // The game's own word, from the input to the screen. Many games say it only while a program such as NVIDIA's overlay asks.
     const reported = average(this.frames.recent(pid, 'reported', ms))
     if (reported !== undefined) return { value: reported, from: 'presentmon' }
+    // A click waits for the next frame of the game to begin: half a frame, on average. NVIDIA's number has that wait too.
+    const rate = this.rendered(pid, ms) ?? rateOf(this.times(pid, ms))
+    const wait = rate ? 500 / rate : 0
+    const beforeReflex = this.reflex.knowsInput(pid, ms) ? 0 : wait
     const toPresent = this.reflex.average(pid, 'toPresent', ms)
     const untilShown = average(this.frames.recent(pid, 'untilShown', ms))
-    if (toPresent !== undefined && untilShown !== undefined) return { value: toPresent + untilShown, from: 'reflex' }
+    if (toPresent !== undefined && untilShown !== undefined) return { value: beforeReflex + toPresent + untilShown, from: 'reflex' }
     const toGpuEnd = this.reflex.average(pid, 'toGpuEnd', ms)
-    if (toGpuEnd !== undefined && untilShown === undefined) return { value: toGpuEnd, from: 'reflex', short: true }
+    if (toGpuEnd !== undefined && untilShown === undefined) return { value: beforeReflex + toGpuEnd, from: 'reflex', short: true }
     const estimated = average(this.frames.recent(pid, 'estimated', ms))
-    return estimated === undefined ? undefined : { value: estimated, from: 'estimate' }
+    return estimated === undefined ? undefined : { value: wait + estimated, from: 'estimate' }
   }
 }

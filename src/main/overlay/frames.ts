@@ -100,7 +100,8 @@ export class FrameReader {
     const untilShown = number('MsUntilDisplayed')
     // PresentMon gives a generated frame no work of its own.
     const own = (value: number): number => (generated ? NaN : value)
-    const reported = number('MsPCLatency')
+    const some = (value: number): number => (value > 0 ? value : NaN)
+    const reported = some(number('MsPCLatency'))
     // PresentMon counts every picture of one frame from the last picture of the frame before.
     const before = chain.frames.at(-1)
     const sinceLast = before?.at === at && untilShown > before.untilShown ? untilShown - before.untilShown : between
@@ -113,7 +114,7 @@ export class FrameReader {
       reported: Number.isFinite(reported) ? reported : number('MsInstrumentedLatency'),
       estimated: own(at + untilShown - number('CPUStartTimeInMs')),
       untilShown,
-      simulation: own(number('MsBetweenSimulationStart'))
+      simulation: own(some(number('MsBetweenSimulationStart')))
     })
     if (at - chain.frames[0]!.at > KEEP_MS * 1.5) chain.frames = chain.frames.filter((frame) => at - frame.at <= KEEP_MS)
   }
@@ -216,9 +217,18 @@ export class ReflexReader {
   }
 
   average(pid: number, part: 'toPresent' | 'toGpuEnd' | 'frameTime', ms: number): number | undefined {
+    return average(this.recent(pid, ms).map((frame) => frame[part] ?? NaN))
+  }
+
+  /** The game says when the input of its frames came. */
+  knowsInput(pid: number, ms: number): boolean {
+    return this.recent(pid, ms).some(({ input }) => input)
+  }
+
+  private recent(pid: number, ms: number): ReflexFrame[] {
     const now = this.now()
     const newestAt = this.frames.at(-1)?.at
-    if (pid !== this.pid || newestAt === undefined || now - newestAt > RIVA_GONE_MS) return undefined
-    return average(this.frames.filter(({ at }) => newestAt - at <= ms).map(({ frame }) => frame[part] ?? NaN))
+    if (pid !== this.pid || newestAt === undefined || now - newestAt > RIVA_GONE_MS) return []
+    return this.frames.filter(({ at }) => newestAt - at <= ms).map(({ frame }) => frame)
   }
 }

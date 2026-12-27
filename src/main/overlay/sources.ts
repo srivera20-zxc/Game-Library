@@ -83,9 +83,15 @@ export async function findPresentMon(own: string, programFiles = process.env['Pr
 /** PresentMon's messages are English in every language of Windows. Its exit code is 6 for every recording that did not start. */
 export const readEnd = (message: string): End => (/access denied/i.test(message) ? 'denied' : 'ended')
 
+/** 2.4.0 brought the option for the game's own latency. An older one would not start with it. */
+export const knowsPcLatency = (program: string): boolean => {
+  const [, major, minor] = /PresentMon-(\d+)\.(\d+)\./i.exec(win32.basename(program)) ?? []
+  return Number(major) > 2 || (Number(major) === 2 && Number(minor) >= 4)
+}
+
 /** `session`: Windows keeps one recording for each name. A copy that crashed leaves its own behind, and this name finds it again. */
 export function watchFrames(program: string, session: string, onLine: (line: string) => void, onEnd: OnEnd): Source {
-  const args = ['--output_stdout', '--no_console_stats', '--exclude_dropped', '--track_frame_type', '--track_app_timing', '--session_name', session, '--stop_existing_session']
+  const args = ['--output_stdout', '--no_console_stats', '--exclude_dropped', '--track_frame_type', '--track_app_timing', ...(knowsPcLatency(program) ? ['--track_pc_latency'] : []), '--session_name', session, '--stop_existing_session']
   const child = spawn(program, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
   // It writes plain or wide text, depending on where the text goes.
   const plain = (text: string): string => text.replace(/[\0\xFE\xFF]/g, '')
@@ -171,6 +177,8 @@ export interface RivaFrames {
 /** One of the game's own frames, by NVIDIA Reflex, in milliseconds. */
 export interface ReflexFrame {
   pid: number
+  /** The times below begin at the input. Otherwise the game did not say when that was, and they begin with the frame. */
+  input?: true
   /** From the input, or else the start of the simulation, to handing in the frame. */
   toPresent?: number
   /** To the end of the graphics card's work. */
@@ -230,13 +238,14 @@ export function parseNews(line: string): News | undefined {
 function parseReflex([pid, input, start, present, gpuEnd, frame]: [number, number, number, number, number, number]): News | undefined {
   const good = (ms: number): number | undefined => (ms > 0 && ms <= MOST_REFLEX_MS ? ms : undefined)
   // The input belongs to this frame only when it came before the frame was handed in.
-  const from = input > 0 && input <= present && present - input <= MOST_REFLEX_MS * 1000 ? input : start
+  const fromInput = input > 0 && input <= present && present - input <= MOST_REFLEX_MS * 1000
+  const from = fromInput ? input : start
   if (start <= 0) return undefined
   const toPresent = good((present - from) / 1000)
   const toGpuEnd = good((gpuEnd - from) / 1000)
   const frameTime = good(frame / 1000)
   if (toPresent === undefined && toGpuEnd === undefined && frameTime === undefined) return undefined
-  return { kind: 'reflex', frame: { pid, toPresent, toGpuEnd, frameTime } }
+  return { kind: 'reflex', frame: { pid, ...(fromInput && { input: true as const }), toPresent, toGpuEnd, frameTime } }
 }
 
 export interface Helper extends Source {
