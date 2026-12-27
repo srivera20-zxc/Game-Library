@@ -1,6 +1,8 @@
 /* The overlay's editor. Its stage stands for a game, so it has the same colours in every theme. */
 .overlay-editor { max-width: 980px; }
 .overlay-editor > .card-text { margin-bottom: var(--space-3); }
+/* Room for the preview, which stays at the top. */
+.overlay-editor .card { scroll-margin-top: 100px; }
 .overlay-editor h2 { margin-bottom: var(--space-2); }
 .ov-stage { position: relative; margin: var(--space-3) 0; border: 1px solid var(--line); border-radius: 8px; background: linear-gradient(135deg, #3c5a73, #20303f 45%, #6d4a3a); }
 .overlay-editor .ov-presets { margin: 0; justify-content: flex-end; }
@@ -46,3 +48,21 @@
 .ov-note { margin-top: var(--space-2); }
 .ov-options { display: grid; justify-items: start; gap: var(--space-3); }
 .ov-options > div > span { display: block; margin-bottom: var(--space-1); color: var(--muted); }
+.ov-options-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); }
+.ov-options .field { width: 100%; }
+.ov-changed { flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.ov-layouts { margin-top: var(--space-3); }
+.ov-layouts li { display: flex; align-items: center; gap: var(--space-2); padding: 3px var(--space-2); border-radius: var(--radius); }
+.ov-layouts li + li { border-top: 1px solid var(--line); }
+.ov-layouts li.dragged { background: var(--hover); }
+.ov-layout { display: flex; flex: 1; align-items: center; gap: var(--space-3); min-width: 0; padding: var(--space-1); border-radius: var(--radius); }
+.ov-layout:hover { background: var(--hover); }
+.ov-layout-name { display: grid; flex: none; width: 170px; }
+.ov-layout-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-layouts [data-used] .ov-layout-name > :first-child { font-weight: 600; }
+.ov-layout-state { color: var(--accent); font-size: var(--small); }
+.ov-picture { position: relative; display: block; flex: 1; min-width: 0; height: 40px; overflow: hidden; border-radius: var(--radius); background: linear-gradient(135deg, #3c5a73, #20303f 45%, #6d4a3a); }
+.ov-picture > span { position: absolute; left: 6px; top: 50%; display: block; width: max-content; max-width: 560px; transform: translateY(-50%); transform-origin: 0 0; }
+.ov-paste { width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius); background: var(--bg); color: var(--text); font: inherit; resize: none; }
+.ov-paste[aria-invalid='true'] { border-color: var(--danger); }
+.ov-found { display: grid; gap: var(--space-1); margin-top: var(--space-3); }

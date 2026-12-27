@@ -1,8 +1,13 @@
 /** The performance overlay: one line of text in groups. What it can show, how it looks, and the checks for a saved one. Shared by the main process and both pages. */
 
+import { sameName } from './collections'
+import type { LiveSources } from './sources'
+
 /** `mark`: a small word before the number, where the unit alone does not say what it is. `digits`: room to keep, so that the line does not shake. `seconds`: how far back it looks, unless the user chose otherwise. */
 export const METRICS = {
   fps: { name: 'Frame rate', unit: '', digits: 3, seconds: 0.5 },
+  /** Without the frames that DLSS or FSR makes up. Shows only while there are any. */
+  real: { name: 'Real frame rate', mark: 'real', unit: '', digits: 2, seconds: 0.5 },
   low: { name: '1% low', mark: '1%', unit: '', digits: 2, seconds: 10 },
   frameTime: { name: 'Frame time', unit: 'ms', digits: 2.6, seconds: 0.5 },
   latency: { name: 'PC latency', unit: 'ms', digits: 2, seconds: 0.5 },
@@ -23,11 +28,13 @@ export const METRICS = {
 
 export type Metric = keyof typeof METRICS
 
-/** What the user changed for one metric. Missing: as standard. */
+/** What the user changed for one metric. Missing: the default. */
 export interface MetricOptions {
   decimals?: number
   /** One of `periodsOf`. */
   seconds?: number
+  /** One of `REFRESH`. Missing: as the whole overlay. */
+  refresh?: number
   /** Without its unit. */
   unit?: false
   colour?: string
@@ -45,10 +52,12 @@ export function periodOf(metric: Metric, options: AllMetricOptions = {}): number
   return 1000 * (options[metric]?.seconds ?? seconds ?? 0)
 }
 
+export const refreshOf = (metric: Metric, { refresh, metrics }: Pick<OverlayConfig, 'refresh' | 'metrics'>): number => metrics[metric]?.refresh ?? refresh
+
 export const decimalsOf = (metric: Metric, options: AllMetricOptions = {}): number =>
   options[metric]?.decimals ?? (METRICS[metric].unit === 'GB' || ['frameTime', 'gpuTime', 'cpuTime'].includes(metric) ? 1 : 0)
 
-/** Changes one metric. A value of undefined goes back to standard. */
+/** Changes one metric. A value of undefined goes back to the default. */
 export function setMetric(all: AllMetricOptions, metric: Metric, patch: { [K in keyof MetricOptions]?: MetricOptions[K] | undefined }): AllMetricOptions {
   const { [metric]: before, ...rest } = all
   const next = Object.fromEntries(Object.entries({ ...before, ...patch }).filter(([, value]) => value !== undefined)) as MetricOptions
@@ -60,7 +69,7 @@ export const REFRESH = [100, 250, 500, 1000, 2000] as const
 
 /** Metrics that share a label. They always show in this order. */
 export const GROUPS = {
-  fps: { name: 'Frame rate', label: 'FPS', metrics: ['fps', 'low', 'frameTime'], colour: '#7fd1ae' },
+  fps: { name: 'Frame rate', label: 'FPS', metrics: ['fps', 'real', 'low', 'frameTime'], colour: '#7fd1ae' },
   latency: { name: 'Latency', label: 'LAT', metrics: ['latency'], colour: '#ffb86b' },
   gpu: { name: 'Graphics card', label: 'GPU', metrics: ['gpu', 'gpuTemp', 'gpuPower', 'gpuClock', 'gpuFan', 'gpuTime'], colour: '#a5d86e' },
   vram: { name: 'Graphics memory', label: 'VRAM', metrics: ['gpuMemory'], colour: '#d3c46a' },
@@ -109,6 +118,8 @@ export interface OverlayLook {
 }
 
 export interface OverlayConfig {
+  /** Settings from before 0.6.0 have none. */
+  version: 1
   /** An Electron accelerator, for example `Control+Shift+F9`. */
   shortcut: string
   /** Whether the shortcut works at all. */
@@ -139,7 +150,7 @@ const SHORT: Shown = { fps: ['fps'], gpu: ['gpu'], cpu: ['cpu'] }
 export const CONTENTS: Record<string, Shown> = {
   'FPS only': { fps: ['fps'] },
   Short: SHORT,
-  Standard: { fps: ['fps', 'low'], latency: ['latency'], gpu: ['gpu', 'gpuTemp'], cpu: ['cpu', 'cpuTemp'], ram: ['memory'] },
+  Standard: { fps: ['fps', 'real', 'low'], latency: ['latency'], gpu: ['gpu', 'gpuTemp'], cpu: ['cpu', 'cpuTemp'], ram: ['memory'] },
   Everything: Object.fromEntries(GROUP_IDS.map((id) => [id, [...GROUPS[id].metrics]]))
 }
 
@@ -173,7 +184,7 @@ export const LOOKS: Record<string, Partial<OverlayLook>> = {
 }
 
 export const DEFAULT_OVERLAY: OverlayConfig = {
-  shortcut: 'Control+Shift+F9', enabled: true, spot: 'topLeft', marginX: 0, marginY: 0, onlyInGame: true, windowed: false, stacked: false, refresh: 250, groups: DEFAULT_GROUPS, metrics: {}, look: DEFAULT_LOOK
+  version: 1, shortcut: 'Control+Shift+F9', enabled: true, spot: 'topLeft', marginX: 0, marginY: 0, onlyInGame: true, windowed: false, stacked: false, refresh: 250, groups: DEFAULT_GROUPS, metrics: {}, look: DEFAULT_LOOK
 }
 
 /** What the overlay draws. A metric that cannot be read is missing. */
@@ -181,6 +192,8 @@ export interface Sample {
   values: Partial<Record<Metric, number>>
   /** The latency is worked out from the frames, because the game does not report its own. */
   latencyEstimated?: boolean
+  /** Frame generation is on, so `real` is worth showing. */
+  generating?: boolean
 }
 
 export interface OverlayState {
@@ -190,8 +203,8 @@ export interface OverlayState {
   preview?: true
   /** The program that is being measured, for example `Hades.exe`. */
   program?: string
-  /** Its frame rate comes from RivaTuner. */
-  riva?: true
+  /** Only while it is on. */
+  sources?: LiveSources
   problem?: string
 }
 
@@ -213,15 +226,14 @@ export function isShortcut(value: unknown): value is string {
 
 /** Made-up numbers, to show the overlay without a game. */
 export const EXAMPLE: Sample = {
-  values: { fps: 118.36, low: 87.24, frameTime: 8.45, latency: 24.18, gpuTime: 7.42, cpuTime: 5.13, gpu: 92, gpuTemp: 66, gpuPower: 412.37, gpuClock: 2685, gpuMemory: 10.23, gpuFan: 54, cpu: 38.27, cpuTemp: 61.38, cpuCore: 71.42, memory: 28.64, time: new Date(2026, 0, 1, 21, 45).getTime() }
+  generating: true,
+  values: { fps: 118.36, real: 59.18, low: 87.24, frameTime: 8.45, latency: 24.18, gpuTime: 7.42, cpuTime: 5.13, gpu: 92, gpuTemp: 66, gpuPower: 412.37, gpuClock: 2685, gpuMemory: 10.23, gpuFan: 54, cpu: 38.27, cpuTemp: 61.38, cpuCore: 71.42, memory: 28.64, time: new Date(2026, 0, 1, 21, 45).getTime() }
 }
 
-/** Puts a group where another one is. */
-export function moveGroup(groups: Group[], id: GroupId, to: number): Group[] {
-  const group = groups.find((one) => one.id === id)
-  if (!group) return groups
-  const rest = groups.filter((one) => one !== group)
-  return [...rest.slice(0, to), group, ...rest.slice(to)]
+/** Puts an item where another one is. */
+export function moveItem<T extends { id: string }>(items: T[], id: T['id'], to: number): T[] {
+  const item = items.find((one) => one.id === id)
+  return item ? items.filter((one) => one !== item).toSpliced(to, 0, item) : items
 }
 
 export function toggleMetric(groups: Group[], id: GroupId, metric: Metric): Group[] {
@@ -244,12 +256,16 @@ export function parseOverlay(value: unknown): OverlayConfig | undefined {
   const parsedMetrics = parseMetrics(metrics)
   const parsedLook = parseLook(look)
   // Settings from before 0.5.5 have no refresh and no metrics.
-  return parsedGroups && parsedMetrics && parsedLook && { shortcut, enabled, spot, marginX, marginY, onlyInGame, windowed, stacked, refresh, groups: parsedGroups, metrics: parsedMetrics, look: parsedLook }
+  return parsedGroups && parsedMetrics && parsedLook && { version: 1, shortcut, enabled, spot, marginX, marginY, onlyInGame, windowed, stacked, refresh, groups: parsedGroups, metrics: parsedMetrics, look: parsedLook }
 }
 
-/** Version 0.5.0 had a grid. Its shortcut and place stay, and the rest starts anew. */
+/** Version 0.5.0 had a grid. Its shortcut and place stay, and the rest starts anew. Later ones had no real frame rate, which belongs to the frame rate. */
 export function upgradeOverlay(value: unknown): OverlayConfig | undefined {
-  if (!isObject(value) || !('tiles' in value)) return parseOverlay(value)
+  if (!isObject(value) || !('tiles' in value)) {
+    const config = parseOverlay(value)
+    if (!config || (value as { version?: unknown }).version !== undefined) return config
+    return { ...config, groups: config.groups.map((group) => (group.show.includes('fps') && !group.show.includes('real') ? toggleMetric([group], group.id, 'real')[0]! : group)) }
+  }
   const { shortcut, enabled, spot, onlyInGame, windowed } = value
   return parseOverlay({ ...DEFAULT_OVERLAY, shortcut, enabled, spot, onlyInGame, windowed })
 }
@@ -273,10 +289,11 @@ function parseMetrics(value: unknown): AllMetricOptions | undefined {
   let all: AllMetricOptions = {}
   for (const [metric, one] of Object.entries(value)) {
     if (!isIn(Object.keys(METRICS) as Metric[], metric) || !isObject(one)) return undefined
-    const { decimals, seconds, unit, colour } = one
+    const { decimals, seconds, refresh, unit, colour } = one
+    if (refresh !== undefined && !isIn<number>(REFRESH, refresh)) return undefined
     if ((decimals !== undefined && !isIn<number>(DECIMALS, decimals)) || (seconds !== undefined && !isIn(periodsOf(metric), seconds))) return undefined
     if ((unit !== undefined && unit !== false) || (colour !== undefined && !isColour(colour))) return undefined
-    all = setMetric(all, metric, { decimals, seconds, unit, colour })
+    all = setMetric(all, metric, { decimals, seconds, refresh, unit, colour })
   }
   return all
 }
@@ -284,10 +301,10 @@ function parseMetrics(value: unknown): AllMetricOptions | undefined {
 function parseLook(value: unknown): OverlayLook | undefined {
   if (!isObject(value)) return undefined
   const look: Record<string, unknown> = {}
-  for (const [key, standard] of Object.entries(DEFAULT_LOOK)) {
+  for (const [key, normal] of Object.entries(DEFAULT_LOOK)) {
     const one = value[key]
     const range = (RANGES as Partial<Record<string, readonly [number, number]>>)[key]
-    const good = key === 'separator' ? isIn(SEPARATORS, one) : range ? isWhole(one, ...range) : typeof standard === 'boolean' ? typeof one === 'boolean' : isColour(one)
+    const good = key === 'separator' ? isIn(SEPARATORS, one) : range ? isWhole(one, ...range) : typeof normal === 'boolean' ? typeof one === 'boolean' : isColour(one)
     if (!good) return undefined
     look[key] = one
   }
@@ -308,5 +325,79 @@ export function rate(metric: Metric, value: number | undefined): 'bad' | 'poor' 
   // Many processors are made to run just below 95.
   if (metric === 'cpuTemp') return value >= 95 ? 'bad' : value >= 90 ? 'poor' : undefined
   if (metric === 'latency') return value >= 100 ? 'bad' : value >= 60 ? 'poor' : undefined
+  return undefined
+}
+
+/** What a saved layout holds: how the overlay looks and where it is. The shortcut and when it shows belong to the user, not to a layout. */
+export const LAYOUT_KEYS = ['spot', 'marginX', 'marginY', 'stacked', 'refresh', 'groups', 'metrics', 'look'] as const satisfies readonly (keyof OverlayConfig)[]
+export type LayoutConfig = Pick<OverlayConfig, (typeof LAYOUT_KEYS)[number]>
+export interface OverlayLayout {
+  id: string
+  name: string
+  config: LayoutConfig
+}
+export const LAYOUT_LIMITS = { count: 30, name: 40, text: 20_000 } as const
+
+export const layoutOf = (config: LayoutConfig): LayoutConfig => Object.fromEntries(LAYOUT_KEYS.map((key) => [key, config[key]])) as unknown as LayoutConfig
+
+/** Whether two values hold the same, in any order of their fields. */
+export function isSame(a: unknown, b: unknown): boolean {
+  if (!isObject(a) || !isObject(b)) return Object.is(a, b)
+  return Array.isArray(a) === Array.isArray(b) && [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) => isSame(a[key], b[key]))
+}
+
+export function parseLayoutName(value: unknown): string | undefined {
+  const name = typeof value === 'string' ? value.trim().replace(/ +/g, ' ') : ''
+  // No line breaks, and nothing that turns the direction of the text around it.
+  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(name) && name.length <= LAYOUT_LIMITS.name && !/[\p{Cc}\u2028-\u202e\u2066-\u2069]/u.test(name) ? name : undefined
+}
+
+function parseLayoutConfig(value: unknown): LayoutConfig | undefined {
+  const config = isObject(value) ? parseOverlay({ ...DEFAULT_OVERLAY, ...layoutOf(value as unknown as LayoutConfig) }) : undefined
+  return config && layoutOf(config)
+}
+
+/** Leaves out what is not valid, and everything past the limit. So one bad layout in the file does not lose the others. */
+export function parseLayouts(value: unknown): OverlayLayout[] {
+  const layouts: OverlayLayout[] = []
+  for (const one of Array.isArray(value) ? (value as unknown[]) : []) {
+    if (layouts.length === LAYOUT_LIMITS.count) break
+    if (!isObject(one) || typeof one.id !== 'string' || !/^[\w-]{1,64}$/.test(one.id)) continue
+    const { id } = one
+    const name = parseLayoutName(one.name)
+    const config = parseLayoutConfig(one.config)
+    if (name === undefined || !config || layouts.some((other) => other.id === id || sameName(other.name, name))) continue
+    layouts.push({ id, name, config })
+  }
+  return layouts
+}
+
+/** The name itself, or with a number behind it when it is taken. */
+export function freeLayoutName(name: string, layouts: OverlayLayout[]): string {
+  const isFree = (candidate: string) => !layouts.some((other) => sameName(other.name, candidate))
+  if (isFree(name)) return name
+  const base = name.slice(0, LAYOUT_LIMITS.name - 3).trim()
+  let n = 2
+  while (!isFree(`${base} ${n}`)) n++
+  return `${base} ${n}`
+}
+
+/** A layout as text, to share. */
+export const writeLayout = ({ name, config }: Pick<OverlayLayout, 'name' | 'config'>): string => JSON.stringify({ gameLibraryOverlay: 1, name, config: layoutOf(config) })
+
+/** Text around it does no harm, because people copy a little too much. */
+export function readLayout(text: string): Pick<OverlayLayout, 'name' | 'config'> | undefined {
+  const from = text.search(/\{\s*"gameLibraryOverlay"/)
+  if (text.length > LAYOUT_LIMITS.text || from < 0) return undefined
+  // Text after it can hold a brace too.
+  for (let end = text.length, tries = 0; tries < 20 && (end = text.lastIndexOf('}', end - 1)) > from; tries++) {
+    try {
+      const value: unknown = JSON.parse(text.slice(from, end + 1))
+      if (!isObject(value) || value.gameLibraryOverlay !== 1) return undefined
+      const name = parseLayoutName(value.name)
+      const config = parseLayoutConfig(value.config)
+      return name !== undefined && config ? { name, config } : undefined
+    } catch {}
+  }
   return undefined
 }

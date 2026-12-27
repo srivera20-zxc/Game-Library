@@ -6,6 +6,17 @@ export interface Release {
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.6.0',
+    changes: [
+      'Save performance overlay layouts under a name, and switch, change, rename, sort and share them in the layout manager.',
+      'With frame generation on, the overlay shows the real frame rate next to the one on the screen. With DLSS, that needs RivaTuner.',
+      'PC latency uses NVIDIA’s own timings in more games, so the estimate marked with ≈ is needed less often.',
+      'The overlay measures frames without RivaTuner, reads AMD and Intel graphics cards, and has more sources for the processor’s temperature.',
+      'When a number cannot be read, the overlay page says why and how to fix it.',
+      'Right-click a number to give it its own refresh rate.'
+    ]
+  },
+  {
     version: '0.5.5',
     changes: [
       'The frame rate in the performance overlay comes straight from RivaTuner while that is open, so it no longer runs behind. Without RivaTuner, the overlay measures it itself as before.',

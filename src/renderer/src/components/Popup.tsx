@@ -5,7 +5,7 @@ import { Icon, type IconName } from './Icon'
 export type Anchor = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
 
 const EDGE = 8
-/** A panel with this much room below its button stays there and scrolls, instead of moving over the button. */
+/** A panel with this much room below its button stays there and scrolls, instead of moving over the button. At a pointer there is no button to cover. */
 const ENOUGH_ROOM = 360
 
 function usePopup(panel: RefObject<HTMLElement | null>, anchor: Anchor, alignEnd: boolean, opener: RefObject<HTMLElement | null> | undefined, onClose: () => void, scrolls = false) {
@@ -13,7 +13,7 @@ function usePopup(panel: RefObject<HTMLElement | null>, anchor: Anchor, alignEnd
     const { offsetWidth: width, offsetHeight: height, style } = panel.current!
     const lowest = window.innerHeight - EDGE - height
     const above = anchor.top - 4 - height
-    const fitsBelow = anchor.bottom + 4 <= lowest || (scrolls && window.innerHeight - EDGE - anchor.bottom - 4 >= ENOUGH_ROOM)
+    const fitsBelow = anchor.bottom + 4 <= lowest || (scrolls && anchor.bottom > anchor.top && window.innerHeight - EDGE - anchor.bottom - 4 >= ENOUGH_ROOM)
     const top = fitsBelow ? anchor.bottom + 4 : above >= EDGE ? above : Math.max(EDGE, lowest)
     const left = alignEnd ? anchor.right - width : anchor.left
     style.top = `${top}px`

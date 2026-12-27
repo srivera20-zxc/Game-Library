@@ -6,8 +6,9 @@ const fade = (colour: string, percent: number) => `${colour}${Math.round((percen
 
 const Separator = { line: 'ov-line', dot: 'ov-dot', none: '' }
 
-export function OverlayView({ config: { groups, metrics, look, stacked }, sample }: { config: OverlayConfig; sample: Sample | undefined }) {
-  const shown = groups.filter(({ show }) => show.length > 0)
+export function OverlayView({ config: { groups, metrics, look, stacked }, sample }: { config: Pick<OverlayConfig, 'groups' | 'metrics' | 'look' | 'stacked'>; sample: Sample | undefined }) {
+  // Without frame generation, every frame is a real one. A group with nothing else goes with its title.
+  const shown = groups.map((group) => (sample?.generating ? group : { ...group, show: group.show.filter((metric) => metric !== 'real') })).filter(({ show }) => show.length > 0)
   if (shown.length === 0) return null
   const style = {
     '--ov-size': `${look.size}px`, '--ov-radius': `${look.radius}px`, '--ov-background': fade(look.background, look.opacity), '--ov-text': look.text, '--ov-text-opacity': look.textOpacity / 100

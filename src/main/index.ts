@@ -11,6 +11,8 @@ import { electronScreen } from './hdr/screen'
 import { registerIpc } from './ipc'
 import { openOverlayWindow } from './overlay/window'
 import { Overlay } from './overlay/overlay'
+import { OverlaySetup } from './overlay/setup'
+import { openSources } from './overlay/sources'
 import { isAppUrl, isDev, PAGE_URL, registerScheme, servePage } from './page'
 import { PlaytimeCounter } from './playtime/counter'
 import { createProviders } from './providers'
@@ -128,7 +130,13 @@ async function start(): Promise<void> {
     processes: createProcessSource(undefined, (list, full) => playtime.hear(list, full))
   })
   const running = new RunningGames({ games: () => library.games, onChange: () => library.refresh() })
-  const overlay = new Overlay({ config: () => library.currentSettings.overlay, openWindow: openOverlayWindow, shortcuts: globalShortcut })
+  const overlay = new Overlay({
+    config: () => library.currentSettings.overlay,
+    openWindow: openOverlayWindow,
+    shortcuts: globalShortcut,
+    // Two copies with one name would keep ending each other's recording.
+    sources: openSources({ folder: app.isPackaged ? join(process.resourcesPath, 'native') : join(__dirname, '../native'), session: app.isPackaged ? 'GameLibraryOverlay' : 'GameLibraryOverlayDev' })
+  })
   const library: AppLibrary = await AppLibrary.open({
     store,
     providers: createProviders({
@@ -146,6 +154,7 @@ async function start(): Promise<void> {
     playtime,
     running,
     overlay,
+    overlaySetup: new OverlaySetup({ run: realSystem.run, start: windowsSystem.openFolder, open: windowsSystem.openUri }),
     ...(app.isPackaged && { startup }),
     dlssManager: await DlssManager.open({ run: realSystem.run, start: windowsSystem.openFolder }),
     system: windowsSystem,

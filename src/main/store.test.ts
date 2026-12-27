@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { DEFAULT_OVERLAY, layoutOf } from '../shared/overlay'
 import { DEFAULT_SETTINGS, emptyStoreData, openStore, type StoreData } from './store'
 
 let directory: string
@@ -44,6 +45,13 @@ describe('saved data', () => {
     const chosen = { ...DEFAULT_SETTINGS, startInTray: false, closeToTray: false, minimiseToTray: true }
     await openStore(directory).settings.save(chosen)
     expect(await openStore(directory).settings.load()).toEqual(chosen)
+  })
+
+  it('keeps the good layouts and the other settings when one layout is broken', async () => {
+    const good = { id: 'a', name: 'A', config: layoutOf(DEFAULT_OVERLAY) }
+    await mkdir(directory, { recursive: true })
+    await writeFile(join(directory, 'settings.json'), JSON.stringify({ ...DEFAULT_SETTINGS, theme: 'plum', overlayLayouts: [{ ...good, id: 'b', config: { spot: 'moon' } }, good] }))
+    expect(await openStore(directory).settings.load()).toEqual({ ...DEFAULT_SETTINGS, theme: 'plum', overlayLayouts: [good] })
   })
 
   it('keeps the playtime switch and the counted hours, and says so when those were damaged', async () => {

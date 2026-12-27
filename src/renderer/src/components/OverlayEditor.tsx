@@ -1,20 +1,24 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as Press, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import {
-  COLOURS, CONTENTS, DECIMALS, decimalsOf, DEFAULT_LOOK, DEFAULT_OVERLAY, EXAMPLE, GROUPS, isShortcut, LOOKS, MARGIN, METRICS, moveGroup, paintTitles, periodOf, periodsOf, RANGES, REFRESH, setMetric, showOnly, SPOTS, toggleMetric,
-  type AllMetricOptions, type Group, type GroupId, type Metric, type OverlayConfig, type OverlayLook, type Spot
+  COLOURS, CONTENTS, DECIMALS, decimalsOf, DEFAULT_LOOK, DEFAULT_OVERLAY, EXAMPLE, GROUPS, isShortcut, LOOKS, MARGIN, METRICS, paintTitles, periodOf, periodsOf, RANGES, REFRESH, setMetric, showOnly, SPOTS, toggleMetric,
+  type AllMetricOptions, type Group, type GroupId, type Metric, type OverlayConfig, type OverlayLayout, type OverlayLook, type Spot
 } from '../../../shared/overlay'
 import type { LibraryApi, LibrarySnapshot } from '../../../shared/types'
 import { followDrag } from '../drag'
+import { useOrder } from '../order'
 import { record, redo, undo, type History } from '../history'
 import { showShortcut, shortcutFrom } from '../shortcut'
 import type { Run } from '../useLibrary'
 import { Icon } from './Icon'
+import { Layouts } from './Layouts'
+import { OverlaySources, SourceWarning } from './OverlaySources'
 import { OverlayView } from './OverlayView'
 import { Panel, type Anchor } from './Popup'
 
 const SAVE_AFTER_MS = 250
 const SPOT_NAMES: Record<Spot, string> = { topLeft: 'Top left', top: 'Top', topRight: 'Top right', left: 'Left', right: 'Right', bottomLeft: 'Bottom left', bottom: 'Bottom', bottomRight: 'Bottom right' }
 const REFRESH_NAMES: Record<string, string> = { 100: '10 per second', 250: '4 per second', 500: '2 per second', 1000: '1 per second', 2000: 'Every 2 seconds' }
+const NO_LAYOUTS: OverlayLayout[] = []
 const SEPARATOR_NAMES = { line: 'Line', dot: 'Dot', none: 'None' }
 
 interface Props {
@@ -28,10 +32,12 @@ export function OverlayEditor({ api, snapshot, run }: Props) {
   const config = history.now
   const state = snapshot.overlay
   const unsaved = useRef<OverlayConfig>(undefined)
+  const saves = useRef(0)
   const save = () => {
     const overlay = unsaved.current
     unsaved.current = undefined
-    if (overlay) void run('overlay', () => api.updateSettings({ overlay }))
+    // Its own key each time, because a second request with the same key is dropped while the first is on its way.
+    if (overlay) void run(`overlay:${saves.current++}`, () => api.updateSettings({ overlay }))
   }
   const latestSave = useRef(save)
   latestSave.current = save
@@ -106,8 +112,9 @@ export function OverlayEditor({ api, snapshot, run }: Props) {
         </div>
         {state?.problem && <p className="card-error" role="alert">{state.problem}</p>}
         <p className="card-text" aria-live="polite">
-          {state?.preview ? 'Preview. These example numbers are on your screen now, and your changes show there at once.' : !state?.on ? 'Off. Nothing is measured now.' : state.program ? `On, and measuring ${state.program.startsWith('<') ? 'the game in front' : state.program}${state.riva ? ' through RivaTuner' : ''}.` : config.onlyInGame ? 'On. It appears as soon as a game is in front.' : 'On. No game is in front.'}
+          {state?.preview ? 'Preview. These example numbers are on your screen now, and your changes show there at once.' : !state?.on ? 'Off. Nothing is measured now.' : state.program ? `On, and measuring ${state.program.startsWith('<') ? 'the game in front' : state.program}.` : config.onlyInGame ? 'On. It appears as soon as a game is in front.' : 'On. No game is in front.'}
         </p>
+        <SourceWarning api={api} state={state} config={config} />
 
         <div className="ov-stage ov-bench" aria-label="Preview">
           <div className="ov-bench-line"><OverlayView config={config} sample={EXAMPLE} /></div>
@@ -117,21 +124,23 @@ export function OverlayEditor({ api, snapshot, run }: Props) {
           </div>
         </div>
 
+        <Layouts api={api} layouts={snapshot.settings.overlayLayouts ?? NO_LAYOUTS} history={history} run={run} onApply={change} />
+
         <section className="card" aria-labelledby="ov-content">
           <div className="card-head">
             <h2 id="ov-content">Groups</h2>
             <Choices label="Show" options={Object.keys(CONTENTS)} onPick={(name) => change({ groups: showOnly(groups, CONTENTS[name]!) })} />
           </div>
-          <p className="card-text">Choose what each group shows, and its colour. Drag a group by its handle to change the order. Right-click a number, for example 1% low, for its decimals, its period and more.</p>
-          <Groups groups={groups} title={look.title} text={look.text} metrics={config.metrics} onChange={(next) => change({ groups: next })} onMetrics={(metrics) => change({ metrics })} />
+          <p className="card-text">Choose what each group shows, and its colour. Drag a group by its handle to change the order. Right-click a number, for example 1% low, for its decimals, refresh rate and more. A dot marks the ones that you changed.</p>
+          <Groups groups={groups} title={look.title} text={look.text} metrics={config.metrics} refresh={config.refresh} onChange={(next) => change({ groups: next })} onMetrics={(metrics) => change({ metrics })} />
           <div className="ov-between">
             <span>Refresh rate</span>
             <Segments options={REFRESH_NAMES} order={REFRESH.map(String)} value={String(config.refresh)} onChange={(refresh) => change({ refresh: Number(refresh) })} />
           </div>
           <p className="card-text ov-note">Use of the graphics card and the processor is read twice a second at most, and the processor’s temperature once.</p>
-          <p className="card-text">Latency is NVIDIA’s own number in games that report it, such as most games with Reflex. In other games it is an estimate from the frames, marked with ≈, and leaves out the mouse and the screen.</p>
-          <p className="card-text">The processor’s temperature comes from MSI Afterburner, so keep that open. Without it, the overlay shows – there.</p>
         </section>
+
+        <OverlaySources api={api} state={state} run={run} config={config} />
 
         <section className="card" aria-labelledby="ov-look">
           <div className="card-head">
@@ -188,7 +197,7 @@ export function OverlayEditor({ api, snapshot, run }: Props) {
 }
 
 /** The rows are in the order of the line. */
-function Groups({ groups, title, text, metrics, onChange, onMetrics }: { groups: Group[]; title: string; text: string; metrics: AllMetricOptions; onChange: (groups: Group[]) => void; onMetrics: (metrics: AllMetricOptions) => void }) {
+function Groups({ groups, title, text, metrics, refresh, onChange, onMetrics }: { groups: Group[]; title: string; text: string; metrics: AllMetricOptions; refresh: number; onChange: (groups: Group[]) => void; onMetrics: (metrics: AllMetricOptions) => void }) {
   const [open, setOpen] = useState<{ metric: Metric; label: string; anchor: Anchor }>()
   const opener = useRef<HTMLElement>(null)
   const openOptions = (event: MouseEvent<HTMLElement>, id: GroupId, metric: Metric) => {
@@ -199,43 +208,17 @@ function Groups({ groups, title, text, metrics, onChange, onMetrics }: { groups:
     const [x, y] = event.button === 2 ? [event.clientX, event.clientY] : [left, bottom]
     setOpen({ metric, label: GROUPS[id].metrics.length === 1 ? GROUPS[id].name : `${GROUPS[id].name}: ${METRICS[metric].name.toLowerCase()}`, anchor: { left: x, right: x, top: y, bottom: y } })
   }
-  const ref = useRef<HTMLUListElement>(null)
-  const [dragged, setDragged] = useState<GroupId>()
-  /** The drag goes on while the rows change under it. */
-  const latest = useRef({ groups, onChange })
-  latest.current = { groups, onChange }
-  const move = (id: GroupId, to: number) => {
-    const { groups, onChange } = latest.current
-    if (to >= 0 && to < groups.length && groups[to]!.id !== id) onChange(moveGroup(groups, id, to))
-  }
-  const start = (event: Press, id: GroupId) => {
-    if (event.button !== 0) return
-    const before = groups
-    setDragged(id)
-    followDrag(({ clientY }) => {
-      const rows = [...ref.current!.children].map((row) => row.getBoundingClientRect())
-      const at = rows.findIndex(({ bottom }) => clientY < bottom)
-      move(id, at < 0 ? rows.length - 1 : at)
-    }, (end) => {
-      setDragged(undefined)
-      if (!end) latest.current.onChange(before)
-    })
-  }
-  const onKeyDown = (event: KeyboardEvent, id: GroupId, at: number) => {
-    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
-    event.preventDefault()
-    move(id, event.key === 'ArrowUp' ? at - 1 : at + 1)
-  }
+  const { list, dragged, handle } = useOrder(groups, onChange)
   return (
     <>
-    <ul ref={ref} className="ov-groups">
+    <ul ref={list} className="ov-groups">
       {groups.map(({ id, show, colour }, at) => (
         <li key={id} className={id === dragged ? 'dragged' : ''} data-off={show.length === 0 || undefined}>
-          <button type="button" className="ov-grip" aria-label={`Move ${GROUPS[id].name}, place ${at + 1} of ${groups.length}. Use the up and down arrows.`} title="Drag to change the order" onPointerDown={(event) => start(event, id)} onKeyDown={(event) => onKeyDown(event, id, at)}><Icon name="list" /></button>
+          <button type="button" className="ov-grip" aria-label={`Move ${GROUPS[id].name}, place ${at + 1} of ${groups.length}. Use the up and down arrows.`} title="Drag to change the order" {...handle(id, at)}><Icon name="list" /></button>
           <Colour label={GROUPS[id].name} value={colour ?? title} onChange={(value) => onChange(groups.map((group) => (group.id === id ? { ...group, colour: value } : group)))} />
           <div className="ov-metrics" role="group" aria-label={GROUPS[id].name}>
             {GROUPS[id].metrics.map((metric) => (
-              <button key={metric} type="button" className="chip" aria-pressed={(show as string[]).includes(metric)} title="Right-click for more" onClick={() => onChange(toggleMetric(groups, id, metric))} onContextMenu={(event) => openOptions(event, id, metric)}><span>{GROUPS[id].metrics.length === 1 ? 'Show' : METRICS[metric].name}</span></button>
+              <button key={metric} type="button" className="chip" aria-pressed={(show as string[]).includes(metric)} title="Right-click for more" onClick={() => onChange(toggleMetric(groups, id, metric))} onContextMenu={(event) => openOptions(event, id, metric)}><span>{GROUPS[id].metrics.length === 1 ? 'Show' : METRICS[metric].name}</span>{metrics[metric] && <span className="ov-changed"><span className="sr-only">, with its own options</span></span>}</button>
             ))}
           </div>
         </li>
@@ -243,7 +226,7 @@ function Groups({ groups, title, text, metrics, onChange, onMetrics }: { groups:
     </ul>
     {open && (
       <Panel key={open.metric} label={open.label} wide={false} anchor={open.anchor} opener={opener} onClose={(refocus) => { setOpen(undefined); if (refocus) opener.current?.focus() }}>
-        <MetricPanel metric={open.metric} label={open.label} text={text} metrics={metrics} onChange={onMetrics} />
+        <MetricPanel metric={open.metric} label={open.label} text={text} metrics={metrics} refresh={refresh} onChange={onMetrics} />
       </Panel>
     )}
     </>
@@ -253,13 +236,14 @@ function Groups({ groups, title, text, metrics, onChange, onMetrics }: { groups:
 const seconds = (value: number) => (value < 1 ? `${value * 1000} ms` : `${value} s`)
 
 /** What a right-click on a number opens. */
-function MetricPanel({ metric, label, text, metrics, onChange }: { metric: Metric; label: string; text: string; metrics: AllMetricOptions; onChange: (metrics: AllMetricOptions) => void }) {
+function MetricPanel({ metric, label, text, metrics, refresh, onChange }: { metric: Metric; label: string; text: string; metrics: AllMetricOptions; refresh: number; onChange: (metrics: AllMetricOptions) => void }) {
   const own = metrics[metric]
   const set = (patch: Parameters<typeof setMetric>[2]) => onChange(setMetric(metrics, metric, patch))
   const periods = periodsOf(metric)
   return (
     <div className="ov-options">
       <strong>{label}</strong>
+      {metric === 'real' && <p className="muted">The frames that the game itself makes. Shows only while frame generation is on. With DLSS, RivaTuner must be open.</p>}
       {metric !== 'time' && (
         <div><span>Decimals</span><Segments options={Object.fromEntries(DECIMALS.map((one) => [one, String(one)]))} value={String(decimalsOf(metric, metrics))} onChange={(one) => set({ decimals: Number(one) })} /></div>
       )}
@@ -269,9 +253,17 @@ function MetricPanel({ metric, label, text, metrics, onChange }: { metric: Metri
           <Segments options={Object.fromEntries(periods.map((one) => [one, seconds(one)]))} order={periods.map(String)} value={String(periodOf(metric, metrics) / 1000)} onChange={(one) => set({ seconds: Number(one) })} />
         </div>
       )}
-      <Colour label={own?.colour ? 'Its own colour' : 'Colour'} value={own?.colour ?? text} onChange={(colour) => set({ colour })} />
-      {METRICS[metric].unit && <label className="check"><input type="checkbox" checked={own?.unit !== false} onChange={(event) => set({ unit: event.target.checked ? undefined : false })} /><span>Show {METRICS[metric].unit}</span></label>}
-      <button type="button" className="button" disabled={!own} onClick={() => set({ decimals: undefined, seconds: undefined, unit: undefined, colour: undefined })}>Back to standard</button>
+      {metric !== 'time' && (
+        <label className="field">Refresh rate<select value={own?.refresh ?? ''} onChange={(event) => set({ refresh: event.target.value ? Number(event.target.value) : undefined })}>
+          <option value="">Same as overlay ({REFRESH_NAMES[refresh]!.toLowerCase()})</option>
+          {REFRESH.map((one) => <option key={one} value={one}>{REFRESH_NAMES[one]}</option>)}
+        </select></label>
+      )}
+      <div className="ov-options-row">
+        <Colour label={own?.colour ? 'Its own colour' : 'Colour'} value={own?.colour ?? text} onChange={(colour) => set({ colour })} />
+        {METRICS[metric].unit && <label className="check"><input type="checkbox" checked={own?.unit !== false} onChange={(event) => set({ unit: event.target.checked ? undefined : false })} /><span>Show {METRICS[metric].unit}</span></label>}
+      </div>
+      <button type="button" className="button" disabled={!own} onClick={() => set({ decimals: undefined, seconds: undefined, refresh: undefined, unit: undefined, colour: undefined })}>Back to default</button>
     </div>
   )
 }

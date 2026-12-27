@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_OVERLAY, layoutOf } from '../shared/overlay'
 import { describeError } from './errors'
 import { InvalidInput, readAction, readCollection, readCollectionName, readGameId, readGameIds, readSettingsPatch, readSteamApiKey, readStore, readUserDataChange } from './input'
 
@@ -61,6 +62,8 @@ describe('input from the interface', () => {
     ['setting that is gone', () => readSettingsPatch({ hdrOnPlay: true })],
     ['HDR choice', () => readUserDataChange({ hdr: 'sometimes' })],
     ['word on whether it is a game', () => readUserDataChange({ isGame: 'yes' })],
+    ['layout among good ones', () => readSettingsPatch({ overlayLayouts: [{ id: 'a', name: 'A', config: layoutOf(DEFAULT_OVERLAY) }, { id: 'b', name: 'B', config: {} }] })],
+    ['list of layouts', () => readSettingsPatch({ overlayLayouts: {} })],
     ['key', () => readSteamApiKey('short')]
   ])('rejects a bad %s', (_name, read) => {
     expect(read).toThrow(InvalidInput)

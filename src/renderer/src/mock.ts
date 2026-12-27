@@ -1,8 +1,9 @@
 /**
  * Stand-in for the main process, for running the interface in an ordinary browser.
- * Development only. Try ?state=first-run|empty|loading|error|notice, ?hdr=on|off|unsupported|unavailable|problem, ?games=2000, ?collections=30, and ?invented for no real titles.
+ * Development only. Try ?state=first-run|empty|loading|error|notice, ?hdr=on|off|unsupported|unavailable|problem, ?games=2000, ?collections=30, ?sources=fallback|closed|setting|missing|hwinfo|denied|sign-out|failed, and ?invented for no real titles.
  */
 import { changeGames, createCollection, deleteCollection, updateCollection, type Change, type UserData } from '../../main/user-data'
+import type { LiveSources, SourceCheck } from '../../shared/sources'
 import type { Collection, CollectionRule, Game, HdrState, LibraryApi, PlayMode, LibrarySnapshot, Result, StoreId, StoreStatus, UserGameData } from '../../shared/types'
 
 const REAL: [number, string][] = [
@@ -117,6 +118,32 @@ function mockHdr(value: string | null): HdrState {
   return { mainDisplay: value === 'on' || value === 'unsupported' || value === 'unavailable' ? value : 'off', turnedOn: false }
 }
 
+/** What the overlay finds on a PC. Without ?sources=, all is well. */
+function mockSources(value: string | null): SourceCheck {
+  const programs: SourceCheck['programs'] = { afterburner: 'running', rivatuner: 'running', hwinfo: 'missing', coretemp: 'missing' }
+  if (value === 'closed') return { programs: { ...programs, afterburner: 'closed', rivatuner: 'closed' }, recording: 'allowed' }
+  if (value === 'setting') return { programs: { ...programs, afterburner: 'silent' }, recording: 'allowed' }
+  if (value === 'fallback') return { programs: { ...programs, rivatuner: 'missing' }, recording: 'allowed' }
+  if (value === 'hwinfo') return { programs: { ...programs, afterburner: 'missing', hwinfo: 'silent' }, recording: 'allowed' }
+  const missing: SourceCheck['programs'] = { ...programs, afterburner: 'missing', rivatuner: 'missing' }
+  if (value === 'missing') return { programs: missing, recording: 'allowed' }
+  if (value === 'denied') return { programs: missing, recording: 'denied' }
+  if (value === 'sign-out') return { programs: { ...programs, rivatuner: 'closed' }, recording: 'signOut' }
+  return { programs, recording: 'allowed' }
+}
+
+/** What a running overlay would hear on that PC. */
+function mockLive({ programs, recording }: SourceCheck): LiveSources {
+  const riva = programs.rivatuner === 'running'
+  const records = recording === 'allowed'
+  return {
+    frames: riva ? { state: 'ok', from: 'rivatuner' } : records ? { state: 'limited', from: 'presentmon' } : { state: 'none' },
+    latency: riva ? { state: 'ok', from: 'reflex' } : records ? { state: 'limited', from: 'estimate' } : { state: 'none' },
+    gpu: riva ? { state: 'ok', from: 'nvidia' } : { state: 'limited', from: 'windows' },
+    cpuHeat: programs.afterburner === 'running' ? { state: 'ok', from: 'afterburner' } : { state: 'none' }
+  }
+}
+
 export function createMock(): LibraryApi {
   const query = new URLSearchParams(location.search)
   const state = query.get('state')
@@ -160,6 +187,7 @@ export function createMock(): LibraryApi {
     notices: state === 'notice' ? ['Your saved settings were damaged, so the defaults are in use.'] : undefined
   }
 
+  let sources = mockSources(query.get('sources'))
   const listeners = new Set<(next: LibrarySnapshot) => void>()
   const update = (patch: Partial<LibrarySnapshot>) => {
     snapshot = { ...snapshot, ...patch }
@@ -200,11 +228,23 @@ export function createMock(): LibraryApi {
       return OK
     },
     async showOverlay(on) {
-      update({ overlay: { on } })
+      update({ overlay: { on, ...(on && { sources: mockLive(sources) }) } })
       return OK
     },
     async previewOverlay(on) {
       update({ overlay: { on: snapshot.overlay?.on ?? false, ...(on && { preview: true as const }) } })
+      return OK
+    },
+    async checkOverlaySources() {
+      await wait(200)
+      return query.get('sources') === 'failed' ? undefined : sources
+    },
+    async fixOverlaySource(fix) {
+      await wait(800)
+      if (fix === 'allowRecording') sources = { ...sources, recording: 'signOut' }
+      if (fix === 'startAfterburner') sources = { ...sources, programs: { ...sources.programs, afterburner: 'running' } }
+      if (fix === 'startRivatuner') sources = { ...sources, programs: { ...sources.programs, rivatuner: 'running' } }
+      if (snapshot.overlay?.on) update({ overlay: { on: true, sources: mockLive(sources) } })
       return OK
     },
     async runAction(id, action) {

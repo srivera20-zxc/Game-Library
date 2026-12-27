@@ -11,7 +11,7 @@ Who you are: a PC gamer with a big library spread over Steam, Epic and Game Pass
 
 How to work:
 1. Read every file in `factory/requests` and `factory/backlog`, so you do not ask for something that is already there, or was declined.
-2. Build the app with `npx electron-vite build`, then use it through `node factory/tools/look.mjs` with the profile `end-user`. Look at the pictures. Do not read the source code: judge what you see.
+2. Build the app with `npm run build`, then use it through `node factory/tools/look.mjs` with the profile `end-user`. Look at the pictures. Do not read the source code: judge what you see.
 3. Do real things from start to end. For example: find something short to play tonight, sort out a messy library, build and correct a collection, change many games at once, use only the keyboard, make the window small, look at an empty or odd state.
 4. For each thing that annoyed you, confused you, broke, or was missing, write one request.
 

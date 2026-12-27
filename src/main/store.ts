@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { upgradeOverlay } from '../shared/overlay'
+import { parseLayouts, upgradeOverlay } from '../shared/overlay'
 import { isAccent, isThemeChoice } from '../shared/themes'
 import type { Access, InstalledGame, LibraryGame, Settings, StoreId } from '../shared/types'
 import { parseHdrRecord, type HdrRecord } from './hdr/record'
@@ -281,6 +281,7 @@ function parseSettings(raw: unknown): Settings | undefined {
   const { market, language } = raw
   if (!isMarket(market) || !isLanguage(language)) return undefined
   const overlay = upgradeOverlay(raw.overlay)
+  const overlayLayouts = parseLayouts(raw.overlayLayouts)
   // Files from earlier versions do not have the rest.
   return {
     market,
@@ -293,6 +294,7 @@ function parseSettings(raw: unknown): Settings | undefined {
     ...(raw.minimiseToTray === true && { minimiseToTray: true }),
     ...(isThemeChoice(raw.theme) && { theme: raw.theme }),
     ...(isAccent(raw.accent) && { accent: raw.accent }),
-    ...(overlay && { overlay })
+    ...(overlay && { overlay }),
+    ...(overlayLayouts.length > 0 && { overlayLayouts })
   }
 }

@@ -1,0 +1,16 @@
+.src-warning { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-3) 0; padding: var(--space-3); background: var(--surface); border: 1px solid var(--danger); border-radius: var(--radius); }
+.src-warning > p { flex: 1; min-width: 0; }
+.src-warning > .icon, .src-problem h3 .icon { color: var(--danger); }
+.src-list { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
+.src-problem, .src-option { padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius); }
+.src-problem { border-color: var(--danger); }
+.src-list h3 { display: flex; align-items: center; gap: var(--space-2); font-size: var(--body); }
+.src-list p { margin-top: var(--space-1); color: var(--muted); max-width: 68ch; }
+.src-list ol { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding-left: var(--space-5); max-width: 68ch; }
+.src-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.src-details { margin-top: var(--space-3); }
+.src-details summary { width: fit-content; color: var(--accent); }
+.src-rows { display: grid; gap: var(--space-1); margin-top: var(--space-3); }
+.src-rows > div { display: flex; gap: var(--space-3); }
+.src-rows dt { flex: none; width: 170px; color: var(--muted); }
+.src-again { margin-top: var(--space-3); }

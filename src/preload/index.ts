@@ -22,6 +22,8 @@ const api: LibraryApi = {
   runAction: call('runAction'),
   showOverlay: call('showOverlay'),
   previewOverlay: call('previewOverlay'),
+  checkOverlaySources: call('checkOverlaySources'),
+  fixOverlaySource: call('fixOverlaySource'),
   openDlssManager: call('openDlssManager'),
   openSteamKeyPage: call('openSteamKeyPage'),
   setSteamApiKey: call('setSteamApiKey'),

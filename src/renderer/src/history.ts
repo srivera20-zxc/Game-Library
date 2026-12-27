@@ -1,3 +1,5 @@
+import { isSame } from '../../shared/overlay'
+
 /** Undo and redo for one value. */
 export interface History<T> {
   past: T[]
@@ -8,13 +10,12 @@ export interface History<T> {
 }
 
 const MOST_STEPS = 200
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
 export function record<T>(history: History<T>, now: T, gesture: number): History<T> {
-  if (same(history.now, now)) return history
+  if (isSame(history.now, now)) return history
   const past = gesture === history.gesture ? history.past : [...history.past, history.now].slice(-MOST_STEPS)
   // A drag that was called off ends where it began, and is no step.
-  const back = gesture === history.gesture && past.length > 0 && same(past.at(-1), now)
+  const back = gesture === history.gesture && past.length > 0 && isSame(past.at(-1), now)
   return back ? { past: past.slice(0, -1), now, future: [] } : { past, now, future: [], gesture }
 }
 

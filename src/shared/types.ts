@@ -3,7 +3,8 @@
  * Owned by the orchestrator: workers propose changes instead of editing it.
  */
 
-import type { OverlayConfig, OverlayState } from './overlay'
+import type { OverlayConfig, OverlayLayout, OverlayState } from './overlay'
+import type { SourceCheck, SourceFix } from './sources'
 import type { Accent, ThemeChoice } from './themes'
 
 export type StoreId = 'steam' | 'epic' | 'xbox'
@@ -181,6 +182,8 @@ export interface Settings {
   accent?: Accent
   /** Missing until the user has changed something. */
   overlay?: OverlayConfig
+  /** Missing means none. */
+  overlayLayouts?: OverlayLayout[]
 }
 
 export interface HdrState {
@@ -254,6 +257,9 @@ export interface LibraryApi {
   showOverlay(on: boolean): Promise<Result>
   /** Shows the overlay on the screen with example numbers, without a game. */
   previewOverlay(on: boolean): Promise<Result>
+  /** Looks at what this PC has for the overlay. Undefined when that failed. */
+  checkOverlaySources(): Promise<SourceCheck | undefined>
+  fixOverlaySource(fix: SourceFix): Promise<Result>
   /** Opens Steam's key page in the user's own browser. The address is fixed in the main process. */
   openDlssManager(): Promise<Result>
   openSteamKeyPage(): Promise<Result>

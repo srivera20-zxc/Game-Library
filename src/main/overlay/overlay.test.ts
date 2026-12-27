@@ -1,109 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_OVERLAY, EXAMPLE, type OverlayConfig, type Sample } from '../../shared/overlay'
-import { FrameReader, RivaReader } from './frames'
+import { DEFAULT_OVERLAY, EXAMPLE, showOnly, type GroupId, type Metric, type OverlayConfig, type Sample } from '../../shared/overlay'
+import { HEAD, row } from './fixtures'
 import { Overlay } from './overlay'
 import { placeOverlay } from './place'
-import { parseFront, parseGpu, parseHeat, parseRiva, PcMeter, type GpuReading, type FrontWindow, type Hears } from './sources'
+import { parseNews, type End, type GpuReading, type Sources } from './sources'
 
-const HEAD = 'Application,ProcessID,SwapChainAddress,TimeInMs,MsBetweenDisplayChange,MsUntilDisplayed,MsPCLatency,CPUStartTimeInMs,MsCPUBusy,MsGPUBusy'
-const row = (at: number, between: number, { pid = 7, name = 'Game.exe', chain = '0x1', latency = 'NA' } = {}) => `${name},${pid},${chain},${at},${between},10,${latency},${at - 9},4,6`
-
-describe('FrameReader', () => {
-  it('works out frame rate, 1% low, and an estimated latency', () => {
-    const reader = new FrameReader(() => 0)
-    reader.hear(HEAD)
-    for (let i = 0; i < 200; i++) reader.hear(row(i * 10, i === 150 || i === 50 ? 50 : 10))
-    const stats = reader.stats(7)!
-    expect(stats.fps).toBeCloseTo(1000 / ((50 * 10 + 50) / 51), 0)
-    expect(stats.low).toBe(100)
-    expect(stats).toMatchObject({ latency: 19, latencyEstimated: true, gpuTime: 6, cpuTime: 4 })
-  })
-
-  it('counts the slowest frame in a hundred', () => {
-    const reader = new FrameReader(() => 0)
-    reader.hear(HEAD)
-    for (let i = 0; i < 100; i++) reader.hear(row(i * 10, i < 2 ? 50 : 10))
-    expect(reader.stats(7)!.low).toBe(20)
-  })
-
-  it('prefers the latency that the game reports', () => {
-    const reader = new FrameReader(() => 0)
-    for (const line of [HEAD, row(10, 10), row(20, 10, { latency: '31.5' })]) reader.hear(line)
-    expect(reader.stats(7)).toMatchObject({ latency: 31.5 })
-    expect(reader.stats(7)).not.toHaveProperty('latencyEstimated')
-  })
-
-  it('keeps programs and their drawing surfaces apart, and copes with a comma in a name', () => {
-    const reader = new FrameReader(() => 0)
-    reader.hear(HEAD)
-    for (let i = 0; i < 10; i++) reader.hear(row(i * 10, 10, { name: 'A, B.exe' }))
-    reader.hear(row(5, 100, { chain: '0x2' }))
-    reader.hear(row(5, 100, { pid: 8, name: 'Other.exe' }))
-    expect(reader.stats(7)!.fps).toBe(100)
-    expect(reader.programOf(7)).toBe('A, B.exe')
-  })
-
-  it('forgets a program that stopped drawing', () => {
-    let now = 0
-    const reader = new FrameReader(() => now)
-    for (const line of [HEAD, row(10, 10), row(20, 12), 'nonsense', row(30, NaN)]) reader.hear(line)
-    expect(reader.stats(7)!.frameTime).toBe(11)
-    now = 3000
-    expect(reader.stats(7)).toBeUndefined()
-  })
-
-  it('reads nothing from a table without the columns it needs', () => {
-    const reader = new FrameReader(() => 0)
-    reader.hear('Application,ProcessID')
-    reader.hear('Game.exe,7')
-    expect(reader.programOf(7)).toBeUndefined()
-  })
-})
-
-describe('RivaReader', () => {
-  it('averages the last half second, and takes the 1% low from ten, or as the user chose', () => {
-    let now = 0
-    const reader = new RivaReader(() => now)
-    reader.hear({ pid: 7, program: 'Game.exe', times: [900, ...Array<number>(500).fill(20)] })
-    reader.hear({ pid: 7, program: 'Game.exe', times: Array<number>(50).fill(10) })
-    expect(reader.stats(7)).toEqual({ fps: 100, low: 50, frameTime: 10 })
-    reader.hear({ pid: 7, program: 'Game.exe', times: Array<number>(1000).fill(10) })
-    expect(reader.stats(7)!.low).toBe(100)
-    expect(reader.stats(7, { low: { seconds: 60 }, fps: { seconds: 5 } })).toEqual({ fps: 100, low: 50, frameTime: 10 })
-    now = 1001
-    expect(reader.stats(7)).toBeUndefined()
-    expect(reader.programOf(7)).toBeUndefined()
-  })
-})
-
-describe('sources', () => {
-  it('reads the frames that RivaTuner shares', () => {
-    expect(parseRiva('rt 42 3259 0 12000|A, B.exe\r')).toEqual({ pid: 42, program: 'A, B.exe', times: [3.259, 12] })
-    expect(['rt 42|Game.exe', 'rt x 1|Game.exe', 'rt 42 5'].map(parseRiva)).toEqual([undefined, undefined, undefined])
-  })
-
-  it('reads the graphics card, also when it cannot tell everything', () => {
-    expect(parseGpu('92, 66, 412.5, 2685, 10362, [N/A]')).toEqual({ use: 92, temperature: 66, power: 412.5, clock: 2685, memoryMb: 10362, fan: undefined })
-    expect(parseGpu('No devices were found')).toBeUndefined()
-  })
-
-  it('reads the temperature of the processor', () => {
-    expect(['cpu 57.5', 'cpu -', '42 1 0 0 1920 1080', '-'].map(parseHeat)).toEqual([57.5, undefined, false, false])
-  })
-
-  it('reads the window in front', () => {
-    expect(parseFront('42 1 -1920 0 1920 1080')).toEqual({ pid: 42, full: true, x: -1920, y: 0, width: 1920, height: 1080 })
-    expect(parseFront('-')).toBeUndefined()
-  })
-
-  it('compares two looks at the processor', () => {
-    const times = (idle: number, user: number) => ({ model: '', speed: 0, times: { idle, user, nice: 0, sys: 0, irq: 0 } })
-    const looks = [[times(0, 0), times(0, 0)], [times(50, 50), times(100, 0)]]
-    const meter = new PcMeter(() => looks.shift()!)
-    expect(meter.look().cpu).toBeUndefined()
-    expect(meter.look()).toMatchObject({ cpu: 25, cpuCore: 50 })
-  })
-})
+type OnEnd = (end: End) => void
 
 describe('placeOverlay', () => {
   const screen = { x: 100, y: 0, width: 1000, height: 500 }
@@ -118,25 +20,28 @@ describe('Overlay', () => {
   beforeEach(() => void vi.useFakeTimers())
   afterEach(() => void vi.useRealTimers())
 
-  const setUp = ({ config = DEFAULT_OVERLAY, program = 'pm.exe', register = true } = {}) => {
+  const NVIDIA_CARD = 'card 10de 1 0 0'
+  const setUp = ({ config = DEFAULT_OVERLAY, register = true } = {}) => {
     const current = { config }
     const window = { configure: vi.fn(), sample: vi.fn<(sample: Sample) => void>(), setVisible: vi.fn(), close: vi.fn() }
-    const hear = {} as { frame(line: string): void; end(): void; gpu(reading: GpuReading): void } & Hears
+    const hear = {} as { frame(line: string): void; recorderEnds: OnEnd; helperEnds: OnEnd; gpu(reading: GpuReading): void; line(line: string): void }
     const stop = vi.fn(async () => undefined)
+    const tell = vi.fn()
+    const nvidia = vi.fn<Sources['nvidia']>((_card, onReading) => { hear.gpu = onReading; return { stop } })
     const shortcuts = { register: vi.fn((_key: string, _run: () => void) => register), unregister: vi.fn() }
     const overlay = new Overlay({
       config: () => current.config, openWindow: () => window, shortcuts,
       sources: {
-        findPresentMon: async () => program || undefined,
-        watchFrames: (_program, onLine, onEnd) => { hear.frame = onLine; hear.end = onEnd; return { stop } },
-        watchGpu: (onReading) => { hear.gpu = onReading; return { stop } },
-        watchFront: (hears) => { Object.assign(hear, hears); return { stop } }
+        helper: (onNews, onEnd, onStart) => { hear.line = (line) => { const news = parseNews(line); if (news) onNews(news) }; hear.helperEnds = onEnd; onStart({ tell }); return { stop } },
+        presentmon: (onLine, onEnd) => { hear.frame = onLine; hear.recorderEnds = onEnd; return { stop } },
+        nvidia
       }
     })
-    return { overlay, window, hear, stop, shortcuts, current }
+    return { overlay, window, hear, stop, tell, nvidia, shortcuts, current }
   }
-  const front = (pid: number, full = true): FrontWindow => ({ pid, full, x: 0, y: 0, width: 100, height: 100 })
-  const draw = (hear: { frame(line: string): void }, options?: Parameters<typeof row>[2]) => { hear.frame(HEAD); for (let i = 0; i < 10; i++) hear.frame(row(i * 10, 10, options)) }
+  const front = (pid: number, full = true): string => `front ${pid} ${full ? 1 : 0} 0 0 100 100`
+  const draw = (hear: { frame(line: string): void }, options?: Parameters<typeof row>[2], between = 10) => { if (!options?.pid) hear.frame(HEAD); for (let i = 0; i < 200; i++) hear.frame(row(i * between, between, options)) }
+  const showing = (show: Partial<Record<GroupId, Metric[]>>, more: Partial<OverlayConfig> = {}): OverlayConfig => ({ ...DEFAULT_OVERLAY, groups: showOnly(DEFAULT_OVERLAY.groups, show), ...more })
 
   it('shows a preview without measuring anything', async () => {
     const { overlay, window, stop, shortcuts } = setUp()
@@ -160,7 +65,8 @@ describe('Overlay', () => {
     await vi.advanceTimersByTimeAsync(1100)
     expect(window.sample).toHaveBeenLastCalledWith(EXAMPLE)
     overlay.preview(false)
-    expect(overlay.state).toEqual({ on: true })
+    expect(overlay.state).toMatchObject({ on: true })
+    expect(overlay.state).not.toHaveProperty('preview')
     expect(window.close).not.toHaveBeenCalled()
     expect(window.sample).not.toHaveBeenLastCalledWith(EXAMPLE)
     expect(window.setVisible).toHaveBeenLastCalledWith(false)
@@ -182,7 +88,7 @@ describe('Overlay', () => {
     shortcuts.register.mock.calls[0]![1]()
     await overlay.close()
     expect(window.close).toHaveBeenCalled()
-    expect(stop).toHaveBeenCalledTimes(3)
+    expect(stop).toHaveBeenCalledTimes(2)
     expect(vi.getTimerCount()).toBe(0)
   })
 
@@ -192,14 +98,15 @@ describe('Overlay', () => {
     await vi.advanceTimersByTimeAsync(600)
     expect(window.setVisible).toHaveBeenLastCalledWith(false)
     draw(hear)
-    hear.front(front(7))
+    hear.line(front(7))
+    hear.line(NVIDIA_CARD)
     hear.gpu({ use: 90 })
-    hear.heat(57.5)
+    hear.line('heat hwinfo 57.5')
     await vi.advanceTimersByTimeAsync(500)
     expect(window.setVisible).toHaveBeenLastCalledWith(true)
-    expect(overlay.state).toEqual({ on: true, program: 'Game.exe' })
+    expect(overlay.state).toMatchObject({ on: true, program: 'Game.exe' })
     expect(window.sample.mock.lastCall![0]).toMatchObject({ values: { fps: 100, gpu: 90, cpuTemp: 57.5 }, latencyEstimated: true })
-    hear.front(front(9, false))
+    hear.line(front(9, false))
     await vi.advanceTimersByTimeAsync(500)
     expect(window.setVisible).toHaveBeenLastCalledWith(true)
     await vi.advanceTimersByTimeAsync(3000)
@@ -212,13 +119,13 @@ describe('Overlay', () => {
     overlay.show(true)
     await vi.advanceTimersByTimeAsync(100)
     draw(hear, { name: '<unknown>' })
-    hear.riva({ pid: 7, program: 'Real.exe', times: [5, 5, 5] })
-    hear.front(front(7))
+    hear.line('rt 7 5000 5000 5000|Real.exe')
+    hear.line(front(7))
     await vi.advanceTimersByTimeAsync(300)
-    expect(overlay.state).toEqual({ on: true, program: 'Real.exe', riva: true })
-    expect(window.sample.mock.lastCall![0].values).toMatchObject({ fps: 200, low: 200, frameTime: 5, latency: 19 })
+    expect(overlay.state).toMatchObject({ on: true, program: 'Real.exe' })
+    expect(window.sample.mock.lastCall![0].values).toMatchObject({ fps: 200, low: 200, latency: 19 })
     await vi.advanceTimersByTimeAsync(1100)
-    expect(overlay.state).toEqual({ on: true, program: '<unknown>' })
+    expect(overlay.state).toMatchObject({ on: true, program: '<unknown>' })
     expect(window.sample.mock.lastCall![0].values).toMatchObject({ fps: 100 })
     await overlay.close()
   })
@@ -228,6 +135,7 @@ describe('Overlay', () => {
     const count = async (refresh: number) => {
       current.config = { ...DEFAULT_OVERLAY, refresh }
       overlay.update()
+      await vi.advanceTimersByTimeAsync(2000)
       window.sample.mockClear()
       await vi.advanceTimersByTimeAsync(4000)
       return window.sample.mock.calls.length
@@ -243,25 +151,98 @@ describe('Overlay', () => {
     overlay.show(true)
     await vi.advanceTimersByTimeAsync(600)
     draw(hear)
-    hear.front(front(7, false))
+    hear.line(front(7, false))
     await vi.advanceTimersByTimeAsync(500)
     expect(overlay.state.program).toBeUndefined()
     current.config = { ...DEFAULT_OVERLAY, windowed: true }
     await vi.advanceTimersByTimeAsync(500)
     expect(overlay.state.program).toBe('Game.exe')
     draw(hear, { pid: 8, name: 'chrome.exe' })
-    hear.front(front(8))
+    hear.line(front(8))
     await vi.advanceTimersByTimeAsync(500)
     expect(overlay.state.program).toBe('Game.exe')
     await overlay.close()
   })
 
-  it('says what is missing, and when another program has the shortcut', async () => {
-    const without = setUp({ program: '' })
-    without.overlay.show(true)
+  it('gives each number its own pace, and works out only what shows', async () => {
+    const { overlay, window, hear } = setUp({ config: showing({ fps: ['fps'], cpu: ['cpuTemp'] }, { refresh: 100, metrics: { cpuTemp: { refresh: 1000 } } }) })
+    overlay.show(true)
+    await vi.advanceTimersByTimeAsync(100)
+    window.sample.mockClear()
+    for (let i = 0; i < 20; i++) {
+      hear.line(`heat coretemp ${50 + i}`)
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    const samples = window.sample.mock.calls.map(([{ values }]) => values)
+    expect(samples).toHaveLength(20)
+    expect(new Set(samples.map(({ cpuTemp }) => cpuTemp)).size).toBe(3)
+    expect(Object.keys(samples.at(-1)!).sort()).toEqual(['cpuTemp', 'fps'])
+    await overlay.close()
+  })
+
+  it('tells the helper what to look for, also after it started again', async () => {
+    const { overlay, hear, tell, nvidia, stop } = setUp()
+    overlay.show(true)
+    hear.line?.('')
     await vi.advanceTimersByTimeAsync(600)
-    expect(without.overlay.state.problem).toContain('RivaTuner')
-    await without.overlay.close()
+    expect(tell.mock.calls.flat()).toEqual(expect.arrayContaining(['game 0', 'cards 1', 'pace 250']))
+    draw(hear)
+    hear.line(NVIDIA_CARD)
+    hear.gpu({ use: 90 })
+    hear.line(front(7))
+    await vi.advanceTimersByTimeAsync(300)
+    expect(tell.mock.calls.flat()).toEqual(expect.arrayContaining(['game 7', 'cards 0', 'pace 100']))
+    hear.line(NVIDIA_CARD)
+    expect(nvidia).toHaveBeenCalledTimes(1)
+    expect(stop).not.toHaveBeenCalled()
+    hear.line('card 1002 3 0 0')
+    expect(nvidia).toHaveBeenCalledTimes(1)
+    expect(stop).toHaveBeenCalledTimes(1)
+    await overlay.close()
+  })
+
+  it('says where each number comes from, and only when that has lasted', async () => {
+    const { overlay, hear } = setUp()
+    const news = vi.fn()
+    overlay.onChange = news
+    overlay.show(true)
+    await vi.advanceTimersByTimeAsync(600)
+    expect(overlay.state.sources).toEqual({ frames: { state: 'waiting' }, latency: { state: 'waiting' }, gpu: { state: 'waiting' }, cpuHeat: { state: 'waiting' } })
+    hear.recorderEnds('denied')
+    hear.line('heat -')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(overlay.state.sources).toMatchObject({ frames: { state: 'waiting' }, latency: { state: 'waiting' }, cpuHeat: { state: 'none' } })
+    news.mockClear()
+    for (let i = 0; i < 40; i++) {
+      hear.line('rt 7 5000 5000|Game.exe')
+      hear.line('reflex 7 0 1000000 1002000 1006000 5000')
+      hear.line(front(7))
+      hear.line('gpu windows 50 60 - 2000 - 900')
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    expect(overlay.state.sources).toEqual({ frames: { state: 'ok', from: 'rivatuner' }, latency: { state: 'limited', from: 'reflex' }, gpu: { state: 'limited', from: 'windows' }, cpuHeat: { state: 'none' } })
+    // The game, and the news of the sources in one or two goes.
+    expect(news.mock.calls.length).toBeLessThanOrEqual(4)
+    expect(overlay.state.problem).toBeUndefined()
+    await overlay.close()
+    expect(overlay.state.sources).toBeUndefined()
+  })
+
+  it('stays on a game that freezes in front, and leaves it when something else is in front', async () => {
+    const { overlay, hear } = setUp()
+    overlay.show(true)
+    await vi.advanceTimersByTimeAsync(100)
+    hear.line('rt 7 5000 5000|Game.exe')
+    hear.line(front(7))
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(overlay.state.program).toBe('Game.exe')
+    hear.line(front(8))
+    await vi.advanceTimersByTimeAsync(600)
+    expect(overlay.state.program).toBeUndefined()
+    await overlay.close()
+  })
+
+  it('says when another program has the shortcut', () => {
     const taken = setUp({ register: false })
     taken.overlay.update()
     taken.overlay.update()

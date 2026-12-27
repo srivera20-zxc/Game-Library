@@ -1,5 +1,6 @@
 import { startOfDay, wantsHdr } from '../shared/collections'
 import { isExtra } from '../shared/extras'
+import type { SourceCheck, SourceFix } from '../shared/sources'
 import type {
   Collection,
   Game,
@@ -25,6 +26,7 @@ import type { SteamLength } from './providers/steam-length'
 import type { PlaytimeCounter } from './playtime/counter'
 import type { RunningGames } from './running'
 import type { Overlay } from './overlay/overlay'
+import type { OverlaySetup } from './overlay/setup'
 import type { SteamLookup } from './providers/steam-lookup'
 import type { AppStore, StoreData } from './store'
 import { changeGames, createCollection, deleteCollection, updateCollection, type Change, type UserData } from './user-data'
@@ -45,6 +47,8 @@ export interface AppLibraryOptions {
   /** Knows which games are open, whoever started them. */
   running?: Pick<RunningGames, 'ids'>
   overlay?: Pick<Overlay, 'state' | 'show' | 'preview' | 'close'>
+  /** Finds what the overlay can read on this PC, and repairs it. */
+  overlaySetup?: Pick<OverlaySetup, 'check' | 'fix'>
   /** Whether Windows starts the app at sign-in. Read each time, because Task Manager can change it too. */
   startup?: { isOn(): boolean; set(on: boolean): void }
   dlssManager?: Pick<DlssManager, 'installed' | 'show'>
@@ -211,6 +215,14 @@ export class AppLibrary implements LibraryApi {
   async previewOverlay(on: boolean): Promise<Result> {
     this.options.overlay?.preview(on)
     return { ok: true }
+  }
+
+  async checkOverlaySources(): Promise<SourceCheck | undefined> {
+    return this.options.overlaySetup?.check()
+  }
+
+  async fixOverlaySource(fix: SourceFix): Promise<Result> {
+    return this.options.overlaySetup?.fix(fix) ?? { ok: false, error: 'This is not available on this PC.' }
   }
 
   async openDlssManager(): Promise<Result> {

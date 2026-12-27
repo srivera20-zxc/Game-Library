@@ -1,28 +1,26 @@
-/** Works out the numbers of one program from its frames: from PresentMon's table, or from the times that RivaTuner shares. */
-import { periodOf, type AllMetricOptions, type Metric } from '../../shared/overlay'
-import type { RivaFrames } from './sources'
-
-export interface FrameStats {
-  fps: number
-  low: number
-  frameTime: number
-  gpuTime?: number
-  cpuTime?: number
-  latency?: number
-  latencyEstimated?: boolean
-}
+/** The frames of each program: from PresentMon's table, and from the times that RivaTuner shares. */
+import type { ReflexFrame, RivaFrames } from './sources'
 
 interface Frame {
   /** When it was presented, in milliseconds since the start. */
   at: number
+  /** Since the frame before it reached the screen. */
   between: number
+  /** From AMD's or Intel's driver, not from the game. */
+  generated: boolean
+  /** What follows is NaN when PresentMon does not say. */
   gpu: number
   cpu: number
-  /** From NVIDIA's latency markers. NaN when the game sends none. */
+  /** From the start of the frame to the screen, by the game's own word. */
   reported: number
-  /** From the start of the frame to the screen. */
+  /** From the start of the frame to the screen, as seen from outside. */
   estimated: number
+  /** From handing in the frame to the screen. */
+  untilShown: number
+  /** Since the game began the frame before it. */
+  simulation: number
 }
+type Part = Exclude<keyof Frame, 'at' | 'generated'>
 
 interface Chain {
   pid: number
@@ -36,19 +34,34 @@ interface Chain {
 const KEEP_MS = 60_000
 /** No frame for this long: the game has stopped drawing. */
 const GONE_MS = 2_000
-
 /** RivaTuner's come at once, so the same silence means more. */
 const RIVA_GONE_MS = 1_000
+/** The longest that a user can choose for the latency. */
+const KEEP_REFLEX_MS = 5_000
 
 const NEEDED = ['Application', 'ProcessID', 'SwapChainAddress', 'TimeInMs', 'MsBetweenDisplayChange', 'MsUntilDisplayed', 'CPUStartTimeInMs', 'MsCPUBusy', 'MsGPUBusy'] as const
+/** What PresentMon calls frames of the game itself. Anything else is a kind of frame generation. */
+const OWN_FRAMES = [undefined, 'Application', 'Unknown', 'NA']
+
+export function average(values: readonly number[]): number | undefined {
+  let sum = 0
+  let count = 0
+  for (const value of values) {
+    if (!Number.isFinite(value)) continue
+    sum += value
+    count++
+  }
+  return count === 0 ? undefined : sum / count
+}
+
+export const rateOf = (times: readonly number[]): number | undefined => {
+  const time = average(times)
+  return time && 1000 / time
+}
 
 /** The frame rate that one frame in a hundred is worse than. */
-const lowOf = (times: number[]): number => 1000 / Float64Array.from(times).sort()[times.length - 1 - Math.floor(times.length / 100)]!
-
-const average = (values: number[]): number | undefined => {
-  const known = values.filter(Number.isFinite)
-  return known.length === 0 ? undefined : known.reduce((sum, value) => sum + value, 0) / known.length
-}
+export const lowOf = (times: readonly number[]): number | undefined =>
+  times.length === 0 ? undefined : 1000 / Float64Array.from(times).sort()[times.length - 1 - Math.floor(times.length / 100)]!
 
 export class FrameReader {
   private columns?: Map<string, number>
@@ -56,15 +69,16 @@ export class FrameReader {
 
   constructor(private readonly now: () => number = Date.now) {}
 
-  /** One line of the table. The first one names the columns. */
+  /** One line of the table. The first one names the columns, and comes again when PresentMon has started again. */
   hear(line: string): void {
     const cells = line.trimEnd().split(',')
-    if (!this.columns) {
-      if (cells[0] !== 'Application') return
+    if (cells[0] === 'Application' && cells[1] === 'ProcessID') {
       const columns = new Map(cells.map((name, i) => [name, i]))
-      if (NEEDED.every((name) => columns.has(name))) this.columns = columns
+      this.columns = NEEDED.every((name) => columns.has(name)) ? columns : undefined
+      this.chains.clear()
       return
     }
+    if (!this.columns) return
     // A program's own name can hold a comma, so count from the end.
     const shift = cells.length - this.columns.size
     if (shift < 0) return
@@ -82,13 +96,24 @@ export class FrameReader {
     let chain = this.chains.get(key)
     if (!chain) this.chains.set(key, (chain = { pid, program: cells.slice(0, shift + 1).join(','), frames: [], heardAt: 0 }))
     chain.heardAt = this.now()
+    const generated = !OWN_FRAMES.includes(cell('FrameType'))
+    const untilShown = number('MsUntilDisplayed')
+    // PresentMon gives a generated frame no work of its own.
+    const own = (value: number): number => (generated ? NaN : value)
+    const reported = number('MsPCLatency')
+    // PresentMon counts every picture of one frame from the last picture of the frame before.
+    const before = chain.frames.at(-1)
+    const sinceLast = before?.at === at && untilShown > before.untilShown ? untilShown - before.untilShown : between
     chain.frames.push({
       at,
-      between,
-      gpu: number('MsGPUBusy'),
-      cpu: number('MsCPUBusy'),
-      reported: number('MsPCLatency'),
-      estimated: at + number('MsUntilDisplayed') - number('CPUStartTimeInMs')
+      between: sinceLast,
+      generated,
+      gpu: own(number('MsGPUBusy')),
+      cpu: own(number('MsCPUBusy')),
+      reported: Number.isFinite(reported) ? reported : number('MsInstrumentedLatency'),
+      estimated: own(at + untilShown - number('CPUStartTimeInMs')),
+      untilShown,
+      simulation: own(number('MsBetweenSimulationStart'))
     })
     if (at - chain.frames[0]!.at > KEEP_MS * 1.5) chain.frames = chain.frames.filter((frame) => at - frame.at <= KEEP_MS)
   }
@@ -98,32 +123,28 @@ export class FrameReader {
     return this.busiest(pid)?.program
   }
 
-  stats(pid: number, options?: AllMetricOptions): FrameStats | undefined {
-    const chain = this.busiest(pid)
-    if (!chain) return undefined
-    const end = chain.frames.at(-1)!.at
-    const recent = (metric: Metric): Frame[] => {
-      const period = periodOf(metric, options)
-      return chain.frames.filter(({ at }) => end - at <= period)
-    }
-    const between = (metric: Metric): number[] => recent(metric).map((frame) => frame.between)
-    const forLatency = recent('latency')
-    const reported = average(forLatency.map((frame) => frame.reported))
-    const latency = reported ?? average(forLatency.map((frame) => frame.estimated))
-    return {
-      fps: 1000 / average(between('fps'))!,
-      low: lowOf(between('low')),
-      frameTime: average(between('frameTime'))!,
-      gpuTime: average(recent('gpuTime').map(({ gpu }) => gpu)),
-      cpuTime: average(recent('cpuTime').map(({ cpu }) => cpu)),
-      latency,
-      ...(reported === undefined && latency !== undefined && { latencyEstimated: true })
-    }
+  /** One part of the frames of the last milliseconds. Empty when the program does not draw. */
+  recent(pid: number, part: Part, ms: number): number[] {
+    return this.last(pid, ms).map((frame) => frame[part])
   }
 
-  /** Forgets programs that have stopped drawing. */
+  /** How many frames reach the screen for each one of the game. Undefined without word of generated ones. */
+  generatedRatio(pid: number, ms: number): number | undefined {
+    const frames = this.last(pid, ms)
+    const own = frames.filter(({ generated }) => !generated).length
+    return own === 0 || own === frames.length ? undefined : frames.length / own
+  }
+
+  /** Forgets programs that stopped drawing long ago. A game that only froze goes on with its 1% low. */
   tidy(): void {
-    for (const [key, { heardAt }] of this.chains) if (this.now() - heardAt > GONE_MS) this.chains.delete(key)
+    for (const [key, { heardAt }] of this.chains) if (this.now() - heardAt > KEEP_MS) this.chains.delete(key)
+  }
+
+  private last(pid: number, ms: number): Frame[] {
+    const frames = this.busiest(pid)?.frames
+    if (!frames) return []
+    const end = frames.at(-1)!.at
+    return frames.slice(frames.findLastIndex(({ at }) => end - at > ms) + 1)
   }
 
   /** A program can draw in several places. The one with the most frames is the game itself. */
@@ -152,27 +173,52 @@ export class RivaReader {
 
   hear({ pid, program, times }: RivaFrames): void {
     if (times.length === 0) return
-    const known = this.fresh(pid)?.times ?? []
-    this.games.set(pid, { program, times: newest([...known, ...times], KEEP_MS), heardAt: this.now() })
+    let game = this.games.get(pid)
+    if (!game) this.games.set(pid, (game = { program, times: [], heardAt: 0 }))
+    game.times.push(...times)
+    game.heardAt = this.now()
+    // Not at every call, because that would copy a minute of frames ten times a second.
+    if (game.times.length > 20_000) game.times = newest(game.times, KEEP_MS)
   }
 
   programOf(pid: number): string | undefined {
     return this.fresh(pid)?.program
   }
 
-  stats(pid: number, options?: AllMetricOptions): Pick<FrameStats, 'fps' | 'low' | 'frameTime'> | undefined {
-    const game = this.fresh(pid)
-    if (!game) return undefined
-    const recent = (metric: Metric): number[] => newest(game.times, periodOf(metric, options))
-    return { fps: 1000 / average(recent('fps'))!, low: lowOf(recent('low')), frameTime: average(recent('frameTime'))! }
+  recent(pid: number, ms: number): number[] {
+    const times = this.fresh(pid)?.times
+    return times ? newest(times, ms) : []
   }
 
   tidy(): void {
-    for (const pid of this.games.keys()) if (!this.fresh(pid)) this.games.delete(pid)
+    for (const [pid, { heardAt }] of this.games) if (this.now() - heardAt > KEEP_MS) this.games.delete(pid)
   }
 
   private fresh(pid: number) {
     const game = this.games.get(pid)
     return game && this.now() - game.heardAt <= RIVA_GONE_MS ? game : undefined
+  }
+}
+
+/** What NVIDIA Reflex says about a sample of the game's own frames. Never holds one for a program that stopped. */
+export class ReflexReader {
+  private pid?: number
+  private frames: { at: number; frame: ReflexFrame }[] = []
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  hear(frame: ReflexFrame): void {
+    if (frame.pid !== this.pid) this.frames = []
+    this.pid = frame.pid
+    const now = this.now()
+    this.frames.push({ at: now, frame })
+    if (now - this.frames[0]!.at > 2 * KEEP_REFLEX_MS) this.frames = this.frames.filter(({ at }) => now - at <= KEEP_REFLEX_MS)
+  }
+
+  average(pid: number, part: 'toPresent' | 'toGpuEnd' | 'frameTime', ms: number): number | undefined {
+    const now = this.now()
+    const newestAt = this.frames.at(-1)?.at
+    if (pid !== this.pid || newestAt === undefined || now - newestAt > RIVA_GONE_MS) return undefined
+    return average(this.frames.filter(({ at }) => newestAt - at <= ms).map(({ frame }) => frame[part] ?? NaN))
   }
 }
