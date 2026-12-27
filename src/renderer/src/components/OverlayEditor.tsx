@@ -154,8 +154,8 @@ export function OverlayEditor({ api, snapshot, run }: Props) {
             <Colour label="Background" value={look.background} onChange={(background) => changeLook({ background })} />
           </div>
           <div className="ov-fields">
-            {slider('Background strength', 'opacity', '%')}
-            {slider('Text strength', 'textOpacity', '%')}
+            {slider('Background alpha', 'opacity', '%')}
+            {slider('Text alpha', 'textOpacity', '%')}
             {slider('Text size', 'size')}
             {slider('Round corners', 'radius')}
           </div>

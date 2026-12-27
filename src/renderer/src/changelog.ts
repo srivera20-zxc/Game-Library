@@ -6,6 +6,12 @@ export interface Release {
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.6.2',
+    changes: [
+      'The sliders for how see-through the overlay is are now called Background alpha and Text alpha. You find them under Look. At 0% background, only the text shows.'
+    ]
+  },
+  {
     version: '0.6.1',
     changes: [
       'PC latency now includes the wait until the game begins its next frame, as NVIDIA’s number does. It was much too low at low frame rates.',
