@@ -95,6 +95,10 @@ export function openOverlayWindow(): OverlayWindow {
       wanted = on
       place()
     },
+    raise() {
+      // Does nothing when it is on top already, and never takes the focus.
+      if (!window.isDestroyed() && window.isVisible()) window.moveTop()
+    },
     close: () => { if (!window.isDestroyed()) window.destroy() }
   }
 }

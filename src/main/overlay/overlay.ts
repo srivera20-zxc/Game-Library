@@ -7,6 +7,8 @@ export interface OverlayWindow {
   configure(config: OverlayConfig, front: FrontWindow | undefined): void
   sample(sample: Sample): void
   setVisible(on: boolean): void
+  /** Puts it above a game that has put itself on top since. */
+  raise(): void
   close(): void
 }
 
@@ -229,6 +231,8 @@ export class Overlay {
     if (now - this.lookedAt >= LOOK_EVERY_MS - this.every / 2 || pid !== before) {
       this.lookedAt = now
       this.look()
+      // Many games are always on top too, and go above the overlay when they open or change their display mode.
+      this.window?.raise()
     }
     if (pid !== before) {
       this.held = { values: {} }

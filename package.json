@@ -1,7 +1,7 @@
 {
   "name": "game-library",
   "productName": "Game Library",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "One library for Steam, Epic and PC Game Pass games",
   "author": "Game Library",
   "private": true,

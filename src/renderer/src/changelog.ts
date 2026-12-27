@@ -6,6 +6,12 @@ export interface Release {
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.6.3',
+    changes: [
+      'The performance overlay no longer ends up behind a game that opens, or that changes from full screen to borderless. You do not need to turn it off and on again.'
+    ]
+  },
+  {
     version: '0.6.2',
     changes: [
       'The sliders for how see-through the overlay is are now called Background alpha and Text alpha. You find them under Look. At 0% background, only the text shows.'

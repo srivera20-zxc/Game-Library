@@ -23,7 +23,7 @@ describe('Overlay', () => {
   const NVIDIA_CARD = 'card 10de 1 0 0'
   const setUp = ({ config = DEFAULT_OVERLAY, register = true } = {}) => {
     const current = { config }
-    const window = { configure: vi.fn(), sample: vi.fn<(sample: Sample) => void>(), setVisible: vi.fn(), close: vi.fn() }
+    const window = { configure: vi.fn(), sample: vi.fn<(sample: Sample) => void>(), setVisible: vi.fn(), raise: vi.fn(), close: vi.fn() }
     const hear = {} as { frame(line: string): void; recorderEnds: OnEnd; helperEnds: OnEnd; gpu(reading: GpuReading): void; line(line: string): void }
     const stop = vi.fn(async () => undefined)
     const tell = vi.fn()
@@ -112,6 +112,22 @@ describe('Overlay', () => {
     await vi.advanceTimersByTimeAsync(3000)
     expect(window.setVisible).toHaveBeenLastCalledWith(false)
     await overlay.close()
+  })
+
+  it('goes back above a game that puts itself on top, without a change of the game or its place', async () => {
+    const { overlay, window, hear } = setUp()
+    overlay.show(true)
+    await vi.advanceTimersByTimeAsync(100)
+    draw(hear)
+    hear.line(front(7))
+    await vi.advanceTimersByTimeAsync(500)
+    window.raise.mockClear()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(window.raise).toHaveBeenCalledTimes(2)
+    await overlay.close()
+    window.raise.mockClear()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(window.raise).not.toHaveBeenCalled()
   })
 
   it('prefers RivaTuner, and goes back to PresentMon without it', async () => {
