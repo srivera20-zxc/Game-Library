@@ -1,4 +1,6 @@
-import { FIXED_VIEWS, naturalSort, SORT_KEYS, type Sort, type View } from './library'
+import { LENGTHS, LIMITS, PLAYERS, VR } from '../../shared/collections'
+import { STORE_IDS } from './format'
+import { FIXED_VIEWS, naturalSort, NO_FILTERS, PLAYTIMES, SORT_KEYS, type Filters, type SavedFilters, type Sort, type View } from './library'
 import { TILE_SCALES, USUAL_SCALE } from './windowing'
 
 export interface Prefs {
@@ -9,6 +11,8 @@ export interface Prefs {
   /** Recently played keeps its own order, so it opens with the latest game first. */
   recentSort: Sort
   view: View
+  /** By `keyOf`. Views without filters are missing. */
+  filters: Record<string, SavedFilters>
   steamHintDismissed: boolean
   /** Whether the user has seen that things were moved to Tools and extras. */
   extrasHintDismissed: boolean
@@ -20,6 +24,7 @@ export const DEFAULT_PREFS: Prefs = {
   sort: naturalSort('name'),
   recentSort: naturalSort('lastPlayed'),
   view: { kind: 'library' },
+  filters: {},
   steamHintDismissed: false,
   extrasHintDismissed: false
 }
@@ -41,6 +46,46 @@ function parseView(value: unknown): View {
   return kind ? { kind } : DEFAULT_PREFS.view
 }
 
+/** `All of these` counts too, because it can be chosen before the genres. */
+const isSet = (filters: SavedFilters): boolean => filters.genres.length > 0 || Object.entries(CHOICES).some(([name]) => filters[name as keyof typeof CHOICES] !== 'any')
+
+const CHOICES: { [K in Exclude<keyof SavedFilters, 'genres'>]: readonly SavedFilters[K][] } = {
+  store: STORE_IDS,
+  install: ['installed', 'notInstalled'],
+  finished: ['finished', 'notFinished'],
+  playtime: Object.keys(PLAYTIMES) as (keyof typeof PLAYTIMES)[],
+  players: PLAYERS,
+  indie: ['indie', 'notIndie'],
+  vr: VR,
+  length: LENGTHS,
+  hdr: ['on', 'off'],
+  genreMatch: ['all']
+}
+
+function parseFilters(value: unknown): Record<string, SavedFilters> {
+  if (!isRecord(value)) return {}
+  return Object.fromEntries(Object.entries(value).flatMap(([key, saved]) => {
+    if (!isRecord(saved)) return []
+    const { search: _, ...none } = NO_FILTERS
+    const chosen = Object.entries(CHOICES).filter(([name, choices]) => (choices as readonly unknown[]).includes(saved[name])).map(([name]) => [name, saved[name]])
+    const genres = Array.isArray(saved.genres) ? saved.genres.filter((genre) => typeof genre === 'string').slice(0, LIMITS.genres) : []
+    const filters: SavedFilters = { ...none, ...Object.fromEntries(chosen), genres }
+    return isSet(filters) ? [[key, filters]] : []
+  }))
+}
+
+/** Keeps the filters of one view, or forgets them when nothing is chosen. */
+export function withFilters(prefs: Prefs, key: string, { search: _, ...filters }: Filters): Prefs {
+  const { [key]: _old, ...others } = prefs.filters
+  return { ...prefs, filters: isSet(filters) ? { ...others, [key]: filters } : others }
+}
+
+/** The filters go along with a new name. Without one they are gone, so a later collection with the old name starts fresh. */
+export function moveFilters(prefs: Prefs, from: string, to?: string): Prefs {
+  const { [from]: moved, ...others } = prefs.filters
+  return { ...prefs, filters: moved && to !== undefined ? { ...others, [to]: moved } : others }
+}
+
 function parseJson(text: string | null): unknown {
   try {
     return JSON.parse(text ?? 'null')
@@ -59,6 +104,7 @@ export function parsePrefs(text: string | null): Prefs {
     sort: parseSort(saved.sort, DEFAULT_PREFS.sort),
     recentSort: parseSort(saved.recentSort, DEFAULT_PREFS.recentSort),
     view: parseView(saved.view),
+    filters: parseFilters(saved.filters),
     steamHintDismissed: saved.steamHintDismissed === true,
     extrasHintDismissed: saved.extrasHintDismissed === true
   }

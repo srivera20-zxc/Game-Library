@@ -26,6 +26,7 @@ const PATHS = {
   filter: <path d="M4 7h16M7 12h10M10 17h4" />,
   play: <path d="M7.5 5v14l11-7z" fill="currentColor" />,
   open: <path d="M13.5 4.5h6v6M19.5 4.5l-9 9M10 6H5v13h13v-5" />,
+  dice: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" strokeWidth="2.4" /></>,
   gauge: <path d="M4.5 18a9 9 0 1 1 15 0M12 13.5l4-5M12 13.5h.01" />,
   arrow: <path d="M12 5v14m-5-5 5 5 5-5" />,
   warning: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5v5.5m0 3v.01" /></>

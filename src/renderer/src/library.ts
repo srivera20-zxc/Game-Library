@@ -8,6 +8,9 @@ export const FIXED_VIEWS = ['library', 'installed', 'favourites', 'recent', 'fin
 export type FixedView = (typeof FIXED_VIEWS)[number]
 export type View = { kind: FixedView } | { kind: 'collection'; name: string }
 
+/** Names a view in the saved preferences. */
+export const keyOf = (view: View): string => (view.kind === 'collection' ? `collection:${view.name}` : view.kind)
+
 export const SORT_KEYS = ['name', 'added', 'playtime', 'lastPlayed', 'size'] as const
 export type SortKey = (typeof SORT_KEYS)[number]
 export interface Sort {
@@ -42,6 +45,8 @@ export interface Filters {
 }
 
 export const NO_FILTERS: Filters = { search: '', store: 'any', install: 'any', finished: 'any', playtime: 'any', players: 'any', indie: 'any', vr: 'any', length: 'any', hdr: 'any', genres: [], genreMatch: 'any' }
+/** What a view keeps. A search is for the moment. */
+export type SavedFilters = Omit<Filters, 'search'>
 export const RECENT_DAYS = 90
 
 /** The direction people expect first: A to Z, but most played, latest and largest. */

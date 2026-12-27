@@ -6,6 +6,13 @@ export interface Release {
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.7.0',
+    changes: [
+      'Each view and collection keeps its own filters, also after you close the app. Clear all takes them away. The search box still starts empty.',
+      'Random game, next to Select, spins the covers and picks one of the installed games shown. Play it or spin again. Filters narrow down what it picks from.'
+    ]
+  },
+  {
     version: '0.6.3',
     changes: [
       'The performance overlay no longer ends up behind a game that opens, or that changes from full screen to borderless. You do not need to turn it off and on again.'

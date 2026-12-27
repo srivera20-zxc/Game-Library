@@ -1,10 +1,34 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_PREFS, loadPrefs, moveEmptyCollections, parsePrefs, savePrefs } from './prefs'
+import { NO_FILTERS } from './library'
+import { DEFAULT_PREFS, loadPrefs, moveEmptyCollections, moveFilters, parsePrefs, savePrefs, withFilters } from './prefs'
 
 it('restores what was saved', () => {
   const saved = { ...DEFAULT_PREFS, layout: 'list' as const, coverSize: 0, extrasHintDismissed: true, sort: { key: 'size' as const, descending: true }, view: { kind: 'collection' as const, name: 'RPG' } }
   expect(parsePrefs(JSON.stringify(saved))).toEqual(saved)
   expect(parsePrefs('{"view":{"kind":"finished"},"sort":{"key":"added","descending":true}}')).toMatchObject({ view: { kind: 'finished' }, sort: { key: 'added' } })
+})
+it('keeps the filters of each view, but not the search', () => {
+  const chosen = { ...NO_FILTERS, search: 'dark', store: 'epic' as const, playtime: 'none' as const, vr: 'none' as const, hdr: 'on' as const, genres: ['RPG', 'Action'], genreMatch: 'all' as const }
+  const { search: _, ...kept } = chosen
+  const prefs = withFilters(withFilters(DEFAULT_PREFS, 'installed', chosen), 'collection:Horror', { ...NO_FILTERS, players: 'coop' })
+  const restored = parsePrefs(JSON.stringify(prefs))
+  expect(restored).toEqual(prefs)
+  expect(restored.filters.installed).toEqual(kept)
+  expect(withFilters(restored, 'installed', { ...NO_FILTERS, search: 'dark' }).filters).toEqual({ 'collection:Horror': expect.objectContaining({ players: 'coop' }) })
+})
+it('keeps “All of these” that was chosen before a genre', () => {
+  expect(withFilters(DEFAULT_PREFS, 'library', { ...NO_FILTERS, genreMatch: 'all' }).filters.library).toMatchObject({ genreMatch: 'all' })
+})
+it('moves filters along with a new name, and forgets those of a deleted collection', () => {
+  const prefs = withFilters(DEFAULT_PREFS, 'collection:Horror', { ...NO_FILTERS, players: 'coop' })
+  expect(Object.keys(moveFilters(prefs, 'collection:Horror', 'collection:Scary').filters)).toEqual(['collection:Scary'])
+  expect(moveFilters(prefs, 'collection:Horror', 'collection:Horror')).toEqual(prefs)
+  expect(moveFilters(prefs, 'collection:Horror').filters).toEqual({})
+  expect(moveFilters(prefs, 'collection:Other', 'collection:New')).toEqual(prefs)
+})
+it('leaves out filters that it does not know', () => {
+  const filters = { installed: { store: 'gog', finished: 'finished', genres: [1, 'RPG'] }, library: { store: 'gog' }, recent: 7 }
+  expect(parsePrefs(JSON.stringify({ filters })).filters).toEqual({ installed: expect.objectContaining({ store: 'any', finished: 'finished', genres: ['RPG'], genreMatch: 'any' }) })
 })
 it('falls back per field when the saved data is damaged', () => {
   expect(parsePrefs('{oops')).toEqual(DEFAULT_PREFS)

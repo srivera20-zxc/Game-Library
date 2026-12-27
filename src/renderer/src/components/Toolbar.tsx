@@ -67,6 +67,8 @@ interface Props {
   onLayout: (layout: 'grid' | 'list') => void
   onCoverSize: (size: number) => void
   onSelecting: () => void
+  /** The installed games shown, which one is drawn from. Missing where that makes no sense. */
+  random: { count: number; onOpen: () => void } | undefined
   onLeaveSearch: () => void
 }
 
@@ -153,6 +155,9 @@ export function Toolbar(props: Props) {
           {inPanel > 0 && <span className="count-badge" aria-label={`${inPanel} active`}>{inPanel}</span>}
         </Popover>
         <button type="button" className="button compact select-button" aria-pressed={props.selecting} title="Select several games. You can also hold Ctrl or Shift and click." onClick={props.onSelecting}>Select</button>
+        {props.random && (
+          <button type="button" className="button compact" disabled={props.random.count === 0} title={props.random.count === 0 ? 'None of the games shown is installed' : `Pick one of the installed games shown (${props.random.count})`} onClick={props.random.onOpen}><Icon name="dice" />Random game</button>
+        )}
         <span className="toolbar-gap" />
         <select aria-label="Sort by" value={sort.key} onChange={(event) => onSort(naturalSort(event.target.value as SortKey))}>
           {Object.entries(SORT_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}

@@ -11,6 +11,7 @@ import { Games } from './components/Games'
 import { Icon } from './components/Icon'
 import { MenuList, type Anchor, type MenuItem } from './components/Popup'
 import { OverlayEditor } from './components/OverlayEditor'
+import { RandomGame } from './components/RandomGame'
 import { SelectionBar } from './components/SelectionBar'
 import { Settings } from './components/Settings'
 import { Sidebar, viewTitle } from './components/Sidebar'
@@ -18,11 +19,11 @@ import { FirstRun, Loading, Notices, State, Toasts, type Notice } from './compon
 import { Toolbar } from './components/Toolbar'
 import { gameCount, itemCount, STORES } from './format'
 import {
-  checkCollectionName, compareNames, countChoices, countGames, countGenreChoices, filterGames, filtersFor, gamesInView, gamesWithHdr, hasGenre, isFiltering, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove, movesOf, planIsGame,
+  checkCollectionName, compareNames, countChoices, countGames, countGenreChoices, filterGames, filtersFor, gamesInView, gamesWithHdr, hasGenre, isFiltering, keyOf, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove, movesOf, planIsGame,
   RECENT_DAYS, rulesForView, sortGames, type Edit, type Filters, type Flag, type Selection, type Sort, type View,
   notInCollection, planExceptions, startsSearch
 } from './library'
-import { loadPrefs, savePrefs, type Prefs } from './prefs'
+import { loadPrefs, moveFilters, savePrefs, withFilters, type Prefs } from './prefs'
 import { describeRule, describeRules, freeName, suggestName } from './rules'
 import { useLook } from './useLook'
 import { useLibrary, useRequests, type ToastAction } from './useLibrary'
@@ -59,6 +60,8 @@ type OpenDialog =
   | { kind: 'delete'; collection: Collection }
   | { kind: 'uninstall'; game: Game }
   | { kind: 'changelog' }
+  /** `games`: as they were when it opened, so that a sync does not change them during the spin. */
+  | { kind: 'random'; games: Game[] }
 
 interface GameMenu {
   game: Game
@@ -91,7 +94,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const { games, userData, statuses } = snapshot
   const { toasts, dismiss, pending, run } = useRequests()
   const [prefs, setPrefs] = useState(loadPrefs)
-  const [filters, setFilters] = useState(NO_FILTERS)
+  const [search, setSearch] = useState('')
   const [openId, setOpenId] = useState<string>()
   const [selected, setSelected] = useState<Selection>()
   const [menu, setMenu] = useState<GameMenu>()
@@ -123,14 +126,22 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const saved = prefs.view
   const collection = saved.kind === 'collection' ? collections.find(({ name }) => name === saved.name) : undefined
   const view: View = saved.kind === 'collection' && !collection ? { kind: 'library' } : saved
-  const viewKey = view.kind === 'collection' ? `collection:${view.name}` : view.kind
+  const viewKey = keyOf(view)
+  const savedFilters = prefs.filters[viewKey]
+  const filters = useMemo((): Filters => ({ ...NO_FILTERS, ...savedFilters, search }), [savedFilters, search])
   const applied = useMemo(() => filtersFor(view, filters), [viewKey, filters])
   const filtered = isFiltering(applied)
   const sort = view.kind === 'recent' ? prefs.recentSort : prefs.sort
   const setSort = (next: Sort) => patchPrefs(view.kind === 'recent' ? { recentSort: next } : { sort: next })
 
+  const setFilters = (patch: Partial<Filters>, where = view) => {
+    if (patch.search !== undefined) setSearch(patch.search)
+    setPrefs((old) => withFilters(old, keyOf(where), { ...NO_FILTERS, ...old.filters[keyOf(where)], ...patch }))
+  }
+
   const viewed = useMemo(() => gamesInView(games, userData, view, members, today), [games, userData, viewKey, members, today])
   const shown = useMemo(() => sortGames(filterGames(viewed, userData, applied, today, withHdr), sort), [viewed, userData, applied, sort, today, withHdr])
+  const installedShown = useMemo(() => shown.filter(({ installed }) => installed), [shown])
   const genres = useMemo(() => countGenreChoices(viewed, userData, applied, today, withHdr), [viewed, userData, applied, today, withHdr])
   const genresKnown = useMemo(() => games.some(hasGenre), [games])
   const choices = useMemo(() => countChoices(viewed, userData, applied, today, withHdr), [viewed, userData, applied, today, withHdr])
@@ -144,8 +155,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     setPage(undefined)
     setOpenId(undefined)
     setSelected(undefined)
-    // A filter left over from another view would contradict the count in the sidebar.
-    setFilters(NO_FILTERS)
+    // Each view has its own filters, but a search is over.
+    setSearch('')
     patchPrefs({ view: next })
   }
   const focusGames = () => document.querySelector<HTMLElement>('.canvas [data-active="true"]')?.focus()
@@ -311,7 +322,11 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     if (include.length > 0 && !(await run('collections', () => api.updateGames(include, { includeIn: [from.name] })))) return
     if (!(await run('collections', () => api.updateCollection(from.name, next)))) return
     closeDialog()
-    setPrefs((old) => (old.view.kind === 'collection' && old.view.name === from.name ? { ...old, view: { kind: 'collection', name: next.name } } : old))
+    const to: View = { kind: 'collection', name: next.name }
+    setPrefs((old) => ({ ...moveFilters(old, keyOf({ kind: 'collection', name: from.name }), keyOf(to)), ...(old.view.kind === 'collection' && old.view.name === from.name && { view: to }) }))
+  }
+  const deleteCollection = async (name: string) => {
+    if (await run('collections', () => api.deleteCollection(name))) setPrefs((old) => moveFilters(old, keyOf({ kind: 'collection', name })))
   }
   const saveView = () => {
     const automatic = rulesForView(view, collections, filters)
@@ -366,7 +381,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         <State title="No games match" text={search ? `Nothing in ${viewTitle(view)} matches “${search}” with these filters.` : 'No games fit these filters.'}>
           <button type="button" className="button" onClick={() => setFilters(NO_FILTERS)}>Clear search and filters</button>
           {elsewhere.map(({ kind, count }) => (
-            <button key={kind} type="button" className="button" onClick={() => { goTo({ kind }); setFilters({ ...NO_FILTERS, search: filters.search }) }}>
+            <button key={kind} type="button" className="button" onClick={() => { goTo({ kind }); setFilters({ ...NO_FILTERS, search }, { kind }) }}>
               {`${viewTitle({ kind })} (${count})`}
             </button>
           ))}
@@ -486,7 +501,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
             selecting={selecting}
             onSaveView={filtered && view.kind !== 'hidden' && view.kind !== 'extras' ? saveView : undefined}
             searchRef={searchRef}
-            onFilters={(patch: Partial<Filters>) => setFilters((old) => ({ ...old, ...patch }))}
+            onFilters={(patch) => setFilters(patch)}
+            random={view.kind === 'extras' || view.kind === 'hidden' ? undefined : { count: installedShown.length, onOpen: () => setDialog({ kind: 'random', games: installedShown }) }}
             onSort={setSort}
             onLayout={(layout) => patchPrefs({ layout })}
             onSelecting={() => (selecting ? setSelected(undefined) : select(NOTHING_SELECTED))}
@@ -616,6 +632,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         />
       )}
       {dialog?.kind === 'changelog' && <Changelog version={snapshot.version} onClose={closeDialog} />}
+      {dialog?.kind === 'random' && <RandomGame games={dialog.games} from={viewTitle(view)} now={now} onPlay={(game) => { closeDialog(); act(game, 'play') }} onClose={closeDialog} />}
       {dialog?.kind === 'excluded' && dialog.collection.automatic && (
         <ExcludedGames
           name={dialog.collection.name}
@@ -663,7 +680,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
           onSubmit={(name) => (name === dialog.collection.name ? closeDialog() : void updateCollection(dialog.collection, { ...dialog.collection, name }))} />
       )}
       {dialog?.kind === 'delete' && (
-        <Dialog title={`Delete “${dialog.collection.name}”?`} confirm="Delete collection" danger onClose={closeDialog} onConfirm={() => { closeDialog(); void run('collections', () => api.deleteCollection(dialog.collection.name)) }}>
+        <Dialog title={`Delete “${dialog.collection.name}”?`} confirm="Delete collection" danger onClose={closeDialog} onConfirm={() => { closeDialog(); void deleteCollection(dialog.collection.name) }}>
           <p>Only the collection is deleted. Its games stay in your library.</p>
         </Dialog>
       )}

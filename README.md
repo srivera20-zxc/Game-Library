@@ -27,6 +27,10 @@ Start typing anywhere in the library to search it. New text replaces the last se
 
 Each choice under Filters shows how many games it would leave. Games that a choice cannot place, because the value is missing, are counted as "not known". Without a Steam key, that includes the playtime of most Steam games.
 
+Each view and collection keeps its own filters, also after you close the app. **Clear all** takes them away. The search box starts empty.
+
+**Random game** picks one of the installed games shown, so filters narrow it down too. It shows every game once before any comes back while its window is open. Nothing starts until you choose **Play**.
+
 Next to Genre, **Any of these** shows games with at least one of the ticked genres, and **All of these** only games that have every one. With "All", the number next to a genre is what would be left after ticking it.
 
 **VR** shows every game that can be played in VR, **VR only** those that need a headset, and **Not VR** those without a VR mode. It comes from Steam. When Steam says that VR is optional, the same game from Epic or Game Pass stays "not known", because that version may lack it.

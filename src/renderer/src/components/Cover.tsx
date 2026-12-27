@@ -9,12 +9,12 @@ function useImage(urls: (string | undefined)[]): [string | undefined, () => void
   return [url, () => url && setFailed((all) => [...all, url])]
 }
 
-export function Cover({ game, titled = true }: { game: Game; titled?: boolean }) {
+export function Cover({ game, titled = true, eager = false }: { game: Game; titled?: boolean; eager?: boolean }) {
   const [url, fail] = useImage([game.coverUrl])
   return (
     <span className="cover" style={{ '--hue': hueFor(game.id) } as React.CSSProperties}>
       {titled && <span className="cover-title" aria-hidden="true">{game.title}</span>}
-      {url && <img key={url} src={url} alt="" loading="lazy" decoding="async" draggable={false} referrerPolicy="no-referrer" onError={fail} />}
+      {url && <img key={url} src={url} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} referrerPolicy="no-referrer" onError={fail} />}
     </span>
   )
 }

@@ -1,0 +1,18 @@
+/* The reel of the random game. */
+.dialog:has(.reel) { width: min(640px, 94vw); }
+.reel { --size: 132px; position: relative; overflow: hidden; margin: 0 calc(-1 * var(--space-5)); padding: 22px 0; -webkit-mask-image: linear-gradient(90deg, transparent, black 18%, black 82%, transparent); mask-image: linear-gradient(90deg, transparent, black 18%, black 82%, transparent); }
+.reel-strip { display: flex; gap: 14px; width: max-content; margin-left: calc(50% - var(--size) / 2); will-change: transform; }
+.reel-cover { flex: none; width: var(--size); transition: transform 0.35s, opacity 0.35s; }
+.reel-cover .cover-title { font-size: 14px; }
+/* The mark in the middle, while the covers go by. */
+.reel::before, .reel::after { content: ''; position: absolute; left: 50%; z-index: 1; border: 8px solid transparent; transform: translateX(-50%); transition: opacity 0.2s; }
+.reel::before { top: 4px; border-top-color: var(--accent); border-bottom: 0; }
+.reel::after { bottom: 4px; border-bottom-color: var(--accent); border-top: 0; }
+.reel[data-landed]::before, .reel[data-landed]::after { opacity: 0; }
+.reel[data-landed] .reel-cover { opacity: 0.35; }
+.reel[data-landed] .reel-cover[data-chosen] { opacity: 1; transform: scale(1.08); animation: reel-land 0.5s ease-out; }
+.reel[data-landed] .reel-cover[data-chosen] .cover { outline: 3px solid var(--accent); outline-offset: 2px; }
+@keyframes reel-land { 0% { transform: scale(1); } 45% { transform: scale(1.14); } 100% { transform: scale(1.08); } }
+.reel-result { display: grid; align-content: center; gap: var(--space-1); min-height: 52px; margin-top: var(--space-2); text-align: center; color: var(--muted); }
+.reel-result strong { color: var(--text); font-size: var(--large); overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .reel *, .reel::before, .reel::after { animation: none !important; transition: none !important; } }
