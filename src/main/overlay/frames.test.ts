@@ -5,6 +5,12 @@ import { average, FrameReader, lowOf, rateOf, ReflexReader, RivaReader } from '.
 describe('lowOf', () => {
   it('counts the slowest frame in a hundred', () => {
     expect(lowOf(Array.from({ length: 100 }, (_, i) => (i < 2 ? 50 : 10)))).toBe(20)
+    // Four frames for each one of the game, which come at once. One of them is late.
+    const bursts = Array.from({ length: 400 }, (_, i) => (i % 4 ? 1 : i === 200 ? 77 : 17))
+    expect(lowOf(bursts)).toBeCloseTo(1000 / 17)
+    expect(lowOf(bursts.map((time) => Math.min(time, 17)), 4)).toBeCloseTo(200)
+    expect(lowOf(bursts, 4)).toBeCloseTo(50)
+    expect(lowOf([10], 4)).toBe(100)
     expect([lowOf([]), rateOf([]), average([NaN])]).toEqual([undefined, undefined, undefined])
   })
 })

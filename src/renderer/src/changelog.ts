@@ -7,7 +7,10 @@ export interface Release {
 export const CHANGELOG: Release[] = [
   {
     version: '0.8.3',
-    changes: ['Moving pictures in game details are now on from the start. You can turn them off in Settings.']
+    changes: [
+      'Moving pictures in game details are now on from the start. You can turn them off in Settings.',
+      'Fixed: with frame generation on, the 1% low in the overlay followed the real frame rate instead of the frame rate on the screen.'
+    ]
   },
   {
     version: '0.8.2',

@@ -127,7 +127,7 @@ export class Measurements {
     if (pid === undefined) return undefined
     switch (metric) {
       case 'fps': return rateOf(this.times(pid, ms))
-      case 'low': return lowOf(this.times(pid, ms))
+      case 'low': return lowOf(this.times(pid, ms), this.generation.together(ms, this.now()))
       case 'frameTime': return average(this.times(pid, ms))
       case 'gpuTime': return average(this.frames.recent(pid, 'gpu', ms))
       case 'cpuTime': return average(this.frames.recent(pid, 'cpu', ms))

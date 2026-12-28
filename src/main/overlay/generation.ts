@@ -24,8 +24,12 @@ const LASTS_MS = 1500
 export class Generation {
   private readonly on = new Steady(false, LASTS_MS)
   private readonly rivaMisses = new Steady(false, LASTS_MS)
+  private readonly made = new Steady(2, LASTS_MS)
+  private activeAt = -Infinity
 
   get active(): boolean { return this.on.value }
+  /** How many frames came out for each one of the game, if it generated any in the last `ms`. */
+  together(ms: number, now: number): number { return now - this.activeAt <= ms ? this.made.value : 1 }
   /** RivaTuner counts only the game's own frames, so the frame rate must come from PresentMon. */
   get rivaCountsRendered(): boolean { return this.rivaMisses.value }
 
@@ -34,6 +38,9 @@ export class Generation {
     const missed = this.rivaMisses.look(shown !== undefined && riva !== undefined && high(shown / riva, this.rivaMisses.value), now)
     const out = Math.max(shown ?? 0, riva ?? 0)
     const real = rendered ?? (missed ? riva : undefined)
-    this.on.look(real !== undefined && high(out / real, this.on.value), now)
+    const on = real !== undefined && high(out / real, this.on.value)
+    this.on.look(on, now)
+    if (on) this.made.look(Math.max(2, Math.round(out / real)), now)
+    if (this.active) this.activeAt = now
   }
 }

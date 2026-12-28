@@ -59,9 +59,22 @@ export const rateOf = (times: readonly number[]): number | undefined => {
   return time && 1000 / time
 }
 
-/** The frame rate that one frame in a hundred is worse than. */
-export const lowOf = (times: readonly number[]): number | undefined =>
-  times.length === 0 ? undefined : 1000 / Float64Array.from(times).sort()[times.length - 1 - Math.floor(times.length / 100)]!
+/**
+ * The frame rate that one frame in a hundred is worse than.
+ * `together`: how many frames come out for each one of the game. Generated frames arrive in a burst with a real one, so
+ * alone, the wait before each burst would count as a slow frame, and the result would be the game's own frame rate.
+ */
+export function lowOf(times: readonly number[], together = 1): number | undefined {
+  if (times.length === 0) return undefined
+  const size = Math.min(together, times.length)
+  const waits = new Float64Array(times.length - size + 1)
+  let sum = 0
+  times.forEach((time, i) => {
+    sum += time - (i >= size ? times[i - size]! : 0)
+    if (i >= size - 1) waits[i - size + 1] = sum / size
+  })
+  return 1000 / waits.sort()[waits.length - 1 - Math.floor(waits.length / 100)]!
+}
 
 export class FrameReader {
   private columns?: Map<string, number>

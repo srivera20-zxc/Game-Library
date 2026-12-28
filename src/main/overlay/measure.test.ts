@@ -132,6 +132,29 @@ describe('graphics card', () => {
   })
 })
 
+describe('1% low with frame generation', () => {
+  it('is about the frames on the screen, as the frame rate is', () => {
+    for (let i = 0; i < 250; i++) {
+      now += 20
+      hear(`rt ${GAME} 18000 700 700 600|Game.exe`)
+      hear(`reflex ${GAME} 0 ${i * 20_000} ${i * 20_000 + 2000} ${i * 20_000 + 6000} 20000`)
+      if (i % 25 === 0) measured.look(GAME, new Set())
+    }
+    expect(Math.abs(value('fps')! - 200)).toBeLessThan(5)
+    expect(Math.abs(value('real')! - 50)).toBeLessThan(2)
+    expect(Math.abs(measured.value('low', GAME, 10_000)! - 200)).toBeLessThan(5)
+    // A menu without it: the frames from before still count as they were.
+    for (let i = 250; i < 550; i++) {
+      now += 10
+      hear(`rt ${GAME} 10000|Game.exe`)
+      hear(`reflex ${GAME} 0 ${i * 20_000} ${i * 20_000 + 2000} ${i * 20_000 + 6000} 10000`)
+      if (i % 50 === 0) measured.look(GAME, new Set())
+    }
+    expect(value('real')).toBeUndefined()
+    expect(measured.value('low', GAME, 10_000)).toBeCloseTo(100, 0)
+  })
+})
+
 describe('what is no fact', () => {
   it('marks a latency that stops before the screen', () => {
     hear(`rt ${GAME} 5000 5000|Game.exe`)
