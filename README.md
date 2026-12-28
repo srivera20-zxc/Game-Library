@@ -1,5 +1,9 @@
 # Game Library
 
+<a href="https://github.com/srivera20-zxc/Game-Library/releases/latest/download/Game-Library-Setup.exe"><img src="docs/download.svg" alt="Download for Windows" width="340" height="64"></a>
+
+The button always gets the newest version, for Windows 10 and 11. Open the downloaded file and the app installs itself. If Windows says **Windows protected your PC**, that is because the installer is not code-signed: choose **More info**, then **Run anyway**.
+
 A Windows app that shows your Steam, Epic and PC Game Pass games in one list. You can search, filter and sort them, mark favourites and finished games, and group them in collections that fill themselves by rules. Filters and rules include single-player, co-op, indie and about how long a game takes, to help you choose what to play next. Play, install and uninstall open the store's own app, which does the work. Play can also turn on HDR first, for the games you choose.
 
 ## Run, test and build
@@ -25,7 +29,7 @@ The first `npm run dist` downloads Electron and the installer tools. The install
 
 The installed app asks GitHub once a day for the newest release of this repository, and shows **Update available** in the sidebar when there is one. Nothing is downloaded until you choose **Update now**. The app then compares the installer's size and SHA-256 with what GitHub says, closes, installs it and opens again. A switch in Settings turns the daily check off.
 
-A release needs the tag `v<version>` and the file `Game-Library-Setup-<version>.exe`. The first list in its notes is what the app shows as new.
+A release needs the tag `v<version>` and the file `Game-Library-Setup-<version>.exe`. The first list in its notes is what the app shows as new. Add the same installer again as `Game-Library-Setup.exe`: the download button at the top of this page needs that name.
 
 ## Filters
 
