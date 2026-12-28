@@ -23,7 +23,7 @@ npm run dist        # builds the installer in release/
 
 The first `npm run dist` downloads Electron and the installer tools. The installer is for one user and does not ask for administrator rights. It is not code-signed, so Windows SmartScreen may warn about it.
 
-`node scripts/make-icon.mjs` packs the pictures in `build/icon` into `build/icon.ico`. `cat.svg` is the drawing for large sizes and `cat-small.svg` the one up to 40 pixels.
+`node scripts/make-icon.mjs` packs the PNG files in `build/icon` into `build/icon.ico`. `cat.svg` is the drawing for large sizes and `cat-small.svg` the one up to 40 pixels, where the PNG files are fitted to whole pixels.
 
 ## Updates
 

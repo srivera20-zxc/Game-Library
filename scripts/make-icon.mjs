@@ -1,77 +1,34 @@
-// Draws build/icon.ico: two spines and a cover with a play sign. Run: node scripts/make-icon.mjs
-import { writeFileSync } from 'node:fs'
+// Packs build/icon/<size>.png, drawn from the two SVG files there, into build/icon.ico. Run: node scripts/make-icon.mjs
+import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { crc32, deflateSync } from 'node:zlib'
+import { inflateSync } from 'node:zlib'
 
 const SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
-const SAMPLES = 8
+const read = (size) => readFileSync(new URL(`../build/icon/${size}.png`, import.meta.url))
 
-// Drawn on a 256 grid, where 16 units are one pixel of the smallest icon.
-const SHAPES = [
-  { box: [0, 0, 256, 256], radius: 52, colour: [0x19, 0x1c, 0x1f] },
-  { box: [32, 80, 48, 176], radius: 5, colour: [0x3f, 0x6b, 0x59] },
-  { box: [64, 64, 80, 192], radius: 5, colour: [0x5a, 0x98, 0x7e] },
-  { box: [96, 48, 224, 208], radius: 14, colour: [0x7f, 0xd1, 0xae] },
-  { triangle: [144, 88, 192, 128, 168], colour: [0x0c, 0x1f, 0x17] }
-]
-
-function covers(shape, x, y) {
-  if (shape.triangle) {
-    const [left, top, tip, middle, bottom] = shape.triangle
-    const reach = 1 - Math.abs(y - middle) / ((bottom - top) / 2)
-    return x >= left && x <= left + (tip - left) * reach
+/** RGBA rows, top to bottom, of a PNG with 8 bits a channel and transparency. */
+function unpack(png, size) {
+  if (png.readUInt32BE(16) !== size || png.readUInt32BE(20) !== size || png[24] !== 8 || png[25] !== 6 || png[28] !== 0) throw new Error(`${size}.png is not a ${size}x${size} RGBA picture.`)
+  const parts = []
+  for (let at = 8; at < png.length; at += png.readUInt32BE(at) + 12) {
+    if (png.toString('latin1', at + 4, at + 8) === 'IDAT') parts.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)))
   }
-  const [left, top, right, bottom] = shape.box
-  if (x < left || x > right || y < top || y > bottom) return false
-  const dx = Math.max(left + shape.radius - x, x - right + shape.radius, 0)
-  const dy = Math.max(top + shape.radius - y, y - bottom + shape.radius, 0)
-  return dx * dx + dy * dy <= shape.radius ** 2
-}
-
-/** RGBA rows, top to bottom. */
-function draw(size) {
-  const pixels = Buffer.alloc(size * size * 4)
-  const step = 256 / size / SAMPLES
-  for (let i = 0; i < size * size; i++) {
-    const sum = [0, 0, 0]
-    let hits = 0
-    for (let s = 0; s < SAMPLES * SAMPLES; s++) {
-      const x = ((i % size) * SAMPLES + (s % SAMPLES) + 0.5) * step
-      const y = (Math.floor(i / size) * SAMPLES + Math.floor(s / SAMPLES) + 0.5) * step
-      const top = SHAPES.findLast((shape) => covers(shape, x, y))
-      if (!top) continue
-      hits++
-      top.colour.forEach((value, channel) => (sum[channel] += value))
+  const data = inflateSync(Buffer.concat(parts))
+  const stride = size * 4
+  const pixels = Buffer.alloc(stride * size)
+  for (let y = 0; y < size; y++) {
+    const filter = data[y * (stride + 1)]
+    for (let x = 0; x < stride; x++) {
+      const left = x >= 4 ? pixels[y * stride + x - 4] : 0
+      const up = y > 0 ? pixels[(y - 1) * stride + x] : 0
+      const corner = x >= 4 && y > 0 ? pixels[(y - 1) * stride + x - 4] : 0
+      const guess = left + up - corner
+      const [a, b, c] = [left, up, corner].map((value) => Math.abs(guess - value))
+      const paeth = a <= b && a <= c ? left : b <= c ? up : corner
+      pixels[y * stride + x] = data[y * (stride + 1) + 1 + x] + [0, left, up, (left + up) >> 1, paeth][filter]
     }
-    if (hits) sum.forEach((value, channel) => (pixels[i * 4 + channel] = Math.round(value / hits)))
-    pixels[i * 4 + 3] = Math.round((hits / SAMPLES ** 2) * 255)
   }
   return pixels
-}
-
-function png(size, pixels) {
-  const chunk = (type, data) => {
-    const body = Buffer.concat([Buffer.from(type), data])
-    const out = Buffer.alloc(body.length + 8)
-    out.writeUInt32BE(data.length, 0)
-    body.copy(out, 4)
-    out.writeUInt32BE(crc32(body), body.length + 4)
-    return out
-  }
-  const header = Buffer.alloc(13)
-  header.writeUInt32BE(size, 0)
-  header.writeUInt32BE(size, 4)
-  header.set([8, 6], 8)
-  const rows = Array.from({ length: size }, (_, y) =>
-    Buffer.concat([Buffer.alloc(1), pixels.subarray(y * size * 4, (y + 1) * size * 4)])
-  )
-  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-  return Buffer.concat([
-    signature,
-    chunk('IHDR', header),
-    chunk('IDAT', deflateSync(Buffer.concat(rows), { level: 9 })),
-    chunk('IEND', Buffer.alloc(0))
-  ])
 }
 
 /** The older icon format, which every Windows tool reads: BGRA, bottom row first, then an empty mask. */
@@ -91,7 +48,7 @@ function bitmap(size, pixels) {
   return Buffer.concat([header, body, Buffer.alloc(Math.ceil(size / 32) * 4 * size)])
 }
 
-const images = SIZES.map((size) => (size === 256 ? png : bitmap)(size, draw(size)))
+const images = SIZES.map((size) => (size === 256 ? read(size) : bitmap(size, unpack(read(size), size))))
 const directory = Buffer.alloc(6 + 16 * SIZES.length)
 directory.writeUInt16LE(1, 2)
 directory.writeUInt16LE(SIZES.length, 4)
