@@ -167,7 +167,7 @@ export class AppLibrary implements LibraryApi {
   }
 
   async findClip(gameId: string): Promise<string | undefined> {
-    const game = this.currentSettings.animatedArt ? this.games.find(({ id }) => id === gameId) : undefined
+    const game = this.currentSettings.animatedArt !== false ? this.games.find(({ id }) => id === gameId) : undefined
     return game && this.options.clip?.(game)
   }
 

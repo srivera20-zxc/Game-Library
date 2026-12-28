@@ -175,7 +175,7 @@ function Clips({ api, snapshot, pending, run }: Omit<Props, 'now' | 'theme' | 'o
           <label htmlFor="animatedArt">Moving pictures in game details</label>
           <p id="animatedArt-help">Plays a few silent seconds of the trailer at the top when you open a game. They come from Steam, also for Epic, Game Pass and added games that Steam has. Each one downloads 1 to 3 MB. Games without a clip keep their picture.</p>
         </div>
-        <input type="checkbox" role="switch" id="animatedArt" aria-describedby="animatedArt-help" checked={snapshot.settings.animatedArt === true} disabled={pending.has('animatedArt')} onChange={(event) => run('animatedArt', () => api.updateSettings({ animatedArt: event.target.checked }))} />
+        <input type="checkbox" role="switch" id="animatedArt" aria-describedby="animatedArt-help" checked={snapshot.settings.animatedArt !== false} disabled={pending.has('animatedArt')} onChange={(event) => run('animatedArt', () => api.updateSettings({ animatedArt: event.target.checked }))} />
       </div>
     </section>
   )

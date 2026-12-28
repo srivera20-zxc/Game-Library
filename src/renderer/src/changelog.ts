@@ -6,6 +6,10 @@ export interface Release {
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.8.3',
+    changes: ['Moving pictures in game details are now on from the start. You can turn them off in Settings.']
+  },
+  {
     version: '0.8.2',
     changes: [
       'Add a game, in the sidebar, adds any game that is not from Steam, Epic or Xbox. Choose its program, and the app works out which game it is, asks you if that is right, and gets the cover and details. It counts the hours itself.',

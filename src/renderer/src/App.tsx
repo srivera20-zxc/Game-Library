@@ -619,7 +619,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
                 now={now}
                 busy={pending.has(`action:${open.id}`)}
                 onAction={(action) => act(open, action)}
-                {...(snapshot.settings.animatedArt && (isGameOpen(snapshot) ? { clipNote: 'Game running, animation paused' } : { findClip: api.findClip }))}
+                {...(snapshot.settings.animatedArt !== false && (isGameOpen(snapshot) ? { clipNote: 'Game running, animation paused' } : { findClip: api.findClip }))}
                 added={addedActions(open)}
                 onUninstall={() => setDialog({ kind: 'uninstall', game: open })}
                 onFlag={(flag, on) => setFlag([open.id], flag, on)}

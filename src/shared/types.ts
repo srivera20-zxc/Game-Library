@@ -186,7 +186,7 @@ export interface Settings {
   minimiseToTray?: boolean
   /** Show and update the Game Pass catalogue. Its games on this PC always show. Missing means yes. */
   gamePassCatalogue?: boolean
-  /** Play a short clip from the trailer above a game's details. Missing means no. */
+  /** Play a short clip from the trailer above a game's details. Missing means yes. */
   animatedArt?: boolean
   /** Look on GitHub for a new version of this app. Missing means yes. */
   checkUpdates?: boolean
@@ -302,7 +302,7 @@ export interface LibraryApi {
   getSnapshot(): Promise<LibrarySnapshot>
   /** Rescans this PC and syncs online libraries. Omit `store` for all. */
   sync(store?: SyncedStore): Promise<Result>
-  /** The address of a short silent clip of the game. undefined when there is none, or the user has not turned this on. */
+  /** The address of a short silent clip of the game. undefined when there is none, or the user has turned this off. */
   findClip(gameId: string): Promise<string | undefined>
   /** Asks for a program on this PC and works out which game it is. Nothing is added yet. */
   pickGame(): Promise<PickResult>
