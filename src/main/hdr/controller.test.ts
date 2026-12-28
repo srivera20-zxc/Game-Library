@@ -26,6 +26,8 @@ class FakePc {
   /** A Steam game that this app did not start. */
   steamGameOpen = false
   saved: HdrRecord | null = null
+  /** Hears about Steam's game, while the app listens. */
+  tellSteam?: (app: number) => void
   private listeners = new Set<() => void>()
   private pid = 100
 
@@ -101,6 +103,11 @@ class FakePc {
         save: async (record) => void (this.saved = JSON.parse(JSON.stringify(record)) as HdrRecord | null)
       },
       openHelper: this.openHelper,
+      watchSteam: (onApp) => {
+        this.tellSteam = onApp
+        onApp(this.steamGameOpen ? 570 : 0)
+        return { stop: async () => void (this.tellSteam = undefined) }
+      },
       processes: {
         // Like tasklist, without paths.
         steamGameOpen: async () => this.steamGameOpen,
@@ -425,11 +432,35 @@ describe('HdrController', () => {
       pc.steamGameOpen = false
     }
 
-    it.each([[51 * SECOND, 8], [60 * MINUTE, 8], [12 * SECOND, 14]])('turns HDR off soon after %i ms of play', async (played, seconds) => {
+    it.each([[51 * SECOND, 6], [60 * MINUTE, 6], [12 * SECOND, 16]])('turns HDR off soon after %i ms of play', async (played, seconds) => {
       await playFor(played)
       expect(pc.switches).toEqual(['tv on'])
       await pass(seconds * SECOND)
       expect(pc.switches).toEqual(['tv on', 'tv off'])
+    })
+
+    it('turns HDR off within 2 seconds when Steam says so at once, and then stops listening', async () => {
+      const hdr = pc.start()
+      await settle(hdr.beforeLaunch(game('steam:a'), true))
+      const pid = pc.run('steam:a')
+      pc.steamGameOpen = true
+      pc.tellSteam!(570)
+      await pass(10 * MINUTE + 100)
+      pc.steamGameOpen = false
+      pc.tellSteam!(0)
+      // The program takes a moment to end.
+      await pass(300)
+      pc.stop(pid)
+      await pass(SECOND)
+      expect(pc.switches).toEqual(['tv on'])
+      await pass(1.2 * SECOND)
+      expect(pc.switches).toEqual(['tv on', 'tv off'])
+      expect(pc.tellSteam).toBeUndefined()
+    })
+
+    it('does not listen to Steam for games of other stores', async () => {
+      await playLong(pc.start(), 'a')
+      expect(pc.tellSteam).toBeUndefined()
     })
 
     it('keeps HDR on when Steam opens the game again at once', async () => {
@@ -442,9 +473,9 @@ describe('HdrController', () => {
     })
   })
 
-  it('turns HDR off within 13 seconds when the store does not say', async () => {
+  it('turns HDR off within 8 seconds when the store does not say', async () => {
     pc.stop(await playLong(pc.start(), 'a'))
-    await pass(13 * SECOND)
+    await pass(8 * SECOND)
     expect(pc.switches).toEqual(['tv on', 'tv off'])
   })
 
@@ -455,7 +486,7 @@ describe('HdrController', () => {
     const starter = pc.run('a', 'start.exe')
     await pass(20 * SECOND)
     pc.stop(starter)
-    await pass(MINUTE)
+    await pass(25 * SECOND)
     const pid = pc.run('a')
     await pass(30 * MINUTE)
     expect(pc.switches).toEqual(['tv on'])

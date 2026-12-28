@@ -199,6 +199,8 @@ export type News =
   | { kind: 'drawn'; drawn: boolean }
   /** Where the apps to keep are. `playing`: the game is still on the screen. */
   | { kind: 'windows'; playing: boolean; windows: ScreenWindow[] }
+  /** The game that Steam counts as open, 0 for none. */
+  | { kind: 'steam'; app: number }
   /** The helper for the shortcuts is alive. */
   | { kind: 'watching' }
   /** The user pressed a shortcut. */
@@ -237,6 +239,8 @@ export function parseNews(line: string): News | undefined {
       })
       return { kind, playing: playing === '1', windows }
     }
+    case 'steam':
+      return whole(1) ? { kind, app: numbers[0]! } : undefined
     case 'watching':
       return { kind }
     case 'key':
@@ -319,6 +323,12 @@ export const watchFront = watchWith('--front')
 
 /** Only the keys of our own shortcuts. */
 export const watchKeys = watchWith('--keys')
+
+const watchSteamNews = watchWith('--steam')
+
+/** Which game Steam counts as open, 0 for none: once at the start, and then at every change. */
+export const watchSteam = (folder: string) => (onApp: (app: number) => void): Source =>
+  watchSteamNews(folder)((news) => news.kind === 'steam' && onApp(news.app), () => undefined)
 
 /** The apps with an open window. */
 export const listApps = async (folder: string): Promise<FocusApp[]> => {

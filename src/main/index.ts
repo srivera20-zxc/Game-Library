@@ -17,7 +17,7 @@ import { registerIpc } from './ipc'
 import { openPreview } from './overlay/window'
 import { Overlay } from './overlay/overlay'
 import { OverlaySetup } from './overlay/setup'
-import { listApps, openSources, watchFront, watchKeys } from './overlay/sources'
+import { listApps, openSources, watchFront, watchKeys, watchSteam } from './overlay/sources'
 import { isAppUrl, isDev, PAGE_URL, registerScheme, servePage } from './page'
 import { PlaytimeCounter } from './playtime/counter'
 import { createProviders } from './providers'
@@ -154,7 +154,9 @@ async function start(): Promise<void> {
     onChange: () => library.refresh()
   })
   const playtime = await PlaytimeCounter.open({ file: store.playtime, settings: () => library.currentSettings })
+  const native = app.isPackaged ? join(process.resourcesPath, 'native') : join(__dirname, '../native')
   const hdr = new HdrController({
+    watchSteam: watchSteam(native),
     screen: electronScreen(screen),
     settings: () => library.currentSettings,
     file: store.hdr,
@@ -162,7 +164,6 @@ async function start(): Promise<void> {
     processes: createProcessSource(undefined, (list, full) => playtime.hear(list, full))
   })
   const running = new RunningGames({ games: () => library.games, onChange: () => library.refresh() })
-  const native = app.isPackaged ? join(process.resourcesPath, 'native') : join(__dirname, '../native')
   const shortcuts = new Shortcuts(globalShortcut, watchKeys(native))
   const overlay = new Overlay({
     config: () => library.currentSettings.overlay,

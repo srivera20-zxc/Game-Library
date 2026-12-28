@@ -178,7 +178,7 @@ When you press Play on one of them, the app turns on HDR on your main monitor, w
 
 - HDR that was already on is never turned off. If you change HDR yourself during a game, the app leaves it alone.
 - To keep HDR on after a game closes, use the switch in Settings.
-- HDR turns off about 5 to 10 seconds after a Steam game closes, because Steam says so. For Epic and Game Pass games it takes up to 15 seconds, or up to 90 seconds if the game ran for less than 30 seconds: that can be a launcher which is still opening the game. If the game never starts, HDR turns off after 5 minutes.
+- HDR turns off about 2 to 3 seconds after a Steam game closes, because Steam says so. For games from other stores it takes up to 8 seconds. If the game ran for less than 30 seconds, it takes about 10 seconds with Steam and up to 35 with other stores: that can be a launcher which is still opening the game. A game that closes and starts itself again after a longer pause runs without HDR until you press Play. If the game never starts, HDR turns off after 5 minutes.
 - If the app was closed or crashed during a game, it turns HDR off at the next start. After 12 hours it leaves HDR as it is.
 
 HDR stays on, or is not turned on, in these cases:

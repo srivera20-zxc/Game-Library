@@ -11,6 +11,7 @@
 //   card <vendor> <bus> <device> <function>          the graphics card that the game is on, vendor in hexadecimal
 //   windows <0 or 1>;...                         after `keep`: where the apps to keep are. See Windows.cs
 //   key <id>                                     after `keys`: one of those shortcuts was pressed
+//   steam <id>                                   with `--steam`: the game that Steam counts as open, 0 for none
 //   watching <0 or 1>                            with `--keys`: whether a window fills its display
 //   gpu <source> <use> <°C> <W> <MHz> <fan %> <MB>   with `-` for what the source does not know
 //
@@ -22,7 +23,7 @@
 //   keep <pid> <program>|<program>...   the game, and the apps that stay visible in focus mode, in small letters. `keep 0` ends it
 //   keys <id>:<1 Alt, 2 Ctrl, 4 Shift, 8 Windows, added up>:<key> ...   the shortcuts to look for. See Keys.cs
 //
-// Its argument is the name of the recording. With `--front` instead, it says only `program` and `front`, and has no recording. With `--keys`, it says only `watching` and `key`. With `--apps`, it lists the open apps and ends.
+// Its argument is the name of the recording. With `--front` instead, it says only `program` and `front`, and has no recording. With `--keys`, it says only `watching` and `key`. With `--steam`, it says only `steam`. With `--apps`, it lists the open apps and ends.
 //
 // It ends when nobody listens, or when its input closes. Then it also ends the recording, which would go on after a crash of the app.
 using System;
@@ -48,6 +49,10 @@ static class Program {
     if (args[0] == "--keys") {
       new Thread(() => { Hear(); Environment.Exit(0); }) { IsBackground = true }.Start();
       return Keys.Watch(output);
+    }
+    if (args[0] == "--steam") {
+      new Thread(() => { Hear(); Environment.Exit(0); }) { IsBackground = true }.Start();
+      return Steam.Watch(output);
     }
     if (args[0] == "--apps") { OpenWindows.Apps(output); return 0; }
     var trace = new Trace(args[0]);

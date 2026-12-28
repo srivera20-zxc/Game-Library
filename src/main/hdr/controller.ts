@@ -4,7 +4,7 @@ import { openHelper, Refused, type Display, type Helper } from './helper'
 import { createProcessSource, type ProcessSource } from './processes'
 import type { HdrRecord, HeldDisplay } from './record'
 import type { HdrScreen } from './screen'
-import { findRunning, hasClosed, observe, START_LIMIT_MS, track, type TrackedGame } from './tracking'
+import { findRunning, hasClosed, observe, QUICK, START_LIMIT_MS, STEAM, track, wasShort, type TrackedGame } from './tracking'
 
 export interface HdrLaunch {
   /** Something to tell the user. The game can start either way. */
@@ -23,6 +23,8 @@ export interface HdrOptions {
   file: { load(): Promise<HdrRecord | null>; save(record: HdrRecord | null): Promise<void> }
   openHelper?(): Helper
   processes?: ProcessSource
+  /** Tells which game Steam counts as open, 0 for none, at the start and at every change. Runs only while a Steam game holds HDR on. */
+  watchSteam?(onApp: (app: number) => void): { stop(): Promise<void> }
   findFiles?(game: LaunchGame): Promise<GameFiles>
 }
 
@@ -42,7 +44,11 @@ const CONFIRM_EVERY_MS = 100
 const STARTING_POLL_MS = 5_000
 const RUNNING_POLL_MS = 3_000
 /** A game is gone, and may have closed for good. */
-const CLOSING_POLL_MS = 2_000
+const CLOSING_POLL_MS = 1_000
+/** The same after a short run, because the wait is longer then and the next program may be starting. */
+const HANDOVER_POLL_MS = 2_000
+/** Steam can say that a game has closed while its program is still ending. */
+const ENDING_LIMIT_MS = 30_000
 const SAVE_EVERY_MS = 5 * 60_000
 /** After a start, for Electron to learn about the displays. */
 const RESUME_AFTER_MS = 5_000
@@ -76,6 +82,12 @@ export class HdrController {
   private unsupported?: number
   /** The main display that was last found to have HDR. */
   private supported?: number
+  /** When a look first found none of a game's programs, by game. */
+  private readonly goneSince = new Map<string, number>()
+  private steam?: { stop(): Promise<void> }
+  private steamApp = 0
+  /** When Steam last said that a game has closed. */
+  private steamClosedAt = 0
   private queue: Promise<unknown> = Promise.resolve()
   private pollTimer?: NodeJS.Timeout
   private screenTimer?: NodeJS.Timeout
@@ -180,6 +192,7 @@ export class HdrController {
     clearTimeout(this.screenTimer)
     clearTimeout(this.resumeTimer)
     await this.queue
+    await this.followSteam()
   }
 
   private shouldTurnOn(wanted: boolean): boolean {
@@ -265,6 +278,24 @@ export class HdrController {
     this.pollIn(STARTING_POLL_MS)
   }
 
+  /** Without this, a closed game is found only at the next look. */
+  private async followSteam(): Promise<void> {
+    const wanted = !this.closed && this.displays.length > 0 && this.games.some(fromSteam)
+    if (wanted && !this.steam) {
+      this.steamApp = this.steamClosedAt = 0
+      this.steam = this.options.watchSteam?.((app) => {
+        const closed = this.steamApp > 0 && app === 0
+        this.steamApp = app
+        this.steamClosedAt = closed ? Date.now() : 0
+        if (closed) this.pollIn(0)
+      })
+    } else if (!wanted && this.steam) {
+      const { steam } = this
+      this.steam = undefined
+      await steam.stop().catch(() => undefined)
+    }
+  }
+
   private pollIn(ms: number): void {
     clearTimeout(this.pollTimer)
     if (this.closed) return
@@ -285,7 +316,12 @@ export class HdrController {
       }
       const steamOpen = games.some(fromSteam) ? await this.processes.steamGameOpen() : undefined
       if (steamOpen) games = games.map((game) => (fromSteam(game) && game.running.length > 0 ? { ...game, steamKnows: true } : game))
-      this.games = games.filter((game) => !hasClosed(game, now, steamOpen) && !(steamOpen === false && mayBeTool(game, now)))
+      for (const game of games) {
+        if (game.running.length > 0) this.goneSince.delete(game.id)
+        else if (!this.goneSince.has(game.id)) this.goneSince.set(game.id, now)
+      }
+      const closed = (game: TrackedGame): boolean => hasClosed(game, now, game.steamKnows && steamOpen === false ? STEAM : QUICK, this.goneSince.get(game.id))
+      this.games = games.filter((game) => !closed(game) && !(steamOpen === false && mayBeTool(game, now)))
     } catch {
       // No answer says nothing about the games, so ask again later.
       return this.pollIn(RUNNING_POLL_MS)
@@ -293,8 +329,9 @@ export class HdrController {
     if (this.games.length === 0) return this.turnOff(false)
     this.activeAt = now
     if (now - this.savedAt >= SAVE_EVERY_MS) await this.save()
-    const closing = this.games.some(({ running, seen, launchedAt }) => running.length === 0 && seen && seen.last >= launchedAt)
-    this.pollIn(closing ? CLOSING_POLL_MS : this.games.every((game) => game.running.length > 0) ? RUNNING_POLL_MS : STARTING_POLL_MS)
+    const closing = this.games.filter(({ running, seen, launchedAt }) => running.length === 0 && seen && seen.last >= launchedAt)
+    const ending = now - this.steamClosedAt < ENDING_LIMIT_MS || closing.some((game) => !wasShort(game))
+    this.pollIn(ending ? CLOSING_POLL_MS : closing.length > 0 ? HANDOVER_POLL_MS : this.games.every((game) => game.running.length > 0) ? RUNNING_POLL_MS : STARTING_POLL_MS)
   }
 
   /** `undo`: the game never opened, so the setting for afterwards does not matter. */
@@ -384,6 +421,8 @@ export class HdrController {
   /** Failing to save only means that a crash could leave HDR on. */
   private async save(): Promise<void> {
     this.savedAt = Date.now()
+    for (const id of this.goneSince.keys()) if (!this.games.some((game) => game.id === id)) this.goneSince.delete(id)
+    void this.followSteam()
     const { displays, games, activeAt } = this
     await this.options.file.save(displays.length > 0 ? { displays, games, at: activeAt } : null).catch(() => undefined)
     this.publish()

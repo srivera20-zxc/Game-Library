@@ -20,12 +20,15 @@ export interface TrackedGame {
 export const START_LIMIT_MS = 5 * 60_000
 /** A program that closes sooner than this may have been a launcher that hands over to the game. */
 const SHORT_RUN_MS = 30_000
-const HANDOVER_LIMIT_MS = 90_000
-/** Longer than the time between two looks, so one empty look is not enough. */
-const CLOSED_AFTER_MS = 8_000
-/** The same two waits when Steam says that the game has closed. It also follows the programs that a game starts. */
-const STEAM_HANDOVER_LIMIT_MS = 10_000
-const STEAM_CLOSED_AFTER_MS = 4_000
+
+/** How long a game must be gone before it counts as closed. `short`: it closed so soon that it may have been such a launcher. */
+export interface Waits { closed: number; short: number }
+/** For counting playtime, where being sure matters more. Longer than the time between two looks. */
+const PATIENT: Waits = { closed: 8_000, short: 90_000 }
+/** For HDR, which the user is waiting for. */
+export const QUICK: Waits = { closed: 3_000, short: 30_000 }
+/** The same when Steam says that the game has closed. It also follows the programs that a game starts. */
+export const STEAM: Waits = { closed: 1_000, short: 10_000 }
 
 export const track = (id: string, files: GameFiles, launchedAt: number, before: Process[]): TrackedGame => ({
   id,
@@ -44,12 +47,14 @@ export function observe(game: TrackedGame, running: Process[], now: number): Tra
   return { ...game, running, seen: { first: game.seen?.first ?? now, last: now } }
 }
 
-/** `steamOpen`: whether Steam lists any game as open, when the caller has asked. */
-export function hasClosed({ running, seen, launchedAt, steamKnows }: TrackedGame, now: number, steamOpen?: boolean): boolean {
+/** Whether its last run was so short that it may have been a launcher that hands over to the game. */
+export const wasShort = ({ seen, launchedAt }: TrackedGame): boolean => !!seen && seen.last - Math.max(seen.first, launchedAt) < SHORT_RUN_MS
+
+/** `goneSince`: when a look first found none of its programs. Without it, the time of the last look that found one counts. */
+export function hasClosed(game: TrackedGame, now: number, waits = PATIENT, goneSince = game.seen?.last ?? now): boolean {
+  const { running, seen, launchedAt } = game
   if (running.length > 0) return false
   // Pressing Play again starts a new run, even before anyone noticed that the last one had closed.
   if (!seen || seen.last < launchedAt) return now - launchedAt >= START_LIMIT_MS
-  const short = seen.last - Math.max(seen.first, launchedAt) < SHORT_RUN_MS
-  if (steamKnows && steamOpen === false) return now - seen.last >= (short ? STEAM_HANDOVER_LIMIT_MS : STEAM_CLOSED_AFTER_MS)
-  return now - seen.last >= (short ? HANDOVER_LIMIT_MS : CLOSED_AFTER_MS)
+  return now - goneSince >= (wasShort(game) ? waits.short : waits.closed)
 }
