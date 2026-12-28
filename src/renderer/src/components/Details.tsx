@@ -20,6 +20,8 @@ interface Props {
   running: boolean
   /** Only when the user wants moving pictures. */
   findClip?: (gameId: string) => Promise<string | undefined>
+  /** Why no clip plays, when the user wants them. */
+  clipNote?: string
   now: number
   busy: boolean
   onAction: (action: GameAction) => void
@@ -41,7 +43,7 @@ export function Details(props: Props) {
   return (
     <aside className="details" aria-label={`Details for ${game.title}`}>
       <div className="details-top">
-        <Hero game={game} findClip={props.findClip} />
+        <Hero game={game} findClip={props.findClip} note={props.clipNote} />
         <button type="button" className="icon-button details-close" aria-label="Close details" title="Close" onClick={props.onClose}><Icon name="close" /></button>
       </div>
       <div className="details-body">

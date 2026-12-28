@@ -11,7 +11,7 @@ export const CHANGELOG: Release[] = [
       'Add a game, in the sidebar, adds any game that is not from Steam, Epic or Xbox. Choose its program, and the app works out which game it is, asks you if that is right, and gets the cover and details. It counts the hours itself.',
       'Double-click an installed game to play it.',
       'A new icon: a cat asleep on a shelf of games.',
-      'Game details can show a few moving seconds of the game at the top. Turn on Moving pictures in game details in Settings.',
+      'Game details can show a few moving seconds of the game at the top. Turn on Moving pictures in game details in Settings. They stop while a game is open or you use another window.',
       'HDR cannot be turned on for a game or a collection when your main monitor does not support it. The app tells you so, and HDR stays off.'
     ]
   },

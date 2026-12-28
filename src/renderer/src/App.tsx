@@ -23,7 +23,7 @@ import { gameCount, itemCount, STORES } from './format'
 import {
   checkCollectionName, compareNames, countChoices, countGames, countGenreChoices, filterGames, filtersFor, gamesInView, gamesWithHdr, hasGenre, isFiltering, keyOf, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove, movesOf, planIsGame,
   RECENT_DAYS, rulesForView, sortGames, type Edit, type Filters, type Flag, type Selection, type Sort, type View,
-  notInCollection, planExceptions, startsSearch
+  isGameOpen, notInCollection, planExceptions, startsSearch
 } from './library'
 import { loadPrefs, moveFilters, savePrefs, withFilters, type Prefs } from './prefs'
 import { describeRule, describeRules, freeName, suggestName } from './rules'
@@ -619,7 +619,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
                 now={now}
                 busy={pending.has(`action:${open.id}`)}
                 onAction={(action) => act(open, action)}
-                findClip={snapshot.settings.animatedArt && !running.has(open.id) ? api.findClip : undefined}
+                {...(snapshot.settings.animatedArt && (isGameOpen(snapshot) ? { clipNote: 'Game running, animation paused' } : { findClip: api.findClip }))}
                 added={addedActions(open)}
                 onUninstall={() => setDialog({ kind: 'uninstall', game: open })}
                 onFlag={(flag, on) => setFlag([open.id], flag, on)}

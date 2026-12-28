@@ -1,6 +1,6 @@
 import { asksForCatalogue, createMatcher, isCatalogueOnly, isExcluded, isGamePass, isInByHand, LIMITS, normalise, parseAutomatic, PLAYERS, sameName, startOfDay, wantsHdr, type Players, LENGTHS, VR } from '../../shared/collections'
 import { isExtra, isSetAside } from '../../shared/extras'
-import type { Collection, CollectionRule, Game, StoreId, UserDataChange, UserGameData, LengthChoice, VrChoice } from '../../shared/types'
+import type { Collection, CollectionRule, Game, LibrarySnapshot, StoreId, UserDataChange, UserGameData, LengthChoice, VrChoice } from '../../shared/types'
 
 export type UserData = Record<string, UserGameData>
 
@@ -448,3 +448,7 @@ export function selectRange({ ids, anchor }: Selection, listed: string[], from: 
   const [first, last] = [listed.indexOf(start.id), listed.indexOf(to)].sort((a, b) => a - b) as [number, number]
   return { ids: new Set([...start.before, ...listed.slice(Math.max(0, first), last + 1)]), anchor: start }
 }
+
+/** Whether a game runs now. A tool that is always open, such as Wallpaper Engine, does not count. */
+export const isGameOpen = ({ games, userData, running = [] }: Pick<LibrarySnapshot, 'games' | 'userData' | 'running'>): boolean =>
+  running.length > 0 && games.some((game) => running.includes(game.id) && !isExtra(game, userData[game.id]))

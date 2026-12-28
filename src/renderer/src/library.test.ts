@@ -4,7 +4,7 @@ import { collectionMembers } from '../../shared/collections'
 import type { Collection, Game, UserDataChange } from '../../shared/types'
 import {
   startsSearch,
-  checkCollectionName, countChoices, countGames, countGenreChoices, countGenres, filterGames, filtersFor, gamesInView, gamesWithHdr, isFiltering, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove, FIXED_VIEWS, movesOf, planIsGame, planExceptions, notInCollection,
+  checkCollectionName, isGameOpen, countChoices, countGames, countGenreChoices, countGenres, filterGames, filtersFor, gamesInView, gamesWithHdr, isFiltering, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove, FIXED_VIEWS, movesOf, planIsGame, planExceptions, notInCollection,
   rulesForView, selectRange, sortGames, toggleGame, type Edit, type Filters, type Sort, type UserData, type View
 } from './library'
 
@@ -371,4 +371,12 @@ it.each([
 ])('the key %s starts a search: %o %s', (key, held, expected) => {
   const { altGraph = false, ...keys } = held as { altGraph?: boolean; ctrlKey?: boolean; altKey?: boolean }
   expect(startsSearch({ key, ctrlKey: false, altKey: false, metaKey: false, ...keys, getModifierState: () => altGraph })).toBe(expected)
+})
+
+it('sees an open game, but not a tool that is always open', () => {
+  const games = [game('a'), game('tool', { kind: 'extra' })]
+  expect(isGameOpen({ games, userData: {} })).toBe(false)
+  expect(isGameOpen({ games, userData: {}, running: ['tool'] })).toBe(false)
+  expect(isGameOpen({ games, userData: {}, running: ['tool', 'a'] })).toBe(true)
+  expect(isGameOpen({ games, userData: { tool: { isGame: true } }, running: ['tool'] })).toBe(true)
 })

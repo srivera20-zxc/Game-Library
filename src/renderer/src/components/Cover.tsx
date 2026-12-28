@@ -22,24 +22,30 @@ export function Cover({ game, titled = true, eager = false }: { game: Pick<Game,
 /** Wait a little, so that going quickly through games downloads nothing. */
 const CLIP_DELAY_MS = 500
 
-/** Plays above the picture once it can, and rests while nobody can see it. */
+/** Plays above the picture once it can. It rests while the user is in another window, because this one may then be covered. */
 function Clip({ url }: { url: string }) {
   const video = useRef<HTMLVideoElement>(null)
   const [ready, setReady] = useState(false)
   useEffect(() => {
     const update = () => {
-      if (document.hidden) video.current?.pause()
+      if (document.hidden || !document.hasFocus()) video.current?.pause()
       else void video.current?.play().catch(() => undefined)
     }
     update()
     document.addEventListener('visibilitychange', update)
-    return () => document.removeEventListener('visibilitychange', update)
+    window.addEventListener('focus', update)
+    window.addEventListener('blur', update)
+    return () => {
+      document.removeEventListener('visibilitychange', update)
+      window.removeEventListener('focus', update)
+      window.removeEventListener('blur', update)
+    }
   }, [])
   return <video ref={video} className={ready ? 'hero-clip ready' : 'hero-clip'} src={url} muted loop playsInline disablePictureInPicture disableRemotePlayback aria-hidden="true" tabIndex={-1} onPlaying={() => setReady(true)} onError={() => setReady(false)} />
 }
 
 /** `findClip`: only when the user wants moving pictures. */
-export function Hero({ game, findClip }: { game: Game; findClip?: (gameId: string) => Promise<string | undefined> }) {
+export function Hero({ game, findClip, note }: { game: Game; findClip?: (gameId: string) => Promise<string | undefined>; note?: string }) {
   const [clip, setClip] = useState<{ id: string; url: string }>()
   useEffect(() => {
     if (!findClip) return setClip(undefined)
@@ -55,6 +61,7 @@ export function Hero({ game, findClip }: { game: Game; findClip?: (gameId: strin
     <div className="hero" style={{ '--hue': hueFor(game.id) } as React.CSSProperties}>
       {url && <img key={url} src={url} alt="" draggable={false} referrerPolicy="no-referrer" onError={fail} />}
       {clip?.id === game.id && <Clip key={clip.url} url={clip.url} />}
+      {note && <p className="hero-note">{note}</p>}
     </div>
   )
 }

@@ -144,7 +144,7 @@ Press Play in a game's details, or double-click an installed game in the grid or
 
 ## Moving pictures
 
-With **Moving pictures in game details** on in Settings, the top of a game's details plays a few silent seconds of its trailer. The clips come from Steam, also for Epic, Game Pass and added games that Steam has. The app asks for a clip only when you open a game, and each one is 1 to 3 MB. It is off until you turn it on, and it rests while the game runs or the window is hidden.
+With **Moving pictures in game details** on in Settings, the top of a game's details plays a few silent seconds of its trailer. The clips come from Steam, also for Epic, Game Pass and added games that Steam has. The app asks for a clip only when you open a game, and each one is 1 to 3 MB. It is off until you turn it on, and clips never play while a game is open or while you use another window.
 
 ## Running games
 
