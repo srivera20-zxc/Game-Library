@@ -2,6 +2,8 @@
  * Stand-in for the main process, for running the interface in an ordinary browser.
  * Development only. Try ?state=first-run|empty|loading|error|notice, ?hdr=on|off|unsupported|unavailable|problem, ?games=2000, ?collections=30, ?sources=fallback|closed|setting|missing|hwinfo|denied|sign-out|failed, and ?invented for no real titles.
  */
+import { TRAILER_HOST } from '../../shared/trailers'
+import { CLIPS } from './mock-clips'
 import { changeGames, createCollection, deleteCollection, updateCollection, type Change, type UserData } from '../../main/user-data'
 import type { LiveSources, SourceCheck } from '../../shared/sources'
 import type { Collection, CollectionRule, Game, HdrState, LibraryApi, PlayMode, LibrarySnapshot, Result, SteamOption, StoreId, StoreStatus, SyncedStore, UserGameData } from '../../shared/types'
@@ -235,9 +237,11 @@ export function createMock(): LibraryApi {
         }
       }
     },
-    async findClip() {
+    async findClip(id) {
       await wait(200)
-      return 'https://video.akamai.steamstatic.com/store_trailers/413150/336433/0058de516bf7c46986ba1e81172ffd3c2ca6cad7/1750527541/microtrailer.webm'
+      const game = snapshot.games.find((one) => one.id === id)
+      const clip = CLIPS[game?.launch?.steamAppId ?? id.split(':')[1]!]
+      return clip && `${TRAILER_HOST}/store_trailers/${clip}/microtrailer.webm`
     },
     async findOnSteam(title) {
       await wait(300)
