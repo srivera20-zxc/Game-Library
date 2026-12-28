@@ -57,6 +57,8 @@ export function Settings({ api, snapshot, pending, now, run, theme, onChangelog,
         ))}
         <h2 className="section-title" id="hdr-title">HDR</h2>
         <Hdr {...{ api, snapshot, pending, run }} />
+        <h2 className="section-title" id="focus-title">Focus mode</h2>
+        <Focus {...{ api, snapshot, pending, run }} />
         <h2 className="section-title" id="length-title">Game length</h2>
         <Clips {...{ api, snapshot, pending, run }} />
         <Lengths {...{ api, snapshot, pending, run }} />
@@ -203,6 +205,20 @@ function Hdr({ api, snapshot, pending, run }: Omit<Props, 'now' | 'theme' | 'onC
       </div>
       {hdr && <p className="card-text">{HDR_TEXT[hdr.mainDisplay]}{hdr.turnedOn && hdr.mainDisplay === 'on' && ' This app turned it on.'}</p>}
       {hdr?.problem && <p className="card-error" role="alert">{hdr.problem}</p>}
+    </section>
+  )
+}
+
+function Focus({ api, snapshot, pending, run }: Omit<Props, 'now' | 'theme' | 'onChangelog' | 'onUpdate'>) {
+  return (
+    <section className="card" aria-labelledby="focus-title">
+      <div className="switch-row">
+        <div>
+          <label htmlFor="focusMode">Black out my other monitors while I play</label>
+          <p id="focusMode-help">Works when an installed game from your library fills a monitor. Switch to another window, with Alt + Tab for example, and the black goes away. Move the cursor onto a black monitor, and that one comes back until you leave it.</p>
+        </div>
+        <input type="checkbox" role="switch" id="focusMode" aria-describedby="focusMode-help" checked={snapshot.settings.focusMode === true} disabled={pending.has('focusMode')} onChange={(event) => run('focusMode', () => api.updateSettings({ focusMode: event.target.checked }))} />
+      </div>
     </section>
   )
 }

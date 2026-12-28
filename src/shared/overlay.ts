@@ -23,7 +23,9 @@ export const METRICS = {
   cpuCore: { name: 'Busiest thread', mark: 'max', unit: '%', digits: 2 },
   cpuTime: { name: 'Time per frame', unit: 'ms', digits: 2.6, seconds: 0.5 },
   memory: { name: 'Memory', unit: 'GB', digits: 3.4 },
-  time: { name: 'Time of day', unit: '', digits: 5 }
+  time: { name: 'Time of day', unit: '', digits: 5 },
+  /** Since the game was opened. */
+  session: { name: 'Session playtime', unit: '', digits: 3 }
 } as const satisfies Record<string, { name: string; mark?: string; unit: string; digits: number; seconds?: number }>
 
 export type Metric = keyof typeof METRICS
@@ -54,6 +56,9 @@ export function periodOf(metric: Metric, options: AllMetricOptions = {}): number
 
 export const refreshOf = (metric: Metric, { refresh, metrics }: Pick<OverlayConfig, 'refresh' | 'metrics'>): number => metrics[metric]?.refresh ?? refresh
 
+/** A time and not a number, so it has no decimals. */
+export const isClock = (metric: Metric): boolean => metric === 'time' || metric === 'session'
+
 export const decimalsOf = (metric: Metric, options: AllMetricOptions = {}): number =>
   options[metric]?.decimals ?? (METRICS[metric].unit === 'GB' || ['frameTime', 'gpuTime', 'cpuTime'].includes(metric) ? 1 : 0)
 
@@ -75,7 +80,7 @@ export const GROUPS = {
   vram: { name: 'Graphics memory', label: 'VRAM', metrics: ['gpuMemory'], colour: '#d3c46a' },
   cpu: { name: 'Processor', label: 'CPU', metrics: ['cpu', 'cpuTemp', 'cpuCore', 'cpuTime'], colour: '#7db8ff' },
   ram: { name: 'Memory', label: 'RAM', metrics: ['memory'], colour: '#cba4ff' },
-  time: { name: 'Time of day', label: '', metrics: ['time'], colour: '#c3cad1' }
+  time: { name: 'Time', label: '', metrics: ['time', 'session'], colour: '#c3cad1' }
 } as const satisfies Record<string, { name: string; label: string; metrics: readonly Metric[]; colour: string }>
 
 export type GroupId = keyof typeof GROUPS
@@ -227,7 +232,7 @@ export function isShortcut(value: unknown): value is string {
 /** Made-up numbers, to show the overlay without a game. */
 export const EXAMPLE: Sample = {
   generating: true,
-  values: { fps: 118.36, real: 59.18, low: 87.24, frameTime: 8.45, latency: 24.18, gpuTime: 7.42, cpuTime: 5.13, gpu: 92, gpuTemp: 66, gpuPower: 412.37, gpuClock: 2685, gpuMemory: 10.23, gpuFan: 54, cpu: 38.27, cpuTemp: 61.38, cpuCore: 71.42, memory: 28.64, time: new Date(2026, 0, 1, 21, 45).getTime() }
+  values: { fps: 118.36, real: 59.18, low: 87.24, frameTime: 8.45, latency: 24.18, gpuTime: 7.42, cpuTime: 5.13, gpu: 92, gpuTemp: 66, gpuPower: 412.37, gpuClock: 2685, gpuMemory: 10.23, gpuFan: 54, cpu: 38.27, cpuTemp: 61.38, cpuCore: 71.42, memory: 28.64, time: new Date(2026, 0, 1, 21, 45).getTime(), session: 83 * 60_000 }
 }
 
 /** Puts an item where another one is. */
@@ -314,6 +319,10 @@ function parseLook(value: unknown): OverlayLook | undefined {
 export function formatValue(metric: Metric, value: number | undefined, decimals = decimalsOf(metric)): string {
   if (value === undefined || !Number.isFinite(value)) return '–'
   if (metric === 'time') return new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  if (metric === 'session') {
+    const minutes = Math.floor(value / 60_000)
+    return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`
+  }
   return value.toFixed(decimals)
 }
 

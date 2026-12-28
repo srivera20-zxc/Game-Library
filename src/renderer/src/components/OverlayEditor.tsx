@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import {
-  COLOURS, CONTENTS, DECIMALS, decimalsOf, DEFAULT_LOOK, DEFAULT_OVERLAY, EXAMPLE, GROUPS, isShortcut, LOOKS, MARGIN, METRICS, paintTitles, periodOf, periodsOf, RANGES, REFRESH, setMetric, showOnly, SPOTS, toggleMetric,
+  COLOURS, CONTENTS, DECIMALS, decimalsOf, DEFAULT_LOOK, DEFAULT_OVERLAY, EXAMPLE, GROUPS, isClock, isShortcut, LOOKS, MARGIN, METRICS, paintTitles, periodOf, periodsOf, RANGES, REFRESH, setMetric, showOnly, SPOTS, toggleMetric,
   type AllMetricOptions, type Group, type GroupId, type Metric, type OverlayConfig, type OverlayLayout, type OverlayLook, type Spot
 } from '../../../shared/overlay'
 import type { LibraryApi, LibrarySnapshot } from '../../../shared/types'
@@ -244,7 +244,8 @@ function MetricPanel({ metric, label, text, metrics, refresh, onChange }: { metr
     <div className="ov-options">
       <strong>{label}</strong>
       {metric === 'real' && <p className="muted">The frames that the game itself makes. Shows only while frame generation is on. With DLSS, RivaTuner must be open.</p>}
-      {metric !== 'time' && (
+      {metric === 'session' && <p className="muted">How long the game has been open, whoever started it.</p>}
+      {!isClock(metric) && (
         <div><span>Decimals</span><Segments options={Object.fromEntries(DECIMALS.map((one) => [one, String(one)]))} value={String(decimalsOf(metric, metrics))} onChange={(one) => set({ decimals: Number(one) })} /></div>
       )}
       {periods.length > 0 && (
@@ -253,7 +254,7 @@ function MetricPanel({ metric, label, text, metrics, refresh, onChange }: { metr
           <Segments options={Object.fromEntries(periods.map((one) => [one, seconds(one)]))} order={periods.map(String)} value={String(periodOf(metric, metrics) / 1000)} onChange={(one) => set({ seconds: Number(one) })} />
         </div>
       )}
-      {metric !== 'time' && (
+      {!isClock(metric) && (
         <label className="field">Refresh rate<select value={own?.refresh ?? ''} onChange={(event) => set({ refresh: event.target.value ? Number(event.target.value) : undefined })}>
           <option value="">Same as overlay ({REFRESH_NAMES[refresh]!.toLowerCase()})</option>
           {REFRESH.map((one) => <option key={one} value={one}>{REFRESH_NAMES[one]}</option>)}

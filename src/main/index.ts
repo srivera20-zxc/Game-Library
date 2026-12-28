@@ -7,6 +7,8 @@ import { AppLibrary } from './app-library'
 import { createSteamAccount, createStoreAccounts } from './auth'
 import { DlssManager } from './dlss-manager'
 import { describeError } from './errors'
+import { FocusMode } from './focus'
+import { coverMonitor, focusScreen } from './focus-screen'
 import { HdrController } from './hdr/controller'
 import { createProcessSource } from './hdr/processes'
 import { electronScreen } from './hdr/screen'
@@ -14,7 +16,7 @@ import { registerIpc } from './ipc'
 import { openOverlayWindow } from './overlay/window'
 import { Overlay } from './overlay/overlay'
 import { OverlaySetup } from './overlay/setup'
-import { openSources } from './overlay/sources'
+import { openSources, watchFront } from './overlay/sources'
 import { isAppUrl, isDev, PAGE_URL, registerScheme, servePage } from './page'
 import { PlaytimeCounter } from './playtime/counter'
 import { createProviders } from './providers'
@@ -125,6 +127,7 @@ function showTray(library: AppLibrary, overlay: Overlay, open: () => void): void
     { label: 'Open Game Library', click: open },
     { label: 'Sync now', click: () => void library.sync() },
     { label: 'Performance overlay on or off', click: () => overlay.toggle() },
+    { label: 'Focus mode on or off', click: () => void library.updateSettings({ focusMode: library.currentSettings.focusMode !== true }) },
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() }
   ]))
@@ -158,14 +161,16 @@ async function start(): Promise<void> {
     processes: createProcessSource(undefined, (list, full) => playtime.hear(list, full))
   })
   const running = new RunningGames({ games: () => library.games, onChange: () => library.refresh() })
+  const native = app.isPackaged ? join(process.resourcesPath, 'native') : join(__dirname, '../native')
   const overlay = new Overlay({
     config: () => library.currentSettings.overlay,
     onSwitch: (overlayOn) => void library.updateSettings({ overlayOn }),
     openWindow: openOverlayWindow,
     shortcuts: globalShortcut,
     // Two copies with one name would keep ending each other's recording.
-    sources: openSources({ folder: app.isPackaged ? join(process.resourcesPath, 'native') : join(__dirname, '../native'), session: app.isPackaged ? 'GameLibraryOverlay' : 'GameLibraryOverlayDev' })
+    sources: openSources({ folder: native, session: app.isPackaged ? 'GameLibraryOverlay' : 'GameLibraryOverlayDev' })
   })
+  const focus = new FocusMode({ watch: watchFront(native), screen: focusScreen, cover: coverMonitor })
   const added = await AddedGames.open({ file: store.added, choose: chooseProgram })
   let installer: string | undefined
   // Windows would start a development copy without its page, and there is nothing installed to replace.
@@ -220,6 +225,10 @@ async function start(): Promise<void> {
   overlay.onChange = () => library.refresh()
   library.onSnapshot(() => overlay.update())
   overlay.update()
+  library.onSnapshot((snapshot) => focus.update(snapshot))
+  void library.getSnapshot().then((snapshot) => focus.update(snapshot))
+  screen.on('display-added', () => focus.refresh())
+  screen.on('display-removed', () => focus.refresh())
   if (library.currentSettings.overlayOn) overlay.show(true)
   added.onChange = () => library.refresh()
   hdr.onChange = () => library.refresh()
@@ -236,7 +245,7 @@ async function start(): Promise<void> {
     window?.quit()
     if (closed) return
     event.preventDefault()
-    void library.close().finally(() => {
+    void Promise.all([library.close(), focus.close()]).finally(() => {
       closed = true
       // Only now, because the installer ends the app when it is still open.
       if (installer) runInstaller(installer)
@@ -258,8 +267,9 @@ async function start(): Promise<void> {
   created.on('minimize', watchGames)
   created.on('closed', () => {
     running.watch(false)
-    // An open overlay would keep the app from ending.
+    // An open overlay would keep the app from ending, and so would a black window.
     void overlay.close()
+    void focus.close()
   })
   const opened = new TrayWindow(created, () => library.currentSettings, maximised)
   window = opened

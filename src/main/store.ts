@@ -308,6 +308,7 @@ function parseSettings(raw: unknown): Settings | undefined {
     ...(hiddenStores.length > 0 && { hiddenStores }),
     ...(raw.checkUpdates === false && { checkUpdates: false }),
     ...(raw.animatedArt === false && { animatedArt: false }),
+    ...(raw.focusMode === true && { focusMode: true }),
     ...(isThemeChoice(raw.theme) && { theme: raw.theme }),
     ...(isAccent(raw.accent) && { accent: raw.accent }),
     ...(overlay && { overlay }),

@@ -190,6 +190,8 @@ export interface ReflexFrame {
 /** What the helper says. Its protocol is in native/overlay-helper/Program.cs. */
 export type News =
   | { kind: 'front'; front?: FrontWindow }
+  /** The program in front, before its first `front`. `path` can be empty. */
+  | { kind: 'program'; pid: number; startedAt?: number; path: string }
   /** Whether the window in front is above the overlay. */
   | { kind: 'covered'; covered: boolean }
   | { kind: 'riva'; frames: RivaFrames }
@@ -212,6 +214,10 @@ export function parseNews(line: string): News | undefined {
       if (!whole(6)) return { kind }
       const [pid, full, x, y, width, height] = numbers as [number, number, number, number, number, number]
       return { kind, front: { pid, full: full === 1, x, y, width, height } }
+    }
+    case 'program': {
+      const [, pid, startedAt, path] = /^program (\d+) (\d+|-)\|(.*)$/.exec(line.trimEnd()) ?? []
+      return pid === undefined ? undefined : { kind, pid: Number(pid), ...(startedAt !== '-' && { startedAt: Number(startedAt) }), path: path! }
     }
     case 'covered':
       return whole(1) ? { kind, covered: numbers[0] === 1 } : undefined
@@ -279,6 +285,10 @@ export function watchHelper(program: string, session: string, onNews: (news: New
     }
   }
 }
+
+/** Only which window is in front. Asks for no recording. */
+export const watchFront = (folder: string) => (onNews: (news: News) => void, onEnd: OnEnd): Source =>
+  keepRunning((end) => watchHelper(win32.join(folder, 'overlay-helper.exe'), '--front', onNews, end), onEnd)
 
 /** The programs that the overlay starts. Each `onEnd` can come more than once, because a program that ended is started again. */
 export interface Sources {

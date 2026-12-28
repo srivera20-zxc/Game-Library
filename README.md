@@ -68,7 +68,7 @@ Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm st
 | File | Contents |
 | --- | --- |
 | `user-data.json` | Favourites, hidden and finished games, what you called a game or not a game, collections and the games excluded from them, HDR choices |
-| `settings.json` | Theme and accent colour, Game Pass region and language, HDR, playtime and game length switches, the performance overlay |
+| `settings.json` | Theme and accent colour, Game Pass region and language, HDR, focus mode, playtime and game length switches, the performance overlay |
 | `added-games.json` | The games you added from a program: where it is, the name and the details from Steam |
 | `playtime.json` | Hours and last played dates that the app counted itself |
 | `sign-in-steam.bin` | Your Steam key, encrypted for your Windows account |
@@ -205,9 +205,21 @@ Syncing uses PowerShell too, apart from HDR: the app asks it for the list of ins
 - **Latency** is the time from a click until its frame is on the screen, without the mouse and the screen themselves. It comes from the game itself or from NVIDIA Reflex, through RivaTuner, in games that have it. In others it is an estimate, marked with ≈. When the game does not say when the click came, the app adds the average wait for the next frame, which is half a frame.
 - **The graphics card** is read through NVIDIA's own tool, MSI Afterburner or Windows, so AMD and Intel cards work too. Windows gives no power or fan speed.
 - **The processor's temperature** comes from MSI Afterburner, HWiNFO or Core Temp, one of which must be open, because Windows gives none to normal programs. Without one, the overlay leaves this number out and everything else works.
+- **Session playtime**, under Time, is how long the game has been open, whoever started it, and also when the overlay came later. Time while the PC sleeps counts too.
 - **Where the numbers come from**, on the overlay page, shows the source of each number, and steps for one that is missing.
 - **Layouts** keep how the overlay looks and where it is under a name. You can copy one as text to share it.
 - This app loads nothing into the game, and nothing is measured while the overlay is off. It cannot show above a game in exclusive full screen, so choose borderless there.
+
+## Focus mode
+
+**Black out my other monitors while I play**, in Settings, covers every other monitor with black while an installed game from your library fills one. It is off until you turn it on, and the tray icon's menu can switch it too.
+
+- The black comes a second after the game is in front. It goes away as soon as another window is, for example with **Alt + Tab**.
+- Move the cursor onto a black monitor, and that one comes back. It turns black again a second after the cursor has left.
+- The black is a plain window that never takes the focus. Nothing is changed in the game or in Windows' display settings, and the programs behind it go on.
+- On an OLED monitor, black turns the pixels off. Other monitors keep their backlight on.
+- It does not start for a game in a window, for a browser or video player, or for a game that is not in the library. **Add a game** helps with the last one.
+- To know which program is in front, the app asks Windows five times a second. It does so only while focus mode is on and there is a second monitor.
 
 ## Playtime that the app counts itself
 

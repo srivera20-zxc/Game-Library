@@ -32,6 +32,7 @@ export class Measurements {
   private heat?: { value?: number; from: SourceName | 'none'; at: number }
   private generation = new Generation()
   private generationOf?: number
+  private startedAt = new Map<number, number>()
   private readonly health = new Health()
 
   constructor(private readonly now: () => number = Date.now, pc = new PcMeter()) {
@@ -51,6 +52,7 @@ export class Measurements {
     if (news.kind === 'riva') this.riva.hear(news.frames)
     else if (news.kind === 'reflex') this.reflex.hear(news.frame)
     else if (news.kind === 'heat') this.heat = { value: news.value, from: news.source ?? 'none', at: this.now() }
+    else if (news.kind === 'program' && news.startedAt !== undefined) this.startedAt.set(news.pid, news.startedAt)
     else if (news.kind === 'gpu') this.hearGpu(news.source, news.reading)
   }
 
@@ -125,6 +127,10 @@ export class Measurements {
       case 'time': return this.now()
     }
     if (pid === undefined) return undefined
+    if (metric === 'session') {
+      const started = this.startedAt.get(pid)
+      return started === undefined ? undefined : Math.max(0, this.now() - started)
+    }
     switch (metric) {
       case 'fps': return rateOf(this.times(pid, ms))
       case 'low': return lowOf(this.times(pid, ms), this.generation.together(ms, this.now()))

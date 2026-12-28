@@ -121,3 +121,15 @@ describe('saved layouts', () => {
     expect([isSame([1, 2], [2, 1]), isSame({ a: 1 }, {}), isSame([], {}), isSame(null, {})]).toEqual([false, false, false, false])
   })
 })
+
+describe('session playtime', () => {
+  const minute = 60_000
+  it('reads as hours and minutes', () => {
+    expect([0, 59.9 * minute, 60 * minute, 83 * minute, 605 * minute, undefined].map((value) => formatValue('session', value))).toEqual(['0m', '59m', '1h 00m', '1h 23m', '10h 05m', '–'])
+  })
+  it('is a choice that settings from before it can do without', () => {
+    const groups = toggleMetric(DEFAULT_OVERLAY.groups, 'time', 'session')
+    expect(parseOverlay({ ...DEFAULT_OVERLAY, groups })!.groups.find(({ id }) => id === 'time')!.show).toEqual(['session'])
+    expect(DEFAULT_OVERLAY.groups.find(({ id }) => id === 'time')!.show).toEqual([])
+  })
+})

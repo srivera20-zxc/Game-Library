@@ -123,11 +123,18 @@ describe.skipIf(!existsSync(helper))('the helper, after npm run native', () => {
     const source = watchHelper(helper, 'GameLibraryTest', (news) => heard.push(news.kind), () => undefined)
     source.tell('cards 1')
     await vi.waitFor(() => expect(heard).toEqual(expect.arrayContaining(['front', 'heat'])), 5000)
+    if (heard.includes('program')) expect(heard.indexOf('program')).toBeLessThan(heard.lastIndexOf('front'))
     const before = Date.now()
     await source.stop()
     // Sooner than the kill.
     expect(Date.now() - before).toBeLessThan(900)
   })
+})
+
+it('reads which program is in front, and since when it runs', () => {
+  expect(parseNews('program 5 1798481542251|C:\\A game | x\\a.exe')).toEqual({ kind: 'program', pid: 5, startedAt: 1798481542251, path: 'C:\\A game | x\\a.exe' })
+  expect(parseNews('program 5 -|')).toEqual({ kind: 'program', pid: 5, path: '' })
+  expect(parseNews('program x 5|a')).toBeUndefined()
 })
 
 const compiler = join(process.env.SystemRoot ?? 'C:\\Windows', 'Microsoft.NET/Framework64/v4.0.30319/csc.exe')

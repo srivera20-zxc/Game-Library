@@ -201,6 +201,8 @@ export interface Settings {
   hiddenStores?: SyncedStore[]
   /** Play a short clip from the trailer above a game's details. Missing means yes. */
   animatedArt?: boolean
+  /** Cover the other monitors with black while a game fills one. Missing means no. */
+  focusMode?: boolean
   /** Look on GitHub for a new version of this app. Missing means yes. */
   checkUpdates?: boolean
   /** Missing until the user has chosen: Graphite, with its own accent. */

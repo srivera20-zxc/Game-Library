@@ -190,3 +190,16 @@ describe('judge', () => {
     expect(judge({ ...facts, helper: 'ended', gpu: 'nvidia' }).gpu).toEqual({ state: 'none' })
   })
 })
+
+describe('session playtime', () => {
+  it('counts from when the game started, also after the overlay came later', () => {
+    now = 90 * 60_000
+    hear(`program ${GAME} 60000|C:\\Game.exe`)
+    hear('program 8 -|')
+    expect(value('session')).toBe(89 * 60_000)
+    now += 60_000
+    expect(value('session')).toBe(90 * 60_000)
+    expect(measured.value('session', 8, 0)).toBeUndefined()
+    expect(measured.value('session', undefined, 0)).toBeUndefined()
+  })
+})

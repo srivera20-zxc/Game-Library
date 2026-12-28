@@ -3,6 +3,7 @@
 //
 // It writes one line for each piece of news, in UTF-8:
 //   front <pid> <1 when it fills its display> <x> <y> <width> <height>     or `front -`
+//   program <pid> <start, in ms since 1970, or ->|<file>      the program in front, always before its first `front`
 //   covered <0 or 1>                             whether the window in front is above the overlay
 //   rt <pid> <frame time in µs> ...|<program>        frames of a game that RivaTuner is in, the oldest first
 //   reflex <pid> <input> <simulation starts> <present starts> <graphics card ends> <frame time>      a new frame, in µs
@@ -16,6 +17,8 @@
 //   pace <ms>        how often to look
 //   cards <0 or 1>   whether to send `gpu`
 //
+// Its argument is the name of the recording. With `--front` instead, it says only `program` and `front`, and has no recording.
+//
 // It ends when nobody listens, or when its input closes. Then it also ends the recording, which would go on after a crash of the app.
 using System;
 using System.IO;
@@ -26,22 +29,24 @@ using System.Threading;
 static class Program {
   static volatile uint game, overlay;
   static volatile int pace = 100;
+  static string front;
+  static uint frontOf;
   static volatile bool cards;
 
   static int Main(string[] args) {
     if (args.Length != 1) return 2;
     var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { NewLine = "\n" };
+    if (args[0] == "--front") return OnlyFront(output);
     var trace = new Trace(args[0]);
     new Thread(() => { Hear(); trace.Control(Trace.Stop); Environment.Exit(0); }) { IsBackground = true }.Start();
     var windowsCards = new Cards();
     long heatAt = 0, cardAt = 0, gpuAt = 0;
     uint cardOf = 0;
-    string front = null, card = null, covered = null;
+    string card = null, covered = null;
     try {
       while (true) {
         long now = Environment.TickCount & int.MaxValue;
-        var window = Front.Look();
-        if (window != front) output.WriteLine(front = window);
+        TellFront(output);
         var above = Front.Covers(overlay) ? "covered 1" : "covered 0";
         if (above != covered) output.WriteLine(covered = above);
         Rivatuner.Frames(output);
@@ -64,6 +69,28 @@ static class Program {
       trace.Control(Trace.Stop);
       return 0;
     }
+  }
+
+  static int OnlyFront(TextWriter output) {
+    new Thread(() => { Hear(); Environment.Exit(0); }) { IsBackground = true }.Start();
+    try {
+      while (true) {
+        TellFront(output);
+        output.Flush();
+        Thread.Sleep(200);
+      }
+    } catch (IOException) {
+      return 0;
+    }
+  }
+
+  static void TellFront(TextWriter output) {
+    uint pid;
+    var window = Front.Look(out pid);
+    if (window == front) return;
+    if (pid != 0 && pid != frontOf) output.WriteLine(Programs.Line(pid));
+    frontOf = pid;
+    output.WriteLine(front = window);
   }
 
   static void Write(TextWriter output, string line) { if (line != null) output.WriteLine(line); }
@@ -120,12 +147,15 @@ static class Front {
     return false;
   }
 
-  public static string Look() {
+  public static string Look(out uint pid) {
     var window = GetForegroundWindow();
-    uint pid;
+    pid = 0;
     Rect r;
     var info = new Info { Size = Marshal.SizeOf(typeof(Info)) };
-    if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out pid) == 0 || !GetWindowRect(window, out r) || !GetMonitorInfo(MonitorFromWindow(window, 2), ref info)) return "front -";
+    if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out pid) == 0 || !GetWindowRect(window, out r) || !GetMonitorInfo(MonitorFromWindow(window, 2), ref info)) {
+      pid = 0;
+      return "front -";
+    }
     // Windows puts Store apps in a window of its own. The game is inside it.
     var name = new StringBuilder(64);
     if (GetClassNameW(window, name, name.Capacity) > 0 && name.ToString() == "ApplicationFrameWindow") {
