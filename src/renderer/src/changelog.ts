@@ -6,6 +6,10 @@ export interface Release {
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.10.1',
+    changes: ['Fix: in focus mode, a thin line of the background showed around the apps that stay visible.']
+  },
+  {
     version: '0.10.0',
     changes: [
       'Focus mode, in Settings: your other monitors go black while a game from your library fills one. Alt + Tab out of the game, or move the cursor onto a black monitor, to see them again.',

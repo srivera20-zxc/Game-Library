@@ -16,6 +16,9 @@ static class OpenWindows {
   [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr window, int index);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, StringBuilder name, int size);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr window, StringBuilder text, int size);
+  [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window, out Rect rect);
+  [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr window, ref Point point);
+  [StructLayout(LayoutKind.Sequential)] struct Point { public int X, Y; }
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int what, out int value, int size);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int what, out Rect value, int size);
   /// Of focus-screen.ts. The black itself hides nothing here.
@@ -46,11 +49,29 @@ static class OpenWindows {
       bool kept = keep.Contains(Name(pid));
       if (!kept && title == "" && (extra & (Tool | Unfocused)) != 0) continue;
       bool round = !IsZoomed(window) && (GetWindowLongW(window, -16) & 0x40000) != 0;
+      if (kept) TrimBorder(window, ref r);
       line.Append(kept ? ";k" : ";o").Append(round ? " 1 " : " 0 ").Append(r.L + " " + r.T + " " + (r.R - r.L) + " " + (r.B - r.T));
       if (kept) end = line.Length;
     }
     return "windows " + (playing ? "1" : "0") + line.ToString(0, end);
   }
+
+  /// Windows draws a thin line around a window, and what is behind the window can shine through it.
+  static void TrimBorder(IntPtr window, ref Rect r) {
+    Rect inside;
+    var corner = new Point();
+    if (!GetClientRect(window, out inside) || !ClientToScreen(window, ref corner)) return;
+    int left = Thin(corner.X - r.L), right = Thin(r.R - corner.X - inside.R), top = corner.Y - r.T;
+    r.L += left;
+    r.R -= right;
+    r.B -= Thin(r.B - corner.Y - inside.B);
+    // At the top, the line is above the title bar, or above the app's own drawing where that goes to the edge.
+    r.T += Thin(top) > 0 ? top : left;
+  }
+
+  /// Also at the largest scales. A wider part belongs to the window, for example a scroll bar.
+  const int Thickest = 6;
+  static int Thin(int width) { return width > 0 && width <= Thickest ? width : 0; }
 
   /// One line for each open app: `<file>|<name>`.
   public static void Apps(TextWriter output) {
