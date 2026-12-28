@@ -6,7 +6,7 @@ export interface Release {
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
   {
-    version: '0.8.3',
+    version: '0.9.0',
     changes: [
       'New stores: GOG, Ubisoft, EA and Battle.net. Their installed games show by themselves. Connect, in Settings, signs you in on the store’s own page to add the rest, after it tells you the risks. Disconnect deletes the saved sign-in.',
       'Each store has a switch in Settings, to hide the ones you do not use. Nothing is deleted.',
