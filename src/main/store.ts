@@ -3,7 +3,9 @@ import { mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parseLayouts, upgradeOverlay } from '../shared/overlay'
 import { isAccent, isThemeChoice } from '../shared/themes'
-import type { Access, InstalledGame, LibraryGame, Settings, StoreId } from '../shared/types'
+import type { Access, InstalledGame, LibraryGame, Settings, StoreId, SyncedStore } from '../shared/types'
+import type { AddedGame } from './added/added-games'
+import { isLocalProgram } from './added/folder'
 import { parseHdrRecord, type HdrRecord } from './hdr/record'
 import { isGameId } from './ids'
 import type { FirstSeen } from './library'
@@ -28,7 +30,7 @@ export interface StoreData {
   firstSeen?: FirstSeen
 }
 
-const STORE_NAMES: Record<StoreId, string> = { steam: 'Steam', epic: 'Epic', xbox: 'Xbox and Game Pass' }
+const STORE_NAMES: Record<SyncedStore, string> = { steam: 'Steam', epic: 'Epic', xbox: 'Xbox and Game Pass' }
 
 export const DEFAULT_SETTINGS: Settings = { market: 'US', language: 'en-us', hdrOffAfter: true, gameLengths: true }
 
@@ -146,7 +148,9 @@ async function renameWithRetry(from: string, to: string): Promise<void> {
 
 export interface AppStore {
   /** One file per store, so a damaged file or failed write affects only that store. */
-  library: Record<StoreId, JsonFile<StoreData>>
+  library: Record<SyncedStore, JsonFile<StoreData>>
+  /** Games the user added from a program. */
+  added: JsonFile<AddedGame[]>
   userData: JsonFile<UserData>
   settings: JsonFile<Settings>
   /** null when there is none. Losing it only means downloading it again. */
@@ -168,7 +172,8 @@ export interface AppStore {
 }
 
 export function openStore(directory: string): AppStore {
-  const libraryFile = (store: StoreId) =>
+  const added = new JsonFile<AddedGame[]>(join(directory, 'added-games.json'), parseAdded, () => [], 'the games you added')
+  const libraryFile = (store: SyncedStore) =>
     new JsonFile(join(directory, `library-${store}.json`), (raw) => parseStoreData(raw, store), emptyStoreData, `your ${STORE_NAMES[store]} games`)
   const library = { steam: libraryFile('steam'), epic: libraryFile('epic'), xbox: libraryFile('xbox') }
   const userData = new JsonFile<UserData>(join(directory, 'user-data.json'), parseUserData, emptyUserData, 'your favourites, finished games and collections')
@@ -195,9 +200,10 @@ export function openStore(directory: string): AppStore {
   const hdr = new JsonFile<HdrRecord | null>(join(directory, 'hdr.json'), parseHdrRecord, () => null, 'the HDR state')
   const playtime = new JsonFile<PlaytimeRecord>(join(directory, 'playtime.json'), parsePlaytime, emptyPlaytime, 'the hours that this app counted')
   const window = new JsonFile<WindowState | null>(join(directory, 'window.json'), parseWindowState, () => null, 'the window position')
-  const userFiles = [...Object.values(library), userData, settings]
+  const userFiles = [...Object.values(library), added, userData, settings]
   return {
     library,
+    added,
     userData,
     settings,
     gamePass,
@@ -262,6 +268,11 @@ function parseStoreData(raw: unknown, store: StoreId): StoreData | undefined {
   return libraryOk && installedOk && restOk && seenOk ? (raw as unknown as StoreData) : undefined
 }
 
+function parseAdded(raw: unknown): AddedGame[] | undefined {
+  const ok = Array.isArray(raw) && raw.every((game) => isStoredGame(game, 'other') && isObject(game.launch) && isLocalProgram(game.launch.exe))
+  return ok ? (raw as AddedGame[]) : undefined
+}
+
 function parseCatalogue(raw: unknown): XboxCatalogue | undefined {
   if (!isObject(raw) || typeof raw.key !== 'string' || typeof raw.at !== 'number') return undefined
   const ok = Array.isArray(raw.games) && raw.games.every((game) => isStoredGame(game, 'xbox') && game.access === 'gamepass')
@@ -294,6 +305,7 @@ function parseSettings(raw: unknown): Settings | undefined {
     ...(raw.minimiseToTray === true && { minimiseToTray: true }),
     ...(raw.gamePassCatalogue === false && { gamePassCatalogue: false }),
     ...(raw.checkUpdates === false && { checkUpdates: false }),
+    ...(raw.animatedArt === true && { animatedArt: true }),
     ...(isThemeChoice(raw.theme) && { theme: raw.theme }),
     ...(isAccent(raw.accent) && { accent: raw.accent }),
     ...(overlay && { overlay }),

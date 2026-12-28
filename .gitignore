@@ -21,6 +21,8 @@ steam-lengths.json
 gamepass-catalogue.json
 xbox-sizes.json
 window.json
+added-games.json
+playtime.json
 
 *.log
 .claude/*

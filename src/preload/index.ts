@@ -12,6 +12,13 @@ const call =
 const api: LibraryApi = {
   getSnapshot: call('getSnapshot'),
   sync: call('sync'),
+  pickGame: call('pickGame'),
+  findClip: call('findClip'),
+  findOnSteam: call('findOnSteam'),
+  addGame: call('addGame'),
+  editAddedGame: call('editAddedGame'),
+  locateAddedGame: call('locateAddedGame'),
+  removeAddedGame: call('removeAddedGame'),
   updateGames: call('updateGames'),
   createCollection: call('createCollection'),
   updateCollection: call('updateCollection'),

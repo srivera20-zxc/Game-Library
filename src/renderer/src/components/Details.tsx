@@ -18,10 +18,14 @@ interface Props {
   /** `from`: the collections that turn it on. `own`: this game goes against them. */
   hdr: { on: boolean; from: string[]; own: boolean }
   running: boolean
+  /** Only when the user wants moving pictures. */
+  findClip?: (gameId: string) => Promise<string | undefined>
   now: number
   busy: boolean
   onAction: (action: GameAction) => void
   onUninstall: () => void
+  /** Only for a game that the user added. */
+  added?: { onLocate: () => void; onChange: () => void; onRemove: () => void }
   onFlag: (flag: Flag, on: boolean) => void
   onHdr: (on: boolean) => void
   onRemove: (collection: Collection) => void
@@ -30,14 +34,14 @@ interface Props {
 }
 
 export function Details(props: Props) {
-  const { game, data, status, hdr, running, now, onAction, onFlag } = props
+  const { game, data, status, hdr, running, now, added, onAction, onFlag } = props
   const store = STORES[game.store]
   const genres = (game.genres ?? []).filter(isGenre)
 
   return (
     <aside className="details" aria-label={`Details for ${game.title}`}>
       <div className="details-top">
-        <Hero game={game} />
+        <Hero game={game} findClip={props.findClip} />
         <button type="button" className="icon-button details-close" aria-label="Close details" title="Close" onClick={props.onClose}><Icon name="close" /></button>
       </div>
       <div className="details-body">
@@ -48,22 +52,25 @@ export function Details(props: Props) {
         </p>
 
         <div className="details-actions">
-          <button type="button" className="button primary details-main" disabled={props.busy} title={running ? 'This game is open. Click to ask the store to open it again.' : undefined} onClick={() => onAction(game.installed ? 'play' : 'install')}>
-            <Icon name={game.installed ? 'play' : 'installed'} />
-            {running ? 'Running' : game.installed ? 'Play' : 'Install'}
+          <button type="button" className="button primary details-main" disabled={props.busy} title={running ? `This game is open. Click to ${added ? 'start it' : 'ask the store to open it'} again.` : undefined} onClick={() => (added && !game.installed ? added.onLocate() : onAction(game.installed ? 'play' : 'install'))}>
+            <Icon name={game.installed ? 'play' : added ? 'search' : 'installed'} />
+            {running ? 'Running' : game.installed ? 'Play' : added ? 'Find the program' : 'Install'}
           </button>
           <button type="button" className="button square" aria-pressed={data.favourite === true} aria-label="Favourite" title={data.favourite ? 'Remove from favourites' : 'Add to favourites'} onClick={() => onFlag('favourite', !data.favourite)}>
             <Icon name="star" />
           </button>
-          <button type="button" className="button square" aria-label="Open store page" title="Open store page" onClick={() => onAction('openStorePage')}>
-            <Icon name="open" />
-          </button>
+          {(!added || game.launch?.steamAppId) && (
+            <button type="button" className="button square" aria-label="Open store page" title={added ? 'Open its page on Steam' : 'Open store page'} onClick={() => onAction('openStorePage')}>
+              <Icon name="open" />
+            </button>
+          )}
           <Menu
             label="More actions"
             items={[
               ...(game.installPath ? [{ label: 'Open folder', onSelect: () => onAction('openFolder') }] : []),
               { label: data.hidden ? 'Show in library' : 'Hide from library', onSelect: () => onFlag('hidden', !data.hidden) },
-              ...(game.installed ? [{ label: `Uninstall in ${store.uninstalls.replace('the ', '')}`, onSelect: props.onUninstall }] : [])
+              ...(added ? [{ label: 'Change name or cover', onSelect: added.onChange }, { label: 'Choose another program', onSelect: added.onLocate }, { label: 'Remove from library', onSelect: added.onRemove }] : []),
+              ...(game.installed && !added ? [{ label: `Uninstall in ${store.uninstalls.replace('the ', '')}`, onSelect: props.onUninstall }] : [])
             ]}
           />
         </div>
@@ -71,6 +78,7 @@ export function Details(props: Props) {
           <Icon name="flag" />
           {data.finished ? 'Finished' : 'Mark as finished'}
         </button>
+        {added && !game.installed && <p className="note">The program is not where it was. If you moved the game, choose it again. Its hours and collections stay.</p>}
         {status?.launcherInstalled === false && (
           <p className="note">{capitalise(store.launcher)} was not found on this PC. You need it to install or play this game.</p>
         )}

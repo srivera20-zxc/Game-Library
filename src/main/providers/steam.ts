@@ -53,6 +53,9 @@ export interface SteamStoreItem {
   vr?: VrSupport
   /** Developers and publishers. */
   companies?: string[]
+  description?: string
+  /** The year it came out. */
+  year?: number
 }
 
 export function parseSteamManifest(text: string): SteamManifest {
@@ -127,12 +130,19 @@ export function mapSteamStoreItems(response: unknown): Map<string, SteamStoreIte
             vr: steamVr([...asArray(asObject(item.categories).supported_player_categoryids), ...asArray(asObject(item.categories).feature_categoryids)]),
             companies: ['developers', 'publishers'].flatMap((role) =>
               asArray(asObject(item.basic_info)[role]).flatMap((company) => asText(asObject(company).name) ?? [])
-            )
+            ),
+            description: asText(asObject(item.basic_info).short_description),
+            year: yearOf(asObject(item.release))
           }
         : {}
     )
   }
   return items
+}
+
+function yearOf({ steam_release_date: here, original_release_date: first }: Record<string, unknown>): number | undefined {
+  const seconds = asCount(first) || asCount(here)
+  return seconds ? new Date(seconds * 1000).getUTCFullYear() : undefined
 }
 
 /** Public names, types, tags, player modes, companies and art. Sends only app ids. Batches that fail are left out of the result. */
@@ -157,7 +167,7 @@ export async function fetchSteamStoreItems(
 }
 
 /** Tag names by id, or an empty map when Steam did not answer. */
-async function fetchSteamTagNames(system: System): Promise<Map<number, string>> {
+export async function fetchSteamTagNames(system: System): Promise<Map<number, string>> {
   try {
     const answer = asObject(await fetchJson(system, TAG_LIST, { attempts: 2, timeoutMs: 8_000 }))
     return new Map(
@@ -213,7 +223,7 @@ function kindOf(type: number | undefined): Game['kind'] {
   return PLAYED_TYPES.includes(type) ? 'game' : EXTRA_TYPES.includes(type) ? 'extra' : undefined
 }
 
-function detailsOf(item: SteamStoreItem | undefined, tagNames: ReadonlyMap<number, string>): Pick<LibraryGame, 'genres' | 'modes' | 'vr' | 'indie'> {
+export function detailsOf(item: SteamStoreItem | undefined, tagNames: ReadonlyMap<number, string>): Pick<LibraryGame, 'genres' | 'modes' | 'vr' | 'indie'> {
   // Players tag tools as games for fun.
   if (!item?.tags || item.type === STORE_TYPE_SOFTWARE) return {}
   return {

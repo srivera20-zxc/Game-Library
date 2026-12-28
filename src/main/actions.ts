@@ -1,6 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { win32 } from 'node:path'
 import type { Game, GameAction, Result, StoreId } from '../shared/types'
+import { isLocalProgram } from './added/folder'
 import { describeError } from './errors'
 
 export type ActionTarget =
@@ -8,6 +9,7 @@ export type ActionTarget =
   | { kind: 'uri'; uri: string; needsLauncher: boolean; /** Opened when the launcher is not on this PC. */ website?: string; note?: string }
   | { kind: 'xboxApp'; appId: string }
   | { kind: 'folder'; path: string }
+  | { kind: 'program'; path: string }
 
 export type TargetResult = { ok: true; target: ActionTarget } | { ok: false; error: string }
 
@@ -96,6 +98,12 @@ const LINKS: Record<StoreId, (game: Game, action: LinkAction, epicPage?: string)
         if (packageOk) return link(`ms-windows-store://pdp/?PFN=${packageName}`)
         return fail(`The Microsoft Store page for ${title} is not known.`)
     }
+  },
+
+  other: ({ title, launch }, action) => {
+    if (action === 'play') return isLocalProgram(launch?.exe) ? { ok: true, target: { kind: 'program', path: launch.exe } } : fail(`The program for ${title} is not known.`)
+    if (action === 'openStorePage') return STEAM_APP_ID.test(launch?.steamAppId ?? '') ? link(`https://store.steampowered.com/app/${launch?.steamAppId}`) : fail(`${title} has no store page.`)
+    return fail(`You added ${title} yourself, so no store can do this.`)
   }
 }
 
@@ -104,6 +112,8 @@ export interface ActionSystem {
   openUri(uri: string): Promise<void>
   startXboxApp(appId: string): Promise<void>
   openFolder(path: string): Promise<void>
+  /** Starts a program as if the user had opened it in Explorer. */
+  startProgram(path: string): Promise<void>
   isLauncherInstalled(store: StoreId): Promise<boolean>
   /** The name of a game's page in Epic's store, for example `borderlands-3`. */
   epicPage?(namespace: string): Promise<string | undefined>
@@ -114,7 +124,8 @@ export interface ActionSystem {
 const LAUNCHER_NAME: Record<StoreId, string> = {
   steam: 'Steam',
   epic: 'The Epic Games Launcher',
-  xbox: 'The Xbox app'
+  xbox: 'The Xbox app',
+  other: 'The program'
 }
 
 export async function runAction(game: Game, action: GameAction, system: ActionSystem): Promise<Result> {
@@ -144,6 +155,11 @@ export async function runAction(game: Game, action: GameAction, system: ActionSy
         await prepare()
         await system.startXboxApp(target.appId)
         break
+      case 'program':
+        if (!(await isFile(target.path))) return { ok: false, error: `The program for ${game.title} is no longer there. Open its details and choose Find the program.` }
+        await prepare()
+        await system.startProgram(target.path)
+        break
       case 'folder':
         if (!(await isDirectory(target.path))) {
           return { ok: false, error: `The install folder for ${game.title} no longer exists.` }
@@ -159,6 +175,8 @@ export async function runAction(game: Game, action: GameAction, system: ActionSy
     return { ok: false, error: `Windows could not open this. ${describeError(error)}` }
   }
 }
+
+const isFile = (path: string): Promise<boolean> => stat(path).then((info) => info.isFile(), () => false)
 
 async function isDirectory(path: string): Promise<boolean> {
   try {

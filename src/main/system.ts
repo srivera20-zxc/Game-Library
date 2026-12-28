@@ -8,6 +8,12 @@ import { readRegistry, realSystem } from './providers/system'
 export const windowsRegion = (): Promise<string | undefined> =>
   readRegistry(realSystem.run, 'HKCU\\Control Panel\\International\\Geo', 'Name').catch(() => undefined)
 
+/** Windows starts a program in its own folder this way, and asks when it needs administrator rights. */
+const openPath = async (path: string): Promise<void> => {
+  const error = await shell.openPath(path)
+  if (error) throw new Error(error)
+}
+
 export const windowsSystem: Omit<ActionSystem, 'isLauncherInstalled'> = {
   openUri: (uri) => shell.openExternal(uri),
   startXboxApp: (appId) =>
@@ -18,8 +24,6 @@ export const windowsSystem: Omit<ActionSystem, 'isLauncherInstalled'> = {
       child.once('spawn', resolve)
       child.once('error', reject)
     }),
-  openFolder: async (path) => {
-    const error = await shell.openPath(path)
-    if (error) throw new Error(error)
-  }
+  openFolder: openPath,
+  startProgram: openPath
 }

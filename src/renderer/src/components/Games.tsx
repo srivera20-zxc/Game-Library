@@ -38,6 +38,8 @@ interface Props {
   onMenu: (game: Game, anchor: Anchor) => void
   onSort: (sort: Sort) => void
   onOpen: (id: string) => void
+  /** A double click. */
+  onPlay: (game: Game) => void
   onFavourite: (game: Game) => void
   /** Missing where a middle click does nothing. */
   onMiddleClick?: (game: Game) => void
@@ -48,7 +50,7 @@ export function Installed({ game, running }: { game: Game; running: boolean }) {
   return game.installed && <span className="installed"><Icon name="check" /><span>Installed</span></span>
 }
 
-export function Games({ label, resetKey, games, userData, withHdr, running, layout, coverSize, onCoverSize, sort, now, openId, selection, onSelection, onMenu, onSort, onOpen, onFavourite, onMiddleClick }: Props) {
+export function Games({ label, resetKey, games, userData, withHdr, running, layout, coverSize, onCoverSize, sort, now, openId, selection, onSelection, onMenu, onSort, onOpen, onPlay, onFavourite, onMiddleClick }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState({ width: 0, height: 0 })
@@ -207,6 +209,23 @@ export function Games({ label, resetKey, games, userData, withHdr, running, layo
     } else if (openId) onOpen(games[next]!.id)
   }
 
+  // The first click opens the details, which moves the games. So the second one can land on another game or on a button.
+  const firstClick = useRef<Game>(undefined)
+  const play = useRef(onPlay)
+  play.current = onPlay
+  useEffect(() => {
+    const listener = (event: MouseEvent) => {
+      if (event.detail < 2) firstClick.current = undefined
+      else if (firstClick.current) {
+        event.preventDefault()
+        event.stopPropagation()
+        if (event.detail === 2) play.current(firstClick.current)
+      }
+    }
+    window.addEventListener('click', listener, true)
+    return () => window.removeEventListener('click', listener, true)
+  }, [])
+
   const cellProps = (game: Game, index: number) => ({
     'data-active': index === active,
     'aria-selected': selection ? selection.ids.has(game.id) : game.id === openId,
@@ -214,7 +233,10 @@ export function Games({ label, resetKey, games, userData, withHdr, running, layo
     onClick: (event: React.MouseEvent) => {
       setActiveId(game.id)
       if (selection || event.ctrlKey || event.metaKey || event.shiftKey) select(game.id, event.shiftKey)
-      else onOpen(game.id)
+      else {
+        if (event.detail === 1) firstClick.current = game
+        onOpen(game.id)
+      }
     },
     onMouseDown: (event: React.MouseEvent) => {
       if (event.button !== 1 || !onMiddleClick) return

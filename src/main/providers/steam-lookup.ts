@@ -154,6 +154,8 @@ export class SteamLookup {
   /** The game's number on Steam, when it is known. */
   appIdOf(game: Game): string | undefined {
     if (game.store === 'steam') return game.storeGameId
+    // The user chose this one.
+    if (game.store === 'other') return game.launch?.steamAppId
     return mayLookUp(game) ? this.saved.matches[game.id]?.match?.appId : undefined
   }
 

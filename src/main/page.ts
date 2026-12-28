@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { extname, join, resolve, sep } from 'node:path'
 import { app, protocol, session } from 'electron'
+import { TRAILER_HOST } from '../shared/trailers'
 
 /** The built interface is served from its own scheme, which gives it a real origin and response headers. */
 const SCHEME = 'app'
@@ -28,6 +29,7 @@ function contentSecurityPolicy(): string {
     `script-src 'self'${inline}`,
     `style-src 'self'${inline}`,
     "img-src 'self' https: data:",
+    `media-src ${TRAILER_HOST}`,
     "font-src 'self'",
     `connect-src 'self'${socket}`,
     "base-uri 'none'",

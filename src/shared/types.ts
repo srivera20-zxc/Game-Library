@@ -7,7 +7,10 @@ import type { OverlayConfig, OverlayLayout, OverlayState } from './overlay'
 import type { SourceCheck, SourceFix } from './sources'
 import type { Accent, ThemeChoice } from './themes'
 
-export type StoreId = 'steam' | 'epic' | 'xbox'
+/** `other`: added by the user from a program on this PC. */
+export type StoreId = SyncedStore | 'other'
+/** The stores that the app imports from. */
+export type SyncedStore = 'steam' | 'epic' | 'xbox'
 
 /**
  * owned: in the user's account library.
@@ -33,7 +36,7 @@ export interface Game {
   /** `${store}:${storeGameId}`, for example `steam:570`. Stable across syncs. */
   id: string
   store: StoreId
-  /** Steam appid, Epic appName, or Microsoft Store product id (package family name if unknown). */
+  /** Steam appid, Epic appName, Microsoft Store product id (package family name if unknown), or a made-up one for an added game. */
   storeGameId: string
   title: string
   access: Access
@@ -75,6 +78,10 @@ export interface Game {
     applicationId?: string
     epicNamespace?: string
     epicCatalogItemId?: string
+    /** The program of an added game. */
+    exe?: string
+    /** The same game on Steam, where an added game has its details from. */
+    steamAppId?: string
   }
 }
 
@@ -179,6 +186,8 @@ export interface Settings {
   minimiseToTray?: boolean
   /** Show and update the Game Pass catalogue. Its games on this PC always show. Missing means yes. */
   gamePassCatalogue?: boolean
+  /** Play a short clip from the trailer above a game's details. Missing means no. */
+  animatedArt?: boolean
   /** Look on GitHub for a new version of this app. Missing means yes. */
   checkUpdates?: boolean
   /** Missing until the user has chosen: Graphite, with its own accent. */
@@ -214,8 +223,38 @@ export interface AppUpdate {
 
 export type ConnectionState = 'connected' | 'disconnected' | 'expired' | 'not-required'
 
+/** A game in Steam's public store that an added program could be. */
+export interface SteamOption {
+  appId: string
+  title: string
+  year?: number
+  company?: string
+  coverUrl?: string
+}
+
+/** A program the user chose, before it is added. */
+export interface PickedGame {
+  /** Stands for the program. The interface cannot name a path itself. */
+  token: string
+  file: string
+  folder: string
+  /** The best guess. */
+  title: string
+  options: SteamOption[]
+  /** The first option fits exactly. */
+  sure: boolean
+  /** The id of a game from a store that this program belongs to. */
+  already?: string
+  /** Steam did not answer. */
+  offline?: true
+}
+
+export type PickResult = { ok: true; note?: string; picked?: PickedGame } | { ok: false; error: string }
+export type SearchResult = { ok: true; options: SteamOption[] } | { ok: false; error: string }
+export type AddResult = { ok: true; note?: string; id: string } | { ok: false; error: string }
+
 export interface StoreStatus {
-  store: StoreId
+  store: SyncedStore
   connection: ConnectionState
   /** Display name only. */
   accountName?: string
@@ -262,7 +301,20 @@ export type Result = { ok: true; note?: string } | { ok: false; error: string }
 export interface LibraryApi {
   getSnapshot(): Promise<LibrarySnapshot>
   /** Rescans this PC and syncs online libraries. Omit `store` for all. */
-  sync(store?: StoreId): Promise<Result>
+  sync(store?: SyncedStore): Promise<Result>
+  /** The address of a short silent clip of the game. undefined when there is none, or the user has not turned this on. */
+  findClip(gameId: string): Promise<string | undefined>
+  /** Asks for a program on this PC and works out which game it is. Nothing is added yet. */
+  pickGame(): Promise<PickResult>
+  /** Looks up a title in Steam's public store. */
+  findOnSteam(title: string): Promise<SearchResult>
+  /** Adds the program from `pickGame`. `appId`: the game on Steam to take the cover and details from. */
+  addGame(token: string, title: string, appId?: string): Promise<AddResult>
+  editAddedGame(gameId: string, title: string, appId?: string): Promise<Result>
+  /** Asks for the program again, for a game that was moved. */
+  locateAddedGame(gameId: string): Promise<Result>
+  /** Takes it out of the library. Its files stay. */
+  removeAddedGame(gameId: string): Promise<Result>
   updateGames(gameIds: string[], change: UserDataChange): Promise<Result>
   createCollection(collection: Collection): Promise<Result>
   /** Replaces the collection called `name`. A new name also moves the games added by hand. */
@@ -299,7 +351,7 @@ export interface LibraryApi {
 
 /** Every importer implements this. Methods throw on failure; the caller keeps the last good data. */
 export interface Provider {
-  store: StoreId
+  store: SyncedStore
   isLauncherInstalled(): Promise<boolean>
   scanInstalled(): Promise<InstalledGame[]>
   /** Returns null when there is no source yet: no Steam key, or no Epic launcher list. */

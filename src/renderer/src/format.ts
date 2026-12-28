@@ -13,10 +13,12 @@ interface StoreText {
 export const STORES: Record<StoreId, StoreText> = {
   steam: { name: 'Steam', launcher: 'Steam', installs: 'Steam', uninstalls: 'Steam' },
   epic: { name: 'Epic', launcher: 'the Epic Games Launcher', installs: 'the Epic Games Launcher', uninstalls: 'the Epic Games Launcher' },
-  xbox: { name: 'Xbox', launcher: 'the Xbox app', installs: 'the Microsoft Store', uninstalls: 'Windows settings' }
+  xbox: { name: 'Xbox', launcher: 'the Xbox app', installs: 'the Microsoft Store', uninstalls: 'Windows settings' },
+  // The app offers neither for these.
+  other: { name: 'Added by you', launcher: 'the program', installs: 'the program', uninstalls: 'Windows settings' }
 }
 export const capitalise = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
-export const STORE_IDS: StoreId[] = ['steam', 'epic', 'xbox']
+export const STORE_IDS: StoreId[] = ['steam', 'epic', 'xbox', 'other']
 
 export const storeLabel = (game: Pick<Game, 'store' | 'access'>): string =>
   game.access === 'gamepass' ? 'Game Pass' : STORES[game.store].name

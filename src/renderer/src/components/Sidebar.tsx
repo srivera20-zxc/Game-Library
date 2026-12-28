@@ -40,6 +40,9 @@ interface Props {
   onOverlay: () => void
   onVersion: () => void
   onSync: () => void
+  onAdd: () => void
+  /** The user is choosing a program, or it is being looked up. */
+  adding: boolean
   /** Missing when DLSS 5 Manager is not on this PC. */
   onDlssManager: (() => void) | undefined
   onCreate: (gamePass: boolean) => void
@@ -48,7 +51,7 @@ interface Props {
   onDelete: (collection: Collection) => void
 }
 
-export function Sidebar({ view, counts, collections, catalogue, members, statuses, now, version, update, onUpdate, onView, onSettings, onOverlay, onVersion, onSync, onDlssManager, onCreate, onEdit, onRename, onDelete }: Props) {
+export function Sidebar({ view, counts, collections, catalogue, members, statuses, now, version, update, onUpdate, onView, onSettings, onOverlay, onVersion, onSync, onAdd, adding, onDlssManager, onCreate, onEdit, onRename, onDelete }: Props) {
   const item = (target: View, label: string, icon: IconName, count: number, hint = label) => {
     const current = typeof view !== 'string' && view.kind === target.kind && (view.kind !== 'collection' || view.name === label)
     return (
@@ -111,6 +114,10 @@ export function Sidebar({ view, counts, collections, catalogue, members, statuse
         <button type="button" className="nav-item" aria-current={view === 'overlay' ? 'page' : undefined} onClick={onOverlay}>
           <Icon name="gauge" />
           <span className="nav-label">Performance overlay</span>
+        </button>
+        <button type="button" className="nav-item" title="Add a game that is not from Steam, Epic or Xbox" disabled={adding} onClick={onAdd}>
+          <Icon name="plus" />
+          <span className="nav-label">{adding ? 'Adding a game' : 'Add a game'}</span>
         </button>
         <button type="button" className="nav-item" onClick={onSync} disabled={syncing}>
           <Icon name="sync" className={syncing ? 'spinning' : ''} />

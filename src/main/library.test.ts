@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Game, InstalledGame, LibraryGame, LibrarySnapshot, Provider, Settings, StoreId } from '../shared/types'
+import type { Game, InstalledGame, LibraryGame, LibrarySnapshot, Provider, Settings, SyncedStore } from '../shared/types'
 import { AppLibrary, type AppLibraryOptions } from './app-library'
 import type { SteamKeyController } from './auth-contract'
 import { isNeverPlayed } from '../shared/collections'
@@ -86,7 +86,7 @@ describe('merging library and installed games', () => {
 })
 
 /** A store whose answers each test controls. */
-function fakeProvider(store: StoreId) {
+function fakeProvider(store: SyncedStore) {
   const provider = {
     store,
     isLauncherInstalled: vi.fn(async () => true),
@@ -122,7 +122,7 @@ describe('syncing', () => {
   let xbox: ReturnType<typeof fakeProvider>
   let time: Date
   let region: string | undefined
-  let settled: (store: StoreId) => void
+  let settled: (store: SyncedStore) => void
   const steamKey = {
     getStatus: vi.fn<SteamKeyController['getStatus']>(async () => ({ connection: 'connected', accountName: 'Player' })),
     setKey: vi.fn<SteamKeyController['setKey']>(async () => ({ ok: true })),
@@ -141,7 +141,7 @@ describe('syncing', () => {
       store: openStore(directory),
       providers: [steam, epic, xbox],
       steamKey,
-      system: { openUri, startXboxApp: nothing, openFolder: nothing },
+      system: { openUri, startXboxApp: nothing, openFolder: nothing, startProgram: nothing },
       region: async () => region,
       now: () => time,
       watcher: (onSettled) => {
@@ -149,7 +149,7 @@ describe('syncing', () => {
         return new LauncherWatcher(onSettled)
       }
     })
-  const status = (snapshot: LibrarySnapshot, store: StoreId) => snapshot.statuses.find((entry) => entry.store === store)!
+  const status = (snapshot: LibrarySnapshot, store: SyncedStore) => snapshot.statuses.find((entry) => entry.store === store)!
 
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), 'game-library-'))
@@ -561,7 +561,7 @@ describe('watching launcher files', () => {
   function watching(paths: string[]) {
     const existing = new Set(paths)
     const handlers = new Map<string, { change: () => void; gone: () => void }>()
-    const settled: StoreId[] = []
+    const settled: SyncedStore[] = []
     const watcher = new LauncherWatcher(
       (store) => settled.push(store),
       (path, change, gone) => {

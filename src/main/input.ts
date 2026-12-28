@@ -1,7 +1,7 @@
 import { parseCollection, parseCollectionName } from '../shared/collections'
 import { parseLayouts, parseOverlay } from '../shared/overlay'
 import { isAccent, isThemeChoice } from '../shared/themes'
-import type { Collection, GameAction, Settings, StoreId, UserDataChange } from '../shared/types'
+import type { Collection, GameAction, Settings, SyncedStore, UserDataChange } from '../shared/types'
 import { isGameId, isStoreId } from './ids'
 import { isLanguage, isMarket } from './store'
 
@@ -12,7 +12,7 @@ const ACTIONS: readonly GameAction[] = ['play', 'install', 'uninstall', 'openFol
 const MAX_GAMES = 5000
 const MAX_NAMES = 200
 
-export function readStore(value: unknown): StoreId {
+export function readStore(value: unknown): SyncedStore {
   if (!isStoreId(value)) throw new InvalidInput('Unknown store.')
   return value
 }
@@ -25,6 +25,24 @@ export function readGameId(value: unknown): string {
 export function readAction(value: unknown): GameAction {
   if (!(ACTIONS as readonly unknown[]).includes(value)) throw new InvalidInput('Unknown action.')
   return value as GameAction
+}
+
+/** A title as the user wants to see it. */
+export function readTitle(value: unknown): string {
+  const title = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : ''
+  if (!title || title.length > 120 || /[\x00-\x1f]/.test(title)) throw new InvalidInput('The name needs 1 to 120 characters.')
+  return title
+}
+
+export function readAppId(value: unknown): string | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || !/^[1-9]\d{0,9}$/.test(value)) throw new InvalidInput('Unknown game on Steam.')
+  return value
+}
+
+export function readToken(value: unknown): string {
+  if (typeof value !== 'string' || value.length > 64) throw new InvalidInput('Choose the program again.')
+  return value
 }
 
 export function readCollectionName(value: unknown): string {
@@ -59,7 +77,7 @@ export function readUserDataChange(value: unknown): UserDataChange {
   return change
 }
 
-const SWITCHES = ['startInTray', 'closeToTray', 'minimiseToTray', 'checkUpdates', 'gamePassCatalogue'] as const
+const SWITCHES = ['startInTray', 'closeToTray', 'minimiseToTray', 'checkUpdates', 'gamePassCatalogue', 'animatedArt'] as const
 
 export function readSettingsPatch(value: unknown): Partial<Settings> {
   const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, overlay, overlayLayouts, ...switches } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', 'overlay', 'overlayLayouts', ...SWITCHES])

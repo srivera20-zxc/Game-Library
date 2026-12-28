@@ -1,5 +1,5 @@
 import { realpathSync, watch } from 'node:fs'
-import type { Provider, StoreId } from '../shared/types'
+import type { Provider, SyncedStore } from '../shared/types'
 
 const QUIET_MS = 1_500
 /** Launchers write constantly during a download, so do not wait for silence forever. */
@@ -23,12 +23,12 @@ export const watchPath: WatchPath = (path, onChange, onGone) => {
 
 /** Watches launcher files and asks for a rescan once they settle. */
 export class LauncherWatcher {
-  private readonly watched = new Map<StoreId, Map<string, Closable>>()
-  private readonly pending = new Map<StoreId, { timer: NodeJS.Timeout; since: number }>()
+  private readonly watched = new Map<SyncedStore, Map<string, Closable>>()
+  private readonly pending = new Map<SyncedStore, { timer: NodeJS.Timeout; since: number }>()
   private closed = false
 
   constructor(
-    private readonly onSettled: (store: StoreId) => void,
+    private readonly onSettled: (store: SyncedStore) => void,
     private readonly open: WatchPath = watchPath
   ) {}
 
@@ -75,7 +75,7 @@ export class LauncherWatcher {
     this.watched.clear()
   }
 
-  private changed(store: StoreId): void {
+  private changed(store: SyncedStore): void {
     if (this.closed) return
     const waiting = this.pending.get(store)
     if (waiting) clearTimeout(waiting.timer)

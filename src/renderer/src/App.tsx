@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { collectionMembers, createMatcher, isExcluded, isGamePass, reasons, rulesOf, sameName, startOfDay, type Automatic } from '../../shared/collections'
 import { isExtra } from '../../shared/extras'
-import type { Collection, Game, GameAction, LibraryApi, LibrarySnapshot, Result } from '../../shared/types'
+import type { Collection, Game, GameAction, LibraryApi, LibrarySnapshot, PickedGame, Result } from '../../shared/types'
 import { CollectionEditor } from './components/CollectionEditor'
+import { AddGame } from './components/AddGame'
 import { Changelog } from './components/Changelog'
 import { UpdateDialog } from './components/Update'
 import { ExcludedGames } from './components/ExcludedGames'
@@ -60,6 +61,9 @@ type OpenDialog =
   | { kind: 'rename'; collection: Collection }
   | { kind: 'delete'; collection: Collection }
   | { kind: 'uninstall'; game: Game }
+  | { kind: 'addGame'; picked: PickedGame }
+  | { kind: 'changeAdded'; game: Game }
+  | { kind: 'removeAdded'; game: Game }
   | { kind: 'changelog' }
   | { kind: 'update' }
   /** `games`: as they were when it opened, so that a sync does not change them during the spin. */
@@ -306,6 +310,32 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     }
     void run(`action:${game.id}`, () => api.runAction(game.id, action), messages[action])
   }
+  /** Choosing the program and looking it up is one step for the user. */
+  const addGame = () => void run('addGame', async () => {
+    const result = await api.pickGame()
+    if (result.ok && result.picked) setDialog({ kind: 'addGame', picked: result.picked })
+    return result
+  })
+  const saveAdded = async (picked: PickedGame, title: string, appId?: string) => {
+    const result = await api.addGame(picked.token, title, appId)
+    if (!result.ok) return result.error
+    closeDialog()
+    goTo({ kind: 'library' })
+    setOpenId(result.id)
+    void run('added', async () => ({ ok: true }), `${title} was added.`)
+    return undefined
+  }
+  const saveChanged = async (game: Game, title: string, appId?: string) => {
+    const result = await api.editAddedGame(game.id, title, appId)
+    if (!result.ok) return result.error
+    closeDialog()
+    return undefined
+  }
+  const addedActions = (game: Game) => game.store !== 'other' ? undefined : {
+    onLocate: () => void run(`action:${game.id}`, () => api.locateAddedGame(game.id)),
+    onChange: () => setDialog({ kind: 'changeAdded', game }),
+    onRemove: () => setDialog({ kind: 'removeAdded', game })
+  }
   const syncAll = () => void run('sync', () => api.sync())
 
   const checkName = (input: string) => checkCollectionName(input, names)
@@ -431,10 +461,11 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     const allHdr = installed.every(usesHdr)
     const all = (flag: Flag) => ids.every((id) => userData[id]?.[flag] === true)
     const what = many ? `${gameCount(ids.length)} ` : ''
+    const added = addedActions(game)
     const forOne: MenuItem[] = [
       game.installed
         ? { label: view.kind === 'extras' ? 'Open' : 'Play', icon: 'play', onSelect: () => act(game, 'play') }
-        : { label: 'Install', icon: 'installed', onSelect: () => act(game, 'install') },
+        : added ? { label: 'Find the program', icon: 'search', onSelect: added.onLocate } : { label: 'Install', icon: 'installed', onSelect: () => act(game, 'install') },
       { label: 'Show details', icon: 'list', onSelect: () => { setSelected(undefined); setOpenId(game.id) } }
     ]
     const hide: MenuItem = { label: all('hidden') ? `Show ${what}in library` : `Hide ${what}`.trim(), icon: 'hidden', onSelect: () => setFlag(ids, 'hidden', !all('hidden')) }
@@ -455,7 +486,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     ]
     if (collection) shared.splice(-2, 0, { label: `Move ${what}to another collection…`, icon: 'move', onSelect: () => setMenu({ game, anchor, step: 'move' }) }, { label: `Remove ${what}from this collection`, icon: 'close', onSelect: () => removeFromCollection(ids, collection) })
     if (many) return shared
-    return [...forOne, ...shared, selectOne]
+    return [...forOne, ...shared, ...(added ? [{ label: 'Change name or cover', icon: 'settings' as const, onSelect: added.onChange }, { label: 'Remove from library', icon: 'close' as const, onSelect: added.onRemove }] : []), selectOne]
   }
 
   /** Whether the collection in the editor is one of Game Pass. */
@@ -481,6 +512,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         onOverlay={() => setPage('overlay')}
         onVersion={() => setDialog({ kind: 'changelog' })}
         onSync={syncAll}
+        onAdd={addGame}
+        adding={pending.has('addGame')}
         onDlssManager={snapshot.dlssManager ? () => void run('dlssManager', () => api.openDlssManager()) : undefined}
         onCreate={(gamePass) => setDialog({ kind: 'create', gamePass })}
         onEdit={(target) => setDialog({ kind: 'edit', collection: target })}
@@ -563,6 +596,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
                 onMenu={(game, anchor) => setMenu({ game, anchor, step: 'actions' })}
                 onSort={setSort}
                 onOpen={openGame}
+                onPlay={(game) => game.installed && act(game, 'play')}
                 onFavourite={(game) => setFlag([game.id], 'favourite', !userData[game.id]?.favourite)}
               />
             )}
@@ -585,6 +619,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
                 now={now}
                 busy={pending.has(`action:${open.id}`)}
                 onAction={(action) => act(open, action)}
+                findClip={snapshot.settings.animatedArt && !running.has(open.id) ? api.findClip : undefined}
+                added={addedActions(open)}
                 onUninstall={() => setDialog({ kind: 'uninstall', game: open })}
                 onFlag={(flag, on) => setFlag([open.id], flag, on)}
                 onHdr={(on) => setHdr([open.id], on)}
@@ -693,6 +729,13 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       {dialog?.kind === 'delete' && (
         <Dialog title={`Delete “${dialog.collection.name}”?`} confirm="Delete collection" danger onClose={closeDialog} onConfirm={() => { closeDialog(); void deleteCollection(dialog.collection.name) }}>
           <p>Only the collection is deleted. Its games stay in your library.</p>
+        </Dialog>
+      )}
+      {dialog?.kind === 'addGame' && <AddGame key={dialog.picked.token} subject={{ picked: dialog.picked, already: dialog.picked.already && byId.get(dialog.picked.already)?.title }} onFind={api.findOnSteam} onSave={(title, appId) => saveAdded(dialog.picked, title, appId)} onClose={closeDialog} />}
+      {dialog?.kind === 'changeAdded' && <AddGame subject={{ game: dialog.game }} onFind={api.findOnSteam} onSave={(title, appId) => saveChanged(dialog.game, title, appId)} onClose={closeDialog} />}
+      {dialog?.kind === 'removeAdded' && (
+        <Dialog title={`Remove ${dialog.game.title}?`} confirm="Remove from library" danger onClose={closeDialog} onConfirm={() => { closeDialog(); setOpenId(undefined); void run('removeAdded', () => api.removeAddedGame(dialog.game.id), `${dialog.game.title} was removed.`) }}>
+          <p>The game stays on your PC. If you add the same program again, its hours, collections and other choices come back.</p>
         </Dialog>
       )}
       {dialog?.kind === 'uninstall' && (

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { HdrState, LibraryApi, LibrarySnapshot, StoreId, StoreStatus } from '../../../shared/types'
+import type { HdrState, LibraryApi, LibrarySnapshot, SyncedStore, StoreStatus } from '../../../shared/types'
 import { MARKETS } from '../../../shared/markets'
 import type { Theme } from '../../../shared/themes'
 import { capitalise, formatSince, STORES } from '../format'
@@ -11,12 +11,12 @@ import { Updates } from './Update'
 
 const regionName = new Intl.DisplayNames('en', { type: 'region' })
 
-const ABOUT: Record<StoreId, string> = {
+const ABOUT: Record<SyncedStore, string> = {
   steam: 'Installed games show without a key. Add your own Steam Web API key to see every game you own, with playtime.',
   epic: 'Reads the list of owned games that the Epic Games Launcher keeps on this PC, so there is no sign-in here. The list is only as current as the launcher. Open the launcher to update it.',
   xbox: 'Shows the PC Game Pass catalogue and the Xbox games on this PC. The catalogue does not check whether you have an active subscription.'
 }
-const TITLES: Record<StoreId, string> = { steam: 'Steam', epic: 'Epic Games', xbox: 'PC Game Pass' }
+const TITLES: Record<SyncedStore, string> = { steam: 'Steam', epic: 'Epic Games', xbox: 'PC Game Pass' }
 
 interface Props {
   api: LibraryApi
@@ -49,6 +49,7 @@ export function Settings({ api, snapshot, pending, now, run, theme, onChangelog,
         <h2 className="section-title" id="hdr-title">HDR</h2>
         <Hdr {...{ api, snapshot, pending, run }} />
         <h2 className="section-title" id="length-title">Game length</h2>
+        <Clips {...{ api, snapshot, pending, run }} />
         <Lengths {...{ api, snapshot, pending, run }} />
         <h2 className="section-title" id="playtime-title">Playtime</h2>
         <Playtime {...{ api, snapshot, pending, run }} />
@@ -162,6 +163,20 @@ function Hdr({ api, snapshot, pending, run }: Omit<Props, 'now' | 'theme' | 'onC
       </div>
       {hdr && <p className="card-text">{HDR_TEXT[hdr.mainDisplay]}{hdr.turnedOn && hdr.mainDisplay === 'on' && ' This app turned it on.'}</p>}
       {hdr?.problem && <p className="card-error" role="alert">{hdr.problem}</p>}
+    </section>
+  )
+}
+
+function Clips({ api, snapshot, pending, run }: Omit<Props, 'now' | 'theme' | 'onChangelog' | 'onUpdate'>) {
+  return (
+    <section className="card" aria-label="Moving pictures">
+      <div className="switch-row">
+        <div>
+          <label htmlFor="animatedArt">Moving pictures in game details</label>
+          <p id="animatedArt-help">Plays a few silent seconds of the trailer at the top when you open a game. They come from Steam, also for Epic, Game Pass and added games that Steam has. Each one downloads 1 to 3 MB. Games without a clip keep their picture.</p>
+        </div>
+        <input type="checkbox" role="switch" id="animatedArt" aria-describedby="animatedArt-help" checked={snapshot.settings.animatedArt === true} disabled={pending.has('animatedArt')} onChange={(event) => run('animatedArt', () => api.updateSettings({ animatedArt: event.target.checked }))} />
+      </div>
     </section>
   )
 }

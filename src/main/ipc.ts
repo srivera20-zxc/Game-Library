@@ -1,5 +1,5 @@
 import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
-import type { LibraryApi, Result } from '../shared/types'
+import type { AddResult, LibraryApi, PickResult, Result, SearchResult } from '../shared/types'
 import { callChannel, SNAPSHOT_CHANNEL } from './channels'
 import { describeError } from './errors'
 import {
@@ -13,6 +13,9 @@ import {
   readSettingsPatch,
   readSteamApiKey,
   readStore,
+  readAppId,
+  readTitle,
+  readToken,
   readUserDataChange
 } from './input'
 import { readSourceFix } from './overlay/setup'
@@ -26,8 +29,8 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
     }
   }
 
-  const handle = (method: keyof LibraryApi, run: (...args: unknown[]) => Promise<Result>): void => {
-    ipcMain.handle(callChannel(method), async (event, ...args: unknown[]): Promise<Result> => {
+  const handle = (method: keyof LibraryApi, run: (...args: unknown[]) => Promise<Result | PickResult | SearchResult | AddResult>): void => {
+    ipcMain.handle(callChannel(method), async (event, ...args: unknown[]) => {
       assertTrusted(event)
       try {
         return await run(...args)
@@ -43,7 +46,18 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
     assertTrusted(event)
     return library.getSnapshot()
   })
+  ipcMain.handle(callChannel('findClip'), async (event, id: unknown) => {
+    assertTrusted(event)
+    // A picture that does not move is no reason for a message.
+    return library.findClip(readGameId(id)).catch(() => undefined)
+  })
   handle('sync', async (store) => library.sync(store === undefined ? undefined : readStore(store)))
+  handle('pickGame', async () => library.pickGame())
+  handle('findOnSteam', async (title) => library.findOnSteam(readTitle(title)))
+  handle('addGame', async (token, title, appId) => library.addGame(readToken(token), readTitle(title), readAppId(appId)))
+  handle('editAddedGame', async (id, title, appId) => library.editAddedGame(readGameId(id), readTitle(title), readAppId(appId)))
+  handle('locateAddedGame', async (id) => library.locateAddedGame(readGameId(id)))
+  handle('removeAddedGame', async (id) => library.removeAddedGame(readGameId(id)))
   handle('updateGames', async (ids, change) => library.updateGames(readGameIds(ids), readUserDataChange(change)))
   handle('createCollection', async (collection) => library.createCollection(readCollection(collection)))
   handle('updateCollection', async (name, collection) =>

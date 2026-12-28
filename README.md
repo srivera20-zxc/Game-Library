@@ -23,7 +23,7 @@ npm run dist        # builds the installer in release/
 
 The first `npm run dist` downloads Electron and the installer tools. The installer is for one user and does not ask for administrator rights. It is not code-signed, so Windows SmartScreen may warn about it.
 
-`node scripts/make-icon.mjs` draws `build/icon.ico` again.
+`node scripts/make-icon.mjs` packs the pictures in `build/icon` into `build/icon.ico`. `cat.svg` is the drawing for large sizes and `cat-small.svg` the one up to 40 pixels.
 
 ## Updates
 
@@ -69,19 +69,29 @@ Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm st
 | --- | --- |
 | `user-data.json` | Favourites, hidden and finished games, what you called a game or not a game, collections and the games excluded from them, HDR choices |
 | `settings.json` | Theme and accent colour, Game Pass region and language, HDR, playtime and game length switches, the performance overlay |
+| `added-games.json` | The games you added from a program: where it is, the name and the details from Steam |
 | `playtime.json` | Hours and last played dates that the app counted itself |
 | `sign-in-steam.bin` | Your Steam key, encrypted for your Windows account |
 | `library-*.json`, `gamepass-catalogue.json`, `steam-lookups.json`, `steam-lengths.json`, `xbox-sizes.json` | Copies of the last sync |
 | `window.json` | Window position |
 | `hdr.json` | Which display to turn HDR off on, while the app has it turned on |
 
-To move to another PC, copy `user-data.json`, `settings.json` and `playtime.json`. The Steam key cannot be decrypted there, so add it again.
+To move to another PC, copy `user-data.json`, `settings.json`, `playtime.json` and `added-games.json`. The Steam key cannot be decrypted there, so add it again.
 
 ## Where the games come from
 
 - **Steam.** Installed games come from Steam's files on this PC. For your whole library, add a free Steam Web API key in Settings. The app sends it only to `api.steampowered.com`. Anyone with the key can use it in your name, so do not share it. You can revoke it on Steam's key page.
 - **Epic.** Epic has no official way to read a library. The app reads the list that the Epic Games Launcher keeps on this PC, for the account that used the launcher last. It does not sign in to Epic or read the launcher's sign-in files. Open the launcher to update the list.
 - **PC Game Pass.** The app shows the public PC Game Pass catalogue for your region, and Xbox games installed on this PC. It does not sign in to Microsoft.
+
+### Adding any other game
+
+**Add a game** in the sidebar takes a program (`.exe`) on this PC, for a game that is not from Steam, Epic or Xbox. The app reads the title from the files beside the program, from the program itself and from the name of its folder. Then it looks the title up in Steam's public store and asks you whether the game is right. You can choose another match, search for another name, or keep only a name without a cover.
+
+- Steam gets the title, or the game's number on Steam, and nothing about you or your files.
+- Play starts the program itself. HDR, Running, collections and the overlay work as for other games, and the app counts the hours of games that you start with Play.
+- If you move the game, choose **Find the program** in its details. **Remove from library** leaves the game on your PC.
+- A program that must run as administrator makes Windows ask you first.
 
 ### Leaving a game out of a collection
 
@@ -127,6 +137,14 @@ These can change or stop without notice. If a sync fails, the app keeps the last
 - `IStoreBrowseService`, `IStoreQueryService` and `IStoreService/GetTagList` on Steam, for names, art, genres, player modes and tags
 - `store.steampowered.com/api/appdetails`, for whether a developer lists a game as Indie
 - Steam's and Xbox's local files, for installed games
+
+## Playing a game
+
+Press Play in a game's details, or double-click an installed game in the grid or the list. A double click on a game that is not installed only opens its details.
+
+## Moving pictures
+
+With **Moving pictures in game details** on in Settings, the top of a game's details plays a few silent seconds of its trailer. The clips come from Steam, also for Epic, Game Pass and added games that Steam has. The app asks for a clip only when you open a game, and each one is 1 to 3 MB. It is off until you turn it on, and it rests while the game runs or the window is hidden.
 
 ## Running games
 
@@ -174,7 +192,7 @@ Syncing uses PowerShell too, apart from HDR: the app asks it for the list of ins
 
 ## Playtime that the app counts itself
 
-Some stores give no hours: Game Pass always, and Steam without a key. When you start such a game with Play, the app counts how long it runs. The game gets a last played date when the app first sees it running, and its hours when it closes. Its details say "Counted by this app since" and the date. As soon as the store gives its own hours, those are shown instead. The two are never added up.
+Some games have no hours from a store: Game Pass games, games you added yourself, and Steam games without a key. When you start such a game with Play, the app counts how long it runs. The game gets a last played date when the app first sees it running, and its hours when it closes. Its details say "Counted by this app since" and the date. As soon as the store gives its own hours, those are shown instead. The two are never added up.
 
 - To see whether the game is still open, the app checks Windows' list of programs every 10 seconds, as for HDR. It does not use PowerShell for this and does not touch the game.
 - Time while the PC sleeps does not count.

@@ -92,7 +92,7 @@ describe('running an action', () => {
   function fakeSystem(overrides: Partial<ActionSystem> = {}): { system: ActionSystem; opened: string[] } {
     const opened: string[] = []
     const open = async (what: string): Promise<void> => void opened.push(what)
-    const system = { openUri: open, startXboxApp: open, openFolder: open, isLauncherInstalled: async () => true }
+    const system = { openUri: open, startXboxApp: open, openFolder: open, startProgram: open, isLauncherInstalled: async () => true }
     return { opened, system: { ...system, ...overrides } }
   }
 
@@ -214,5 +214,30 @@ describe('running an action', () => {
         vi.useRealTimers()
       }
     })
+  })
+})
+
+describe('a game that the user added', () => {
+  const added: Game = { id: 'other:1', store: 'other', storeGameId: '1', title: 'Mine', access: 'local', installed: true, installPath: 'C:\\Mine', launch: { exe: 'C:\\Mine\\mine.exe', steamAppId: '7' } }
+
+  it('starts its own program, and only a program on a local drive', () => {
+    expect(buildTarget(added, 'play')).toEqual({ ok: true, target: { kind: 'program', path: 'C:\\Mine\\mine.exe' } })
+    for (const exe of [undefined, '\\\\server\\mine.exe', 'C:\\mine.bat']) expect(buildTarget({ ...added, launch: { exe } }, 'play').ok).toBe(false)
+  })
+
+  it('opens its page on Steam when it has one, and has nothing to install or uninstall', () => {
+    expect(buildTarget(added, 'openStorePage')).toMatchObject({ target: { uri: 'https://store.steampowered.com/app/7' } })
+    expect(buildTarget({ ...added, launch: { exe: 'C:\\a.exe' } }, 'openStorePage').ok).toBe(false)
+    expect(buildTarget(added, 'uninstall').ok).toBe(false)
+    expect(buildTarget({ ...added, installed: false }, 'install').ok).toBe(false)
+  })
+
+  it('goes through HDR and playtime first, and says when the program is gone', async () => {
+    const steps: string[] = []
+    const system = { openUri: async () => undefined, startXboxApp: async () => undefined, openFolder: async () => undefined, startProgram: async (path: string) => void steps.push(path), isLauncherInstalled: async () => false, beforePlay: async () => (steps.push('before'), { cancel: async () => undefined }) }
+    expect(await runAction({ ...added, launch: { exe: process.execPath } }, 'play', system)).toEqual({ ok: true })
+    expect(steps).toEqual(['before', process.execPath])
+    expect(await runAction({ ...added, launch: { exe: 'C:\\not here\\a.exe' } }, 'play', system)).toMatchObject({ ok: false })
+    expect(steps).toHaveLength(2)
   })
 })

@@ -23,7 +23,7 @@ function lengthChoice({ length }: Game): LengthChoice | undefined {
   return hours <= 5 ? 'short' : hours <= 15 ? 'medium' : hours < 40 ? 'long' : 'huge'
 }
 
-const STORE_IDS: readonly StoreId[] = ['steam', 'epic', 'xbox']
+const STORE_IDS: readonly StoreId[] = ['steam', 'epic', 'xbox', 'other']
 
 /** Lower case, without accents or punctuation, so "baldurs" finds "Baldur's". */
 export function normalise(text: string): string {
@@ -295,7 +295,7 @@ function parseCondition(value: unknown): CollectionRule | undefined {
       return is && { field, is }
     }
     case 'store': {
-      const anyOf = readList(withKeys(value, ['field', 'anyOf'])?.anyOf, 3, (item) => STORE_IDS.includes(item as StoreId))
+      const anyOf = readList(withKeys(value, ['field', 'anyOf'])?.anyOf, STORE_IDS.length, (item) => STORE_IDS.includes(item as StoreId))
       return anyOf && { field, anyOf: anyOf as StoreId[] }
     }
     case 'genre': {

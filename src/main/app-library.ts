@@ -2,18 +2,22 @@ import { sameName, startOfDay, wantsHdr } from '../shared/collections'
 import { isExtra } from '../shared/extras'
 import type { SourceCheck, SourceFix } from '../shared/sources'
 import type {
+  AddResult,
   Collection,
   Game,
   GameAction,
   LibraryApi,
   LibrarySnapshot,
+  PickResult,
   Provider,
   Result,
+  SearchResult,
   Settings,
-  StoreId,
+  SyncedStore,
   StoreStatus,
   UserDataChange
 } from '../shared/types'
+import type { AddedGames } from './added/added-games'
 import { runAction, type ActionSystem } from './actions'
 import { MARKETS } from '../shared/markets'
 import type { AuthStatus, SteamKeyController } from './auth-contract'
@@ -36,6 +40,10 @@ import { LauncherWatcher } from './watcher'
 export interface AppLibraryOptions {
   store: AppStore
   providers: Provider[]
+  /** Finds the clip of a game that Steam has too. */
+  clip?(game: Game): Promise<string | undefined>
+  /** Games that the user added from a program. */
+  added?: AddedGames
   steamKey: SteamKeyController
   /** Adds what Steam's public store knows about games that their own store says little about. */
   lookup?: Pick<SteamLookup, 'fill' | 'lookUp' | 'close'>
@@ -61,9 +69,10 @@ export interface AppLibraryOptions {
   /** Shown in the interface. */
   version?: string
   now?(): Date
-  watcher?: (onSettled: (store: StoreId) => void) => LauncherWatcher
+  watcher?: (onSettled: (store: SyncedStore) => void) => LauncherWatcher
 }
 
+const NOT_HERE = { ok: false, error: 'Games cannot be added here.' } as const
 const OK: Result = { ok: true }
 const NO_HDR = 'Your main monitor does not support HDR, so it stays off.'
 const STEAM_KEY_PAGE = 'https://steamcommunity.com/dev/apikey'
@@ -80,7 +89,7 @@ export class AppLibrary implements LibraryApi {
     private userData: UserData,
     private readonly settings: { current: Settings }
   ) {
-    const onSettled = (store: StoreId): void => {
+    const onSettled = (store: SyncedStore): void => {
       // Epic's list of owned games is also a file on this PC.
       if (store === 'epic') this.syncInBackground(store)
       else this.rescan(store)
@@ -106,7 +115,7 @@ export class AppLibrary implements LibraryApi {
       // Saved even when unchanged, so a later start does not choose again.
       await store.settings.save(settings.current).catch(() => undefined)
     }
-    const initial: Record<StoreId, StoreData> = { steam, epic, xbox }
+    const initial: Record<SyncedStore, StoreData> = { steam, epic, xbox }
     const app: AppLibrary = new AppLibrary(
       options,
       new SyncCoordinator({
@@ -129,11 +138,11 @@ export class AppLibrary implements LibraryApi {
   }
 
   get games(): Game[] {
-    return this.coordinator.games()
+    return [...this.coordinator.games(), ...(this.options.added?.games ?? [])]
   }
 
   /** Looks for installed games again, without a full sync. */
-  rescan(store: StoreId): void {
+  rescan(store: SyncedStore): void {
     void this.coordinator.rescan(store)
   }
 
@@ -151,10 +160,43 @@ export class AppLibrary implements LibraryApi {
     return () => void this.listeners.delete(listener)
   }
 
-  async sync(store?: StoreId): Promise<Result> {
+  async sync(store?: SyncedStore): Promise<Result> {
     const stores = store ? [store] : STORES
-    const results = await Promise.all(stores.map((id) => this.afterSync(id, this.coordinator.sync(id))))
+    const [results] = await Promise.all([Promise.all(stores.map((id) => this.afterSync(id, this.coordinator.sync(id)))), this.options.added?.refresh()])
     return combine(results)
+  }
+
+  async findClip(gameId: string): Promise<string | undefined> {
+    const game = this.currentSettings.animatedArt ? this.games.find(({ id }) => id === gameId) : undefined
+    return game && this.options.clip?.(game)
+  }
+
+  async pickGame(): Promise<PickResult> {
+    return (await this.options.added?.pick(this.games)) ?? NOT_HERE
+  }
+
+  async findOnSteam(title: string): Promise<SearchResult> {
+    return (await this.options.added?.find(title)) ?? NOT_HERE
+  }
+
+  async addGame(token: string, title: string, appId?: string): Promise<AddResult> {
+    const added = (await this.options.added?.add(token, title, appId)) ?? NOT_HERE
+    if (added.ok) this.lookUpLengths()
+    return added
+  }
+
+  async editAddedGame(gameId: string, title: string, appId?: string): Promise<Result> {
+    const edited = (await this.options.added?.edit(gameId, title, appId)) ?? NOT_HERE
+    if (edited.ok) this.lookUpLengths()
+    return edited
+  }
+
+  async locateAddedGame(gameId: string): Promise<Result> {
+    return (await this.options.added?.locate(gameId)) ?? NOT_HERE
+  }
+
+  async removeAddedGame(gameId: string): Promise<Result> {
+    return (await this.options.added?.remove(gameId)) ?? NOT_HERE
   }
 
   async updateGames(gameIds: string[], change: UserDataChange): Promise<Result> {
@@ -196,7 +238,7 @@ export class AppLibrary implements LibraryApi {
   }
 
   async runAction(gameId: string, action: GameAction): Promise<Result> {
-    const game = this.coordinator.games().find(({ id }) => id === gameId)
+    const game = this.games.find(({ id }) => id === gameId)
     if (!game) return { ok: false, error: 'This game is no longer in your library.' }
     return runAction(game, action, {
       ...this.options.system,
@@ -305,7 +347,7 @@ export class AppLibrary implements LibraryApi {
   }
 
   private lookUpLengths(): void {
-    void this.options.lengths?.lookUp(this.filled(this.coordinator.games()))
+    void this.options.lengths?.lookUp(this.filled(this.games))
   }
 
   private wantsHdr(game: Game): boolean {
@@ -319,7 +361,7 @@ export class AppLibrary implements LibraryApi {
     const hdr = this.options.hdr?.getState()
     const running = this.options.running?.ids ?? []
     return {
-      games: this.filled(this.coordinator.games()),
+      games: this.filled(this.games),
       userData: this.userData.games,
       collections: this.userData.collections,
       statuses: STORES.map((store) => this.status(store)),
@@ -336,7 +378,7 @@ export class AppLibrary implements LibraryApi {
     }
   }
 
-  private status(store: StoreId): StoreStatus {
+  private status(store: SyncedStore): StoreStatus {
     const { launcherInstalled, lastSyncAt, scanError, libraryError } = this.coordinator.data(store)
     const lastError = [scanError, libraryError].filter(Boolean).join(' ')
     return {
@@ -355,12 +397,12 @@ export class AppLibrary implements LibraryApi {
     for (const listener of this.listeners) listener(snapshot)
   }
 
-  private syncInBackground(store: StoreId): void {
+  private syncInBackground(store: SyncedStore): void {
     void this.afterSync(store, this.coordinator.syncAfterChange(store))
   }
 
   /** A sync can reveal a rejected key or a launcher folder that did not exist before. */
-  private async afterSync(store: StoreId, sync: Promise<Result>): Promise<Result> {
+  private async afterSync(store: SyncedStore, sync: Promise<Result>): Promise<Result> {
     const result = await sync
     const provider = this.options.providers.find((candidate) => candidate.store === store)
     const lookedUp = this.options.lookup?.lookUp(this.coordinator.games())

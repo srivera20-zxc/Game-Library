@@ -5,7 +5,7 @@ import type {
   Provider,
   Result,
   Settings,
-  StoreId
+  SyncedStore
 } from '../shared/types'
 import { isCatalogueOnly } from '../shared/collections'
 import { describeError } from './errors'
@@ -104,8 +104,8 @@ interface StoreState {
 
 export interface SyncOptions {
   providers: Provider[]
-  initial: Record<StoreId, StoreData>
-  save(store: StoreId, data: StoreData): Promise<void>
+  initial: Record<SyncedStore, StoreData>
+  save(store: SyncedStore, data: StoreData): Promise<void>
   settings(): Settings
   onChange(): void
   now?(): Date
@@ -113,12 +113,12 @@ export interface SyncOptions {
 
 /** Runs one job per store at a time. Stores never wait for each other. Knows nothing about user data. */
 export class SyncCoordinator {
-  private readonly providers: Map<StoreId, Provider>
-  private readonly states: Record<StoreId, StoreState>
+  private readonly providers: Map<SyncedStore, Provider>
+  private readonly states: Record<SyncedStore, StoreState>
 
   constructor(private readonly options: SyncOptions) {
     this.providers = new Map(options.providers.map((provider) => [provider.store, provider]))
-    const state = (store: StoreId): StoreState => {
+    const state = (store: SyncedStore): StoreState => {
       const data = options.initial[store]
       // Data from a version without these times: its games are as old as its last sync, at least.
       return { data: data.lastSyncAt ? noteFirstSeen(data, data.lastSyncAt) : data, epoch: 0 }
@@ -126,11 +126,11 @@ export class SyncCoordinator {
     this.states = { steam: state('steam'), epic: state('epic'), xbox: state('xbox') }
   }
 
-  data(store: StoreId): StoreData {
+  data(store: SyncedStore): StoreData {
     return this.states[store].data
   }
 
-  isSyncing(store: StoreId): boolean {
+  isSyncing(store: SyncedStore): boolean {
     return this.states[store].active?.kind === 'full'
   }
 
@@ -143,28 +143,28 @@ export class SyncCoordinator {
   }
 
   /** Joins a full sync that is already running. */
-  sync(store: StoreId): Promise<Result> {
+  sync(store: SyncedStore): Promise<Result> {
     const { active } = this.states[store]
     return active?.kind === 'full' ? active.promise : this.request(store, 'full')
   }
 
   /** Like sync, but never joins one that started before a change to the Steam key or settings. */
-  syncAfterChange(store: StoreId): Promise<Result> {
+  syncAfterChange(store: SyncedStore): Promise<Result> {
     return this.request(store, 'full')
   }
 
   /** Never joins a running job, which may have read the disk before the change that caused this. */
-  rescan(store: StoreId): Promise<Result> {
+  rescan(store: SyncedStore): Promise<Result> {
     return this.request(store, 'scan')
   }
 
   /** Clears an account's cached library. Installed games stay. */
-  async forgetLibrary(store: StoreId): Promise<Result> {
+  async forgetLibrary(store: SyncedStore): Promise<Result> {
     this.states[store].epoch++
     return toResult([await this.update(store, { library: null, libraryError: undefined })])
   }
 
-  private request(store: StoreId, kind: JobKind): Promise<Result> {
+  private request(store: SyncedStore, kind: JobKind): Promise<Result> {
     const state = this.states[store]
     if (!state.active) return this.start(store, kind)
     if (state.queued) {
@@ -182,7 +182,7 @@ export class SyncCoordinator {
     return queued.promise
   }
 
-  private start(store: StoreId, kind: JobKind): Promise<Result> {
+  private start(store: SyncedStore, kind: JobKind): Promise<Result> {
     const state = this.states[store]
     const job: Job = {
       kind,
@@ -198,7 +198,7 @@ export class SyncCoordinator {
   }
 
   /** Never rejects: every failure becomes part of the result. */
-  private async run(store: StoreId, kind: JobKind): Promise<Result> {
+  private async run(store: SyncedStore, kind: JobKind): Promise<Result> {
     // Lets start() record the job before any provider code runs.
     await Promise.resolve()
     const provider = this.providers.get(store)
@@ -257,7 +257,7 @@ export class SyncCoordinator {
   }
 
   /** Changes memory at once, then saves. Returns an error message if saving failed. */
-  private async update(store: StoreId, patch: Partial<StoreData>, at = this.now()): Promise<string | undefined> {
+  private async update(store: SyncedStore, patch: Partial<StoreData>, at = this.now()): Promise<string | undefined> {
     const state = this.states[store]
     const before = JSON.stringify(state.data)
     state.data = noteFirstSeen({ ...state.data, ...patch }, at)
@@ -277,6 +277,6 @@ export function toResult(errors: (string | undefined)[]): Result {
   return found.length > 0 ? { ok: false, error: found.join(' ') } : { ok: true }
 }
 
-export function emptyLibrary(): Record<StoreId, StoreData> {
+export function emptyLibrary(): Record<SyncedStore, StoreData> {
   return { steam: emptyStoreData(), epic: emptyStoreData(), xbox: emptyStoreData() }
 }

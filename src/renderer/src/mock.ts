@@ -4,7 +4,7 @@
  */
 import { changeGames, createCollection, deleteCollection, updateCollection, type Change, type UserData } from '../../main/user-data'
 import type { LiveSources, SourceCheck } from '../../shared/sources'
-import type { Collection, CollectionRule, Game, HdrState, LibraryApi, PlayMode, LibrarySnapshot, Result, StoreId, StoreStatus, UserGameData } from '../../shared/types'
+import type { Collection, CollectionRule, Game, HdrState, LibraryApi, PlayMode, LibrarySnapshot, Result, SteamOption, StoreId, StoreStatus, SyncedStore, UserGameData } from '../../shared/types'
 
 const REAL: [number, string][] = [
   [570, 'Dota 2'], [730, 'Counter-Strike 2'], [620, 'Portal 2'], [400, 'Portal'], [220, 'Half-Life 2'],
@@ -91,6 +91,8 @@ function makeGames(count: number, invented: boolean): Game[] {
   })
 }
 
+const FOUND: SteamOption[] = ([['367520', 'Hollow Knight', 2017, 'Team Cherry'], ['1030300', 'Hollow Knight: Silksong', 2025, 'Team Cherry'], ['413150', 'Stardew Valley', 2016, 'ConcernedApe']] as const).map(([appId, title, year, company]) => ({ appId, title, year, company, coverUrl: `https://cdn.cloudflare.steamstatic.com/steam/apps/${appId}/library_600x900.jpg` }))
+
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const OK: Result = { ok: true }
 
@@ -148,7 +150,7 @@ export function createMock(): LibraryApi {
   const query = new URLSearchParams(location.search)
   const state = query.get('state')
   const fresh = state === 'first-run' || state === 'empty'
-  const status = (store: StoreId, over: Partial<StoreStatus>): StoreStatus => ({
+  const status = (store: SyncedStore, over: Partial<StoreStatus>): StoreStatus => ({
     store, connection: 'disconnected', launcherInstalled: true, syncing: false, ...over
   })
   const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
@@ -178,7 +180,7 @@ export function createMock(): LibraryApi {
           status('epic', { connection: 'not-required', launcherInstalled: false, lastSyncAt: ago(3000), lastError: state === 'notice' ? 'Could not read the launcher’s list.' : undefined }),
           status('xbox', { connection: 'not-required', lastSyncAt: ago(130) })
         ],
-    settings: { market: 'US', language: 'en-us', hdrOffAfter: true, gameLengths: true },
+    settings: { market: 'US', language: 'en-us', hdrOffAfter: true, gameLengths: true, animatedArt: query.has('clips') },
     version: '0.0.0',
     startsWithWindows: false,
     dlssManager: true,
@@ -193,7 +195,7 @@ export function createMock(): LibraryApi {
     snapshot = { ...snapshot, ...patch }
     listeners.forEach((listener) => listener(snapshot))
   }
-  const setStatus = (store: StoreId, patch: Partial<StoreStatus>) =>
+  const setStatus = (store: SyncedStore, patch: Partial<StoreStatus>) =>
     update({ statuses: snapshot.statuses.map((s) => (s.store === store ? { ...s, ...patch } : s)) })
   const noHdr: Result | undefined = query.get("hdr") === "unsupported" ? { ok: false, error: "Your main monitor does not support HDR, so it stays off." } : undefined
   // The real rules for changing data, so this cannot drift from the app.
@@ -218,6 +220,47 @@ export function createMock(): LibraryApi {
       for (const s of stores) {
         setStatus(s, { syncing: false, lastError: undefined, lastSyncAt: new Date().toISOString() })
       }
+      return OK
+    },
+    async pickGame() {
+      await wait(300)
+      const pick = query.get('pick')
+      const title = pick === 'unknown' ? 'My Own Little Game' : 'Hollow Knight'
+      return {
+        ok: true,
+        picked: {
+          token: '1', file: pick === 'unknown' ? 'mygame.exe' : 'hollow_knight.exe', folder: `D:\\Games\\${title}`, title,
+          options: pick === 'unknown' || pick === 'offline' ? [] : FOUND.slice(0, pick === 'unsure' ? 3 : 2), sure: !pick,
+          ...(pick === 'already' && { already: games[0]!.id }), ...(pick === 'offline' && { offline: true as const })
+        }
+      }
+    },
+    async findClip() {
+      await wait(200)
+      return 'https://video.akamai.steamstatic.com/store_trailers/413150/336433/0058de516bf7c46986ba1e81172ffd3c2ca6cad7/1750527541/microtrailer.webm'
+    },
+    async findOnSteam(title) {
+      await wait(300)
+      return title === 'fail' ? { ok: false, error: 'Steam did not answer. Try again.' } : { ok: true, options: FOUND.filter((one) => one.title.toLowerCase().includes(title.toLowerCase())) }
+    },
+    async addGame(_token, title, appId) {
+      await wait(200)
+      const id = 'other:sample'
+      const found = FOUND.find((one) => one.appId === appId)
+      update({ games: [...snapshot.games, { id, store: 'other', storeGameId: 'sample', title, access: 'local', kind: 'game', installed: query.get('pick') !== 'moved', installPath: `D:\\Games\\${title}`, coverUrl: found?.coverUrl, companies: found?.company ? [found.company] : undefined, launch: { exe: 'D:\\Games\\a.exe', ...(appId && { steamAppId: appId }) } }] })
+      return { ok: true, id }
+    },
+    async editAddedGame(id, title, appId) {
+      const found = FOUND.find((one) => one.appId === appId)
+      update({ games: snapshot.games.map((game) => (game.id === id ? { ...game, title, coverUrl: found?.coverUrl, launch: { ...game.launch, steamAppId: appId } } : game)) })
+      return OK
+    },
+    async locateAddedGame(id) {
+      update({ games: snapshot.games.map((game) => (game.id === id ? { ...game, installed: true } : game)) })
+      return OK
+    },
+    async removeAddedGame(id) {
+      update({ games: snapshot.games.filter((game) => game.id !== id) })
       return OK
     },
     updateGames: async (ids, patch) => (patch.hdr && noHdr) || change(changeGames(mine, ids, patch)),

@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
-import { app, BrowserWindow, globalShortcut, Menu, nativeImage, nativeTheme, screen, session, Tray, type Rectangle } from 'electron'
+import { app, BrowserWindow, globalShortcut, Menu, nativeImage, nativeTheme, screen, session, Tray, dialog, type Rectangle } from 'electron'
 import trayIcon from '../../build/icon.ico?asset'
+import { AddedGames } from './added/added-games'
 import { AppLibrary } from './app-library'
 import { createSteamAccount } from './auth'
 import { DlssManager } from './dlss-manager'
@@ -19,6 +20,7 @@ import { PlaytimeCounter } from './playtime/counter'
 import { createProviders } from './providers'
 import { realSystem } from './providers/system'
 import { SteamLength } from './providers/steam-length'
+import { SteamClips } from './providers/steam-clips'
 import { SteamLookup } from './providers/steam-lookup'
 import { openStore, type AppStore } from './store'
 import { windowsRegion, windowsSystem } from './system'
@@ -104,6 +106,14 @@ function runInstaller(path: string): void {
   child.unref()
 }
 
+/** Windows follows a shortcut to its program by itself. */
+async function chooseProgram(): Promise<string | undefined> {
+  const options: Electron.OpenDialogOptions = { title: 'Choose the game', buttonLabel: 'Choose', properties: ['openFile'], filters: [{ name: 'Programs and shortcuts', extensions: ['exe', 'lnk'] }] }
+  const parent = BrowserWindow.getAllWindows().find((one) => one.isVisible() && one.isFocusable())
+  const { canceled, filePaths } = await (parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options))
+  return canceled ? undefined : filePaths[0]
+}
+
 function showTray(library: AppLibrary, overlay: Overlay, open: () => void): void {
   tray = new Tray(nativeImage.createFromPath(trayIcon))
   tray.setToolTip('Game Library')
@@ -128,6 +138,7 @@ async function start(): Promise<void> {
   const steamKey = createSteamAccount(directory)
   const savedWindow = await store.window.load()
   const lookup = await SteamLookup.open({ cache: store.steamLookups, onChange: () => library.refresh() })
+  const clips = new SteamClips()
   const lengths = await SteamLength.open({
     appIdOf: (game) => lookup.appIdOf(game),
     isOn: () => library.currentSettings.gameLengths,
@@ -151,6 +162,7 @@ async function start(): Promise<void> {
     // Two copies with one name would keep ending each other's recording.
     sources: openSources({ folder: app.isPackaged ? join(process.resourcesPath, 'native') : join(__dirname, '../native'), session: app.isPackaged ? 'GameLibraryOverlay' : 'GameLibraryOverlayDev' })
   })
+  const added = await AddedGames.open({ file: store.added, choose: chooseProgram })
   let installer: string | undefined
   // Windows would start a development copy without its page, and there is nothing installed to replace.
   const updater = app.isPackaged
@@ -174,6 +186,11 @@ async function start(): Promise<void> {
       gameOpen: () => playtime.gameOpen,
       onReady: () => library.rescan('xbox')
     }),
+    added,
+    clip: async (game) => {
+      const appId = lookup.appIdOf(game)
+      return appId && clips.find(appId)
+    },
     steamKey,
     lookup,
     lengths,
@@ -198,6 +215,7 @@ async function start(): Promise<void> {
   library.onSnapshot(() => overlay.update())
   overlay.update()
   if (library.currentSettings.overlayOn) overlay.show(true)
+  added.onChange = () => library.refresh()
   hdr.onChange = () => library.refresh()
   void hdr.start().catch(() => undefined)
   playtime.onChange = () => library.refresh()
