@@ -7,7 +7,10 @@ export interface Release {
 export const CHANGELOG: Release[] = [
   {
     version: '0.10.1',
-    changes: ['Fix: in focus mode, a thin line of the background showed around the apps that stay visible.']
+    changes: [
+      'Focus mode can be turned off for single games. Right-click an installed game, or open its details.',
+      'Fix: in focus mode, a thin line of the background showed around the apps that stay visible.'
+    ]
   },
   {
     version: '0.10.0',

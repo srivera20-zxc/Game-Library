@@ -291,7 +291,7 @@ export interface Edit {
   steps: { ids: string[]; change: UserDataChange; undo: UserDataChange }[]
 }
 
-export type Flag = 'favourite' | 'hidden' | 'finished'
+export type Flag = 'favourite' | 'hidden' | 'finished' | 'noFocus'
 
 /** `plan` gives undefined for a game that is already as wanted. */
 function planEach(userData: UserData, ids: string[], plan: (id: string) => [change: UserDataChange, undo: UserDataChange] | undefined): Edit {

@@ -7,7 +7,7 @@ interface Props {
   count: number
   total: number
   /** Whether every selected game already has it, which turns the button into its opposite. */
-  all: Record<Flag | 'hdr', boolean>
+  all: Record<Exclude<Flag, 'noFocus'> | 'hdr', boolean>
   /** Whether any selected game is installed. HDR is only for those. */
   installed: boolean
   collections: MenuItem[]

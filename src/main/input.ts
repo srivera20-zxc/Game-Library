@@ -67,7 +67,7 @@ export function readGameIds(value: unknown): string[] {
 }
 
 export function readUserDataChange(value: unknown): UserDataChange {
-  const flags = ['favourite', 'hidden', 'finished'] as const
+  const flags = ['favourite', 'hidden', 'finished', 'noFocus'] as const
   const lists = ['addToCollections', 'removeFromCollections', 'excludeFrom', 'includeIn'] as const
   const fields = readFields(value, [...flags, ...lists, 'hdr', 'isGame'])
   const change: UserDataChange = {}

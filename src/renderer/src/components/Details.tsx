@@ -17,6 +17,8 @@ interface Props {
   addTo: MenuItem[]
   /** `from`: the collections that turn it on. `own`: this game goes against them. */
   hdr: { on: boolean; from: string[]; own: boolean }
+  /** Focus mode is in use, so this game can be left out of it. */
+  focus: boolean
   running: boolean
   /** Only when the user wants moving pictures. */
   findClip?: (gameId: string) => Promise<string | undefined>
@@ -101,6 +103,15 @@ export function Details(props: Props) {
                 {hdr.from.length > 0 && <small id="details-hdr-from">{hdr.own && !hdr.on ? 'Off for this game only. ' : ''}On for {hdr.from.map((name) => `“${name}”`).join(', ')}</small>}
               </dt>
               <dd><input type="checkbox" role="switch" id="details-hdr" aria-describedby={hdr.from.length > 0 ? 'details-hdr-from' : undefined} checked={hdr.on} onChange={(event) => props.onHdr(event.target.checked)} /></dd>
+            </div>
+          )}
+          {game.installed && props.focus && (
+            <div>
+              <dt>
+                <label htmlFor="details-focus">Focus mode</label>
+                <small id="details-focus-help">{data.noFocus ? 'Your other monitors stay on.' : 'Your other monitors go black.'}</small>
+              </dt>
+              <dd><input type="checkbox" role="switch" id="details-focus" aria-describedby="details-focus-help" checked={!data.noFocus} onChange={(event) => onFlag('noFocus', !event.target.checked)} /></dd>
             </div>
           )}
         </dl>

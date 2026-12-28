@@ -300,3 +300,19 @@ describe('with an app that stays visible', () => {
     expect(black).toEqual([])
   })
 })
+
+it('leaves a game alone that the user left out, also when that changes while it is in front', async () => {
+  const focus = create()
+  const without = { 'steam:1': { noFocus: true } }
+  focus.update(library(true, undefined, without))
+  front(5, GAME)
+  await wait(3000)
+  expect(black).toEqual([])
+  focus.update(library(true))
+  await wait(3000)
+  expect(black).toEqual([2, 3])
+  focus.update(library(true, undefined, without))
+  await wait(0)
+  expect(black).toEqual([])
+  await focus.close()
+})

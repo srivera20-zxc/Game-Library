@@ -82,9 +82,10 @@ export class FocusMode {
 
   /** Call with every news from the library. */
   update({ games, settings, userData }: Pick<LibrarySnapshot, 'games' | 'settings' | 'userData'>): void {
-    const mine = (games as Game[]).filter((game) => game.installed && !isExtra(game, userData[game.id]))
+    const mine = (games as Game[]).filter((game) => game.installed && !userData[game.id]?.noFocus && !isExtra(game, userData[game.id]))
     const key = (all: Game[]): string => all.map(({ id, installPath }) => `${id} ${installPath}`).join('\n')
-    if (key(mine) !== key(this.games)) this.known.clear()
+    const other = key(mine) !== key(this.games)
+    if (other) this.known.clear()
     this.games = mine
     const on = settings.focusMode === true
     this.eager = on && (this.eager || !this.on)
@@ -97,6 +98,8 @@ export class FocusMode {
       if (this.timer) this.follow()
     }
     this.refresh()
+    // The game in front may be one that was just left out or let in again.
+    if (other && this.front) void this.look()
   }
 
   private bind({ focusShortcut = FOCUS_SHORTCUT, overlay = DEFAULT_OVERLAY }: LibrarySnapshot['settings']): void {

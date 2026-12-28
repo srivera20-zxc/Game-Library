@@ -9,6 +9,7 @@ describe('input from the interface', () => {
     expect(readGameId('steam:570')).toBe('steam:570')
     expect(readAction('openFolder')).toBe('openFolder')
     expect(readCollectionName('  Co-op ')).toBe('Co-op')
+    expect(readUserDataChange({ noFocus: true })).toEqual({ noFocus: true })
     expect(readUserDataChange({ favourite: false, finished: true, addToCollections: [' RPG '] })).toEqual({ favourite: false, finished: true, addToCollections: ['RPG'] })
     expect(readGameIds(['steam:1', 'epic:2', 'steam:1'])).toEqual(['steam:1', 'epic:2'])
     expect(readGameIds(Array.from({ length: 5000 }, (_, i) => `steam:${i}`))).toHaveLength(5000)

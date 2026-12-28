@@ -87,7 +87,8 @@ const ALL_SET: Filters = { ...NO_FILTERS, store: 'steam', install: 'installed', 
 const FLAG_TEXT: Record<Flag, [on: string, off: string]> = {
   finished: ['marked as finished', 'marked as not finished'],
   favourite: ['added to favourites', 'removed from favourites'],
-  hidden: ['hidden. Find hidden games under Hidden', 'put back in the library']
+  hidden: ['hidden. Find hidden games under Hidden', 'put back in the library'],
+  noFocus: ['left out of focus mode', 'set to use focus mode']
 }
 
 function useNow(): number {
@@ -263,6 +264,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     const edit = planFlag(userData, ids, flag, on)
     if (edit.ids.length > 0) void apply(edit, FLAG_TEXT[flag][on ? 0 : 1], { note: moveNote(edit) })
   }
+  /** Whether a game can be left out of focus mode, or let in again. */
+  const offersFocus = (ids: string[]) => ids.length > 0 && (snapshot.settings.focusMode === true || ids.some((id) => userData[id]?.noFocus))
   const setIsGame = (ids: string[], on: boolean) => {
     const edit = planIsGame(byId, userData, ids, on)
     if (edit.ids.length > 0) void apply(edit, on ? 'moved back to your games' : 'moved to Tools and extras')
@@ -472,6 +475,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     if (step === 'move' && collection) return moveItems(ids, collection)
     const installed = ids.filter((id) => byId.get(id)?.installed)
     const allHdr = installed.every(usesHdr)
+    const noFocus = installed.every((id) => userData[id]?.noFocus)
     const all = (flag: Flag) => ids.every((id) => userData[id]?.[flag] === true)
     const what = many ? `${gameCount(ids.length)} ` : ''
     const added = addedActions(game)
@@ -492,6 +496,9 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       { label: all('favourite') ? `Remove ${what}from favourites` : `Add ${what}to favourites`, icon: 'star', onSelect: () => setFlag(ids, 'favourite', !all('favourite')) },
       ...(installed.length > 0
         ? [{ label: `Turn ${allHdr ? 'off' : 'on'} HDR${many ? ` for ${gameCount(installed.length)}` : ' for this game'}`, icon: 'screen' as const, onSelect: () => setHdr(installed, !allHdr) }]
+        : []),
+      ...(offersFocus(installed)
+        ? [{ label: `${noFocus ? 'Use' : 'No'} focus mode for ${many ? gameCount(installed.length) : 'this game'}`, icon: 'hidden' as const, onSelect: () => setFlag(installed, 'noFocus', !noFocus) }]
         : []),
       { label: `Add ${what}to collection…`, icon: 'plus', onSelect: () => setMenu({ game, anchor, step: 'collections' }) },
       ...(view.kind === 'hidden' ? [] : [{ label: many ? `Not games: move ${itemCount(ids.length)}` : 'Not a game', icon: 'extras' as const, onSelect: () => setIsGame(ids, false) }]),
@@ -622,6 +629,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
                 game={open}
                 data={userData[open.id] ?? {}}
                 running={running.has(open.id)}
+                focus={offersFocus([open.id])}
                 status={statuses.find((status) => status.store === open.store)}
                 memberships={collections
                   .filter(({ name }) => members.get(name)?.has(open.id))

@@ -249,7 +249,8 @@ function Hdr({ api, snapshot, pending, run }: PartProps) {
   )
 }
 
-function Focus({ api, snapshot: { settings, focusProblem }, pending, run }: PartProps) {
+function Focus({ api, snapshot: { games, userData, settings, focusProblem }, pending, run }: PartProps) {
+  const without = games.filter(({ id, installed }) => installed && userData[id]?.noFocus).map(({ title }) => title).sort((a, b) => a.localeCompare(b))
   const change = (focusShortcut: string) => void run('focusShortcut', () => api.updateSettings({ focusShortcut }))
   return (
     <>
@@ -259,6 +260,9 @@ function Focus({ api, snapshot: { settings, focusProblem }, pending, run }: Part
         {focusProblem && <p className="card-error" role="alert">{focusProblem}</p>}
       </Part>
       <FocusApps api={api} apps={settings.focusApps ?? []} run={run} />
+      <Part words="focus mode exclude games never" className="under">
+        <p>{without.length > 0 ? `Not used for ${without.join(', ')}.` : 'Used for every installed game.'} To change this for a game, right-click it or open its details.</p>
+      </Part>
       <Switch id="focusFade" label="Fade in and out" help="Without it, the black comes and goes at once." words="focus mode animation smooth" under checked={settings.focusFade !== false} disabled={settings.focusMode !== true || pending.has('focusFade')} onChange={(focusFade) => run('focusFade', () => api.updateSettings({ focusFade }))} />
     </>
   )

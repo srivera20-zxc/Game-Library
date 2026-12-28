@@ -113,6 +113,8 @@ export interface UserGameData {
   isGame?: boolean
   /** Whether Play turns on HDR on the main display first. Missing when the game follows its collections. */
   hdr?: boolean
+  /** Focus mode leaves the other monitors alone during this game. */
+  noFocus?: boolean
   /** Names of the collections this game was added to by hand. */
   collections?: string[]
   /** Names of the automatic collections whose rules skip this game. */
@@ -124,6 +126,7 @@ export interface UserDataChange {
   favourite?: boolean
   hidden?: boolean
   finished?: boolean
+  noFocus?: boolean
   /** null: let the app decide again. A favourite, finished or added game counts as a game again without this. */
   isGame?: boolean | null
   /** null: follow the collections again. */

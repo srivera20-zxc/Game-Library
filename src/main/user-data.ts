@@ -22,6 +22,7 @@ function compact(entry: UserGameData): UserGameData | undefined {
   if (entry.favourite) next.favourite = true
   if (entry.hidden) next.hidden = true
   if (entry.finished) next.finished = true
+  if (entry.noFocus) next.noFocus = true
   if (entry.isGame !== undefined) next.isGame = entry.isGame
   // Off is kept too, because it can differ from the game's collections.
   if (entry.hdr !== undefined) next.hdr = entry.hdr
@@ -107,7 +108,7 @@ function parseGames(raw: unknown): UserData['games'] | undefined {
     ([id, entry]) =>
       isGameId(id) &&
       isObject(entry) &&
-      [entry.favourite, entry.hidden, entry.finished, entry.isGame].every((flag) => flag === undefined || typeof flag === 'boolean') &&
+      [entry.favourite, entry.hidden, entry.finished, entry.noFocus, entry.isGame].every((flag) => flag === undefined || typeof flag === 'boolean') &&
       [undefined, true, false, 'always', 'never'].includes(entry.hdr as string | boolean | undefined) &&
       [entry.collections, entry.excludedFrom].every((names) => names === undefined || (Array.isArray(names) && names.every((name) => typeof name === 'string')))
   )

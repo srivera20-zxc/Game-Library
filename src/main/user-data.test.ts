@@ -132,6 +132,9 @@ describe('the saved file', () => {
 
   it('is refused when a rule in it is not valid', () => {
     expect(parseUserData({ games: {}, collections: [{ name: 'x', automatic: { match: 'all', rules: [{ field: 'price' }] } }] })).toBeUndefined()
+    expect(parseUserData({ games: { 'steam:1': { noFocus: true } }, collections: [] })?.games).toEqual({ 'steam:1': { noFocus: true } })
+    expect(parseUserData({ games: { 'steam:1': { noFocus: 1 } }, collections: [] })).toBeUndefined()
+    expect(must(changeGames(emptyUserData(), ['steam:1'], { noFocus: false })).games).toEqual({})
     expect(parseUserData({ games: { 'steam:1': { finished: 'yes' } }, collections: [] })).toBeUndefined()
     expect(parseUserData({ games: {} })).toBeUndefined()
     expect(parseUserData({})).toEqual(emptyUserData())
