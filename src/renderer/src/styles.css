@@ -321,6 +321,7 @@ input[role='switch']:checked { background: var(--accent); border-color: var(--ac
 input[role='switch']:checked::after { translate: 16px; background: var(--on-accent); }
 input[role='switch']:disabled { opacity: 0.45; }
 .card-error { margin-top: var(--space-3); }
+.switch-row .card-error { color: var(--danger); }
 .card-text { margin-top: var(--space-2); color: var(--muted); max-width: 68ch; }
 .card-button { margin-top: var(--space-3); }
 .fallback { margin-top: var(--space-3); }

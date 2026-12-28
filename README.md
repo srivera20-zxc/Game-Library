@@ -134,7 +134,7 @@ A game that is open is marked **Running**, whoever started it. The app checks ev
 
 ## HDR
 
-HDR is off for every game until you choose it. Right-click an installed game or open its details to turn it on; Select does this for many games at once. The switch at the top of a collection turns it on for every installed game in it, including games that join later. A choice for a single game always wins over its collections. Settings lists what you chose.
+HDR is off for every game until you choose it. Right-click an installed game or open its details to turn it on; Select does this for many games at once. The switch at the top of a collection turns it on for every installed game in it, including games that join later. A choice for a single game always wins over its collections. Settings lists what you chose. If your main monitor does not support HDR, the app says so and HDR stays off.
 
 An installed game that starts with HDR has an "HDR" mark on its cover and in the list, and Filters can show only the games that start with it or without it. Saving that filter as a collection copies the games shown: a rule cannot ask about HDR, because a collection can turn it on.
 

@@ -634,6 +634,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
           names={names}
           now={today}
           checkName={(input) => checkCollectionName(input, names, dialog.kind === 'edit' ? dialog.collection.name : undefined)}
+          checkHdr={() => api.checkHdr()}
           onSave={(next, keep, excluded) => void (dialog.kind === 'edit'
             ? updateCollection(dialog.collection, next, keep, excludedFrom(dialog.collection.name).filter((id) => !excluded.includes(id)))
             : createCollection(next, [], excluded))}

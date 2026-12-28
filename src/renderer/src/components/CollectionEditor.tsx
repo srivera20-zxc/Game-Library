@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { isCatalogueOnly, isInByHand, LIMITS, parseRule, rulesOf, type Automatic, type RuleField } from '../../../shared/collections'
 import { isSetAside } from '../../../shared/extras'
-import type { Collection, CollectionRule, Game, StoreId } from '../../../shared/types'
+import type { Collection, CollectionRule, Game, Result, StoreId } from '../../../shared/types'
 import { gameCount, STORE_IDS, STORES } from '../format'
 import { countGenres, hasGenre, type GenreCount, type NameCheck, type UserData } from '../library'
 import { amountOf, conditionOf, describeRule, freeName, narrowings, previewRules, RULE_FIELDS, sameRule, startingPoints, suggestName, withAmount, withCondition, withUnknown, type AmountRule, type StartingPoint } from '../rules'
@@ -30,6 +30,8 @@ interface Props {
   names: string[]
   now: number
   checkName: (input: string) => NameCheck
+  /** Whether the main monitor supports HDR. */
+  checkHdr: () => Promise<Result>
   /** `keep`: games to add by hand, so that they stay when the rules go. */
   onSave: (collection: Collection, keep: string[], excluded: string[]) => void
   onClose: () => void
@@ -39,7 +41,7 @@ const FIELDS = Object.entries(RULE_FIELDS) as [RuleField, (typeof RULE_FIELDS)[R
 /** Every game there has the same answer to the other two. */
 const GAME_PASS_FIELDS = FIELDS.filter(([field]) => field !== 'store' && field !== 'gamePass')
 
-export function CollectionEditor({ current, automatic: given, excluded: before, gamePass, games, userData, names, now, checkName, onSave, onClose }: Props) {
+export function CollectionEditor({ current, automatic: given, excluded: before, gamePass, games, userData, names, now, checkName, checkHdr, onSave, onClose }: Props) {
   const first = given ?? current?.automatic
   const nextKey = useRef(0)
   const draft = (rule: CollectionRule): Draft => ({ key: nextKey.current++, rule })
@@ -53,6 +55,7 @@ export function CollectionEditor({ current, automatic: given, excluded: before, 
   const [keepGames, setKeepGames] = useState(true)
   const [excluded, setExcluded] = useState(before)
   const [hdr, setHdr] = useState(current?.hdr === true)
+  const [hdrError, setHdrError] = useState('')
   const [error, setError] = useState('')
   const [added, setAdded] = useState<number>()
 
@@ -125,6 +128,16 @@ export function CollectionEditor({ current, automatic: given, excluded: before, 
     const store = drafts.find(({ rule }) => rule.field === 'store')
     if (store?.rule.field === 'store') setRule(store.key, { ...store.rule, anyOf: [...store.rule.anyOf, 'xbox'] })
     else change([...drafts, draft({ field: 'store', anyOf: STORE_IDS })])
+  }
+
+  const chooseHdr = async (on: boolean) => {
+    setHdr(on)
+    setHdrError('')
+    if (!on) return
+    const result = await checkHdr()
+    if (result.ok) return
+    setHdr(false)
+    setHdrError(result.error)
   }
 
   const submit = () => {
@@ -241,8 +254,9 @@ export function CollectionEditor({ current, automatic: given, excluded: before, 
         <div>
           <label htmlFor="collection-hdr">Turn on HDR for these games</label>
           <p id="collection-hdr-help">For installed games, when you press Play. You can still choose otherwise for a single game.</p>
+          {hdrError && <p className="card-error" role="alert">{hdrError}</p>}
         </div>
-        <input type="checkbox" role="switch" id="collection-hdr" aria-describedby="collection-hdr-help" checked={hdr} onChange={(event) => setHdr(event.target.checked)} />
+        <input type="checkbox" role="switch" id="collection-hdr" aria-describedby="collection-hdr-help" checked={hdr} onChange={(event) => void chooseHdr(event.target.checked)} />
       </section>
     </Dialog>
   )

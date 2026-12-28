@@ -6,6 +6,12 @@ export interface Release {
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.8.2',
+    changes: [
+      'HDR cannot be turned on for a game or a collection when your main monitor does not support it. The app tells you so, and HDR stays off.'
+    ]
+  },
+  {
     version: '0.8.1',
     changes: [
       'You can turn off the Game Pass catalogue if you do not have Game Pass, in Settings under Stores. Xbox games on your PC still show.',

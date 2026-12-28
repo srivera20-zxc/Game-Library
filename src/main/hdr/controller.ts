@@ -1,6 +1,6 @@
 import type { Game, HdrState, Settings } from '../../shared/types'
 import { belongsTo, findGameFiles, type GameFiles } from './game-files'
-import { openHelper, Refused, type Helper } from './helper'
+import { openHelper, Refused, type Display, type Helper } from './helper'
 import { createProcessSource, type ProcessSource } from './processes'
 import type { HdrRecord, HeldDisplay } from './record'
 import type { HdrScreen } from './screen'
@@ -30,6 +30,7 @@ export const NOTES = {
   otherGame: 'HDR was left off, because Steam says that a game is already open.',
   slow: 'Windows took too long to turn on HDR, so the game started without waiting.',
   failed: 'HDR could not be turned on.',
+  unsupported: 'Your main monitor does not support HDR, so the game started without it.',
   limited: 'HDR is switched on, but Windows is not using it right now. This can happen on battery power.',
   staysOn: 'HDR is on. It will stay on, because the app cannot tell when this game closes.',
   notTurnedOff: 'HDR could not be turned off after the last game. You can turn it off in Windows display settings.'
@@ -73,6 +74,8 @@ export class HdrController {
   private published = ''
   /** The main display that was last found to lack HDR, so Play does not ask again. */
   private unsupported?: number
+  /** The main display that was last found to have HDR. */
+  private supported?: number
   private queue: Promise<unknown> = Promise.resolve()
   private pollTimer?: NodeJS.Timeout
   private screenTimer?: NodeJS.Timeout
@@ -107,6 +110,30 @@ export class HdrController {
     const main = this.options.screen.main()
     const mainDisplay = main.hdr ? 'on' : main.id === this.unsupported ? 'unsupported' : this.unavailable ? 'unavailable' : 'off'
     return { mainDisplay, turnedOn: this.displays.length > 0, ...(this.problem && { problem: this.problem }) }
+  }
+
+  /** Whether the main display can show HDR. True when that cannot be found out, because Play still tries then. Never rejects. */
+  async canTurnOn(): Promise<boolean> {
+    const known = (): boolean | undefined => {
+      const { id, hdr } = this.options.screen.main()
+      return hdr || id === this.supported ? true : id === this.unsupported ? false : undefined
+    }
+    return known() ?? this.inTurn(async () => {
+      const answer = known()
+      // Anti-cheat software may refuse to run beside PowerShell.
+      if (answer !== undefined || this.closed || (await this.processes.steamGameOpen())) return answer ?? true
+      const screenId = this.options.screen.main().id
+      const helper = this.open()
+      const timer = setTimeout(() => helper.close(), HELPER_LIMIT_MS)
+      try {
+        this.learn(screenId, findMain(await helper.displays()))
+        this.publish()
+      } finally {
+        clearTimeout(timer)
+        helper.close()
+      }
+      return known() ?? true
+    }).catch(() => true)
   }
 
   /** Call before the launcher is opened. `wanted`: this game should have HDR. Never rejects, and takes at most 3 seconds. */
@@ -173,9 +200,10 @@ export class HdrController {
     try {
       const display = findMain(await helper.displays())
       this.unavailable = false
-      this.unsupported = display?.hdr === 'unsupported' ? screenId : undefined
+      this.learn(screenId, display)
       this.publish()
       if (!display) return NOTES.failed
+      if (display.hdr === 'unsupported') return NOTES.unsupported
       if (display.hdr === 'waiting') return NOTES.limited
       if (display.hdr !== 'off') return undefined
 
@@ -308,12 +336,18 @@ export class HdrController {
     await this.save()
   }
 
+  private learn(screenId: number, display: Display | undefined): void {
+    this.unsupported = display?.hdr === 'unsupported' ? screenId : undefined
+    this.supported = display && display.hdr !== 'unsupported' ? screenId : undefined
+  }
+
   private confirm(displayId: string): void {
     this.displays = this.displays.map((held) => (held.id === displayId ? { ...held, state: 'on' } : held))
   }
 
   private screenChanged(): void {
     this.unsupported = undefined
+    this.supported = undefined
     this.publish()
     clearTimeout(this.screenTimer)
     this.screenTimer = setTimeout(() => void this.inTurn(() => this.readScreen()), SCREEN_SETTLES_MS)

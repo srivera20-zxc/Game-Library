@@ -193,7 +193,7 @@ export interface Settings {
 }
 
 export interface HdrState {
-  /** `unsupported` and `unavailable` (Windows did not let the app ask) are known only after Play has needed HDR. */
+  /** `unsupported` and `unavailable` (Windows did not let the app ask) are known only after HDR has been needed or chosen. */
   mainDisplay: 'on' | 'off' | 'unsupported' | 'unavailable'
   /** HDR is on because of this app. */
   turnedOn: boolean
@@ -269,6 +269,8 @@ export interface LibraryApi {
   updateCollection(name: string, collection: Collection): Promise<Result>
   /** Deletes the collection only. Its games stay in the library. */
   deleteCollection(name: string): Promise<Result>
+  /** Fails, with the reason, when the main monitor does not support HDR. */
+  checkHdr(): Promise<Result>
   updateSettings(patch: Partial<Settings>): Promise<Result>
   /** Deletes everything that this app counted itself. */
   clearPlaytime(): Promise<Result>

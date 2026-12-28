@@ -195,6 +195,7 @@ export function createMock(): LibraryApi {
   }
   const setStatus = (store: StoreId, patch: Partial<StoreStatus>) =>
     update({ statuses: snapshot.statuses.map((s) => (s.store === store ? { ...s, ...patch } : s)) })
+  const noHdr: Result | undefined = query.get("hdr") === "unsupported" ? { ok: false, error: "Your main monitor does not support HDR, so it stays off." } : undefined
   // The real rules for changing data, so this cannot drift from the app.
   const change = async (result: Change): Promise<Result> => {
     if (!result.ok) return result
@@ -219,9 +220,10 @@ export function createMock(): LibraryApi {
       }
       return OK
     },
-    updateGames: (ids, patch) => change(changeGames(mine, ids, patch)),
-    createCollection: (collection) => change(createCollection(mine, collection)),
-    updateCollection: (name, collection) => change(updateCollection(mine, name, collection)),
+    updateGames: async (ids, patch) => (patch.hdr && noHdr) || change(changeGames(mine, ids, patch)),
+    createCollection: async (collection) => (collection.hdr && noHdr) || change(createCollection(mine, collection)),
+    updateCollection: async (name, collection) => (collection.hdr && !mine.collections.find((other) => other.name === name)?.hdr && noHdr) || change(updateCollection(mine, name, collection)),
+    checkHdr: async () => noHdr || OK,
     deleteCollection: (name) => change({ ok: true, data: deleteCollection(mine, name) }),
     async updateSettings(patch) {
       update({ settings: { ...snapshot.settings, ...patch } })

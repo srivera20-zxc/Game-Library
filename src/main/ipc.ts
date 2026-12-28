@@ -50,6 +50,7 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
     library.updateCollection(readCollectionName(name), readCollection(collection))
   )
   handle('deleteCollection', async (name) => library.deleteCollection(readCollectionName(name)))
+  handle('checkHdr', async () => library.checkHdr())
   handle('updateSettings', async (patch) => library.updateSettings(readSettingsPatch(patch)))
   handle('clearPlaytime', async () => library.clearPlaytime())
   handle('setStartWithWindows', async (on) => library.setStartWithWindows(readBoolean(on)))

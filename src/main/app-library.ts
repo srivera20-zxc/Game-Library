@@ -1,4 +1,4 @@
-import { startOfDay, wantsHdr } from '../shared/collections'
+import { sameName, startOfDay, wantsHdr } from '../shared/collections'
 import { isExtra } from '../shared/extras'
 import type { SourceCheck, SourceFix } from '../shared/sources'
 import type {
@@ -42,7 +42,7 @@ export interface AppLibraryOptions {
   /** Adds how long games take. Needs the details from `lookup`. */
   lengths?: Pick<SteamLength, 'fill' | 'lookUp' | 'close'>
   /** Turns HDR on before a game opens, and off after it closes. */
-  hdr?: Pick<HdrController, 'beforeLaunch' | 'getState' | 'close'>
+  hdr?: Pick<HdrController, 'beforeLaunch' | 'canTurnOn' | 'getState' | 'close'>
   /** Counts the hours of games whose store gives none. */
   playtime?: Pick<PlaytimeCounter, 'beforeLaunch' | 'fill' | 'count' | 'clear' | 'close'>
   /** Knows which games are open, whoever started them. */
@@ -64,6 +64,8 @@ export interface AppLibraryOptions {
   watcher?: (onSettled: (store: StoreId) => void) => LauncherWatcher
 }
 
+const OK: Result = { ok: true }
+const NO_HDR = 'Your main monitor does not support HDR, so it stays off.'
 const STEAM_KEY_PAGE = 'https://steamcommunity.com/dev/apikey'
 
 /** Everything behind `window.library`, without Electron. Expects input that input.ts has already checked. */
@@ -156,15 +158,24 @@ export class AppLibrary implements LibraryApi {
   }
 
   async updateGames(gameIds: string[], change: UserDataChange): Promise<Result> {
-    return this.changeUserData(changeGames(this.userData, gameIds, change))
+    const checked = change.hdr ? await this.checkHdr() : OK
+    return checked.ok ? this.changeUserData(changeGames(this.userData, gameIds, change)) : checked
   }
 
   async createCollection(collection: Collection): Promise<Result> {
-    return this.changeUserData(createCollection(this.userData, collection))
+    const checked = collection.hdr ? await this.checkHdr() : OK
+    return checked.ok ? this.changeUserData(createCollection(this.userData, collection)) : checked
   }
 
   async updateCollection(name: string, collection: Collection): Promise<Result> {
-    return this.changeUserData(updateCollection(this.userData, name, collection))
+    // One that already has HDR can still be renamed or get other rules.
+    const had = this.userData.collections.some((other) => other.hdr && sameName(other.name, name))
+    const checked = collection.hdr && !had ? await this.checkHdr() : OK
+    return checked.ok ? this.changeUserData(updateCollection(this.userData, name, collection)) : checked
+  }
+
+  async checkHdr(): Promise<Result> {
+    return (await this.options.hdr?.canTurnOn()) === false ? { ok: false, error: NO_HDR } : OK
   }
 
   async deleteCollection(name: string): Promise<Result> {

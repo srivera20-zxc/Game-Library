@@ -236,11 +236,41 @@ describe('HdrController', () => {
   it('does nothing on a display without HDR, and does not ask again', async () => {
     pc.display('tv').hdr = 'unsupported'
     const hdr = pc.start()
-    expect((await settle(hdr.beforeLaunch(game('a'), true))).note).toBeUndefined()
-    await settle(hdr.beforeLaunch(game('b'), true))
+    expect((await settle(hdr.beforeLaunch(game('a'), true))).note).toBe(NOTES.unsupported)
+    expect((await settle(hdr.beforeLaunch(game('b'), true))).note).toBeUndefined()
     expect(hdr.getState()).toEqual({ mainDisplay: 'unsupported', turnedOn: false })
     expect(pc.switches).toEqual([])
     expect(pc.helpersStarted).toBe(1)
+  })
+
+  it('knows whether the main display has HDR, and asks once until the displays change', async () => {
+    pc.display('tv').hdr = 'unsupported'
+    const hdr = pc.start()
+    expect(await settle(hdr.canTurnOn())).toBe(false)
+    expect(await settle(hdr.canTurnOn())).toBe(false)
+    expect(hdr.getState().mainDisplay).toBe('unsupported')
+    expect(pc.helpersStarted).toBe(1)
+    pc.makeMain('side')
+    expect(await settle(hdr.canTurnOn())).toBe(true)
+    expect(await settle(hdr.canTurnOn())).toBe(true)
+    expect(pc.helpersStarted).toBe(2)
+    expect(pc.openHelpers).toBe(0)
+    expect(pc.switches).toEqual([])
+  })
+
+  it('does not refuse HDR when it cannot find out', async () => {
+    pc.display('tv').hdr = 'unsupported'
+    const hdr = pc.start()
+    pc.steamGameOpen = true
+    expect(await settle(hdr.canTurnOn())).toBe(true)
+    expect(pc.helpersStarted).toBe(0)
+    pc.steamGameOpen = false
+    pc.hangs = true
+    expect(await settle(hdr.canTurnOn(), 6 * SECOND)).toBe(true)
+    pc.hangs = false
+    pc.powershellBlocked = true
+    expect(await settle(hdr.canTurnOn())).toBe(true)
+    expect(pc.openHelpers).toBe(0)
   })
 
   it('lets the game start when Windows refuses', async () => {
