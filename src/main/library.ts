@@ -7,6 +7,7 @@ import type {
   Settings,
   StoreId
 } from '../shared/types'
+import { isCatalogueOnly } from '../shared/collections'
 import { describeError } from './errors'
 import { STORES } from './ids'
 import { NotNow } from './providers/system'
@@ -136,7 +137,8 @@ export class SyncCoordinator {
   games(): Game[] {
     return STORES.flatMap((store) => {
       const { library, installed, firstSeen } = this.data(store)
-      return mergeGames(library ?? [], installed, firstSeen)
+      const games = mergeGames(library ?? [], installed, firstSeen)
+      return store === 'xbox' && this.options.settings().gamePassCatalogue === false ? games.filter((game) => !isCatalogueOnly(game)) : games
     })
   }
 
@@ -238,7 +240,9 @@ export class SyncCoordinator {
     const { epoch } = state
     let patch: Partial<StoreData>
     try {
-      const library = await provider.fetchLibrary(this.options.settings())
+      const settings = this.options.settings()
+      // Not deleted, so that it is there at once when the user wants it again.
+      const library = provider.store === 'xbox' && settings.gamePassCatalogue === false ? null : await provider.fetchLibrary(settings)
       // null means there is no Steam key or no Epic list, which says nothing about what the account owns.
       patch = library === null ? { libraryError: undefined } : { library: keepDetails(state.data.library ?? [], library), libraryError: undefined }
     } catch (error) {

@@ -127,7 +127,11 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   // The saved view can name a collection that has since gone.
   const saved = prefs.view
   const collection = saved.kind === 'collection' ? collections.find(({ name }) => name === saved.name) : undefined
-  const view: View = saved.kind === 'collection' && !collection ? { kind: 'library' } : saved
+  /** Off for those without Game Pass. Its collections wait until it is on again. */
+  const catalogue = snapshot.settings.gamePassCatalogue !== false
+  const listed = useMemo(() => (catalogue ? collections : collections.filter(({ gamePass }) => !gamePass)), [catalogue, collections])
+  const gone = saved.kind === 'collection' ? !collection || !listed.includes(collection) : saved.kind === 'gamepass' && !catalogue
+  const view: View = gone ? { kind: 'library' } : saved
   const viewKey = keyOf(view)
   const savedFilters = prefs.filters[viewKey]
   const filters = useMemo((): Filters => ({ ...NO_FILTERS, ...savedFilters, search }), [savedFilters, search])
@@ -282,7 +286,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   /** New collections made here belong under the Game Pass catalogue. */
   const inGamePass = view.kind === 'gamepass' || collection?.gamePass === true
   const allGamePass = (ids: string[]) => ids.every((id) => isGamePass(byId.get(id)!))
-  const offeredFor = (ids: string[]) => (allGamePass(ids) ? collections : collections.filter(({ gamePass }) => !gamePass))
+  const offeredFor = (ids: string[]) => (allGamePass(ids) ? listed : collections.filter(({ gamePass }) => !gamePass))
   const moveItems = (ids: string[], from: Collection): MenuItem[] => [
     { label: 'New collection…', icon: 'plus', onSelect: () => setDialog({ kind: 'createWith', ids, from, gamePass: inGamePass && allGamePass(ids) }) },
     ...offeredFor(ids).filter((other) => other !== from).map((to): MenuItem => ({ label: to.name, icon: to.automatic ? 'automatic' : 'folder', onSelect: () => moveToCollection(ids, from, to) }))
@@ -467,7 +471,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         update={snapshot.update}
         onUpdate={() => setDialog({ kind: 'update' })}
         counts={counts}
-        collections={collections}
+        collections={listed}
+        catalogue={catalogue}
         members={members}
         statuses={statuses}
         now={now}
@@ -506,7 +511,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
             onSaveView={filtered && view.kind !== 'hidden' && view.kind !== 'extras' ? saveView : undefined}
             searchRef={searchRef}
             onFilters={(patch) => setFilters(patch)}
-            random={view.kind === 'extras' || view.kind === 'hidden' ? undefined : { count: installedShown.length, onOpen: () => setDialog({ kind: 'random', games: installedShown }) }}
+            random={view.kind === 'extras' || view.kind === 'hidden' || inGamePass ? undefined : { count: installedShown.length, onOpen: () => setDialog({ kind: 'random', games: installedShown }) }}
             onSort={setSort}
             onLayout={(layout) => patchPrefs({ layout })}
             onSelecting={() => (selecting ? setSelected(undefined) : select(NOTHING_SELECTED))}

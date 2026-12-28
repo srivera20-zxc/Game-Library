@@ -178,7 +178,8 @@ export class AppLibrary implements LibraryApi {
     this.settings.current = next
     this.publish()
     // Only the Game Pass catalogue depends on region and language.
-    if (next.market !== before.market || next.language !== before.language) this.syncInBackground('xbox')
+    const wanted = next.gamePassCatalogue !== false
+    if (wanted && (next.market !== before.market || next.language !== before.language || before.gamePassCatalogue === false)) this.syncInBackground('xbox')
     if (next.gameLengths && !before.gameLengths) this.lookUpLengths()
     return this.saved(this.options.store.settings.save(next))
   }

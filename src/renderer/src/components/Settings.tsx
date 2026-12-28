@@ -107,15 +107,25 @@ export function StoreCard({ api, status, pending, now, run, children }: Omit<Pro
 }
 
 function Region({ api, snapshot, pending, run }: Omit<Props, 'now' | 'theme' | 'onChangelog' | 'onUpdate'>) {
-  const { market } = snapshot.settings
+  const { market, gamePassCatalogue } = snapshot.settings
+  const shown = gamePassCatalogue !== false
   const markets = [...new Set([...MARKETS, market])].map((code) => ({ code, name: regionName.of(code) ?? code })).sort((a, b) => a.name.localeCompare(b.name))
   return (
-    <label className="field field-short">
+    <>
+    <div className="switch-row">
+      <div>
+        <label htmlFor="gamePassCatalogue">Show the Game Pass catalogue</label>
+        <p id="gamePassCatalogue-help">Turn this off if you do not have Game Pass. Xbox games on this PC still show, and your Game Pass collections come back when you turn it on again.</p>
+      </div>
+      <input type="checkbox" role="switch" id="gamePassCatalogue" aria-describedby="gamePassCatalogue-help" checked={shown} disabled={pending.has('gamePassCatalogue')} onChange={(event) => { const on = event.target.checked; run('gamePassCatalogue', () => api.updateSettings({ gamePassCatalogue: on })) }} />
+    </div>
+    {shown && <label className="field field-short">
       Catalogue region
       <select value={market} disabled={pending.has('market')} onChange={(event) => run('market', () => api.updateSettings({ market: event.target.value }))}>
         {markets.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
       </select>
-    </label>
+    </label>}
+    </>
   )
 }
 

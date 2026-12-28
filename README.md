@@ -41,6 +41,10 @@ Next to Genre, **Any of these** shows games with at least one of the ticked genr
 
 **VR** shows every game that can be played in VR, **VR only** those that need a headset, and **Not VR** those without a VR mode. It comes from Steam. When Steam says that VR is optional, the same game from Epic or Game Pass stays "not known", because that version may lack it.
 
+## Without Game Pass
+
+**Show the Game Pass catalogue** in Settings, under PC Game Pass, takes the catalogue and its collections out of the app and stops its download. Xbox games on this PC still show. Turning it on again brings everything back.
+
 ## Collections inside Game Pass
 
 **New collection** under Game Pass catalogue makes a collection that holds only games from that catalogue, on this PC or not. It has the same rules, exclusions and HDR switch as any other. Saving a filter while you look at the catalogue also makes one of these. Games from other stores cannot be added. Version 0.4.4 and older cannot read these collections.

@@ -26,6 +26,8 @@ interface Props {
   view: View | 'settings' | 'overlay'
   counts: Counts
   collections: Collection[]
+  /** Whether the Game Pass catalogue has its place here. */
+  catalogue: boolean
   /** The games in each collection, by its name. */
   members: ReadonlyMap<string, ReadonlySet<string>>
   statuses: StoreStatus[]
@@ -46,7 +48,7 @@ interface Props {
   onDelete: (collection: Collection) => void
 }
 
-export function Sidebar({ view, counts, collections, members, statuses, now, version, update, onUpdate, onView, onSettings, onOverlay, onVersion, onSync, onDlssManager, onCreate, onEdit, onRename, onDelete }: Props) {
+export function Sidebar({ view, counts, collections, catalogue, members, statuses, now, version, update, onUpdate, onView, onSettings, onOverlay, onVersion, onSync, onDlssManager, onCreate, onEdit, onRename, onDelete }: Props) {
   const item = (target: View, label: string, icon: IconName, count: number, hint = label) => {
     const current = typeof view !== 'string' && view.kind === target.kind && (view.kind !== 'collection' || view.name === label)
     return (
@@ -77,13 +79,13 @@ export function Sidebar({ view, counts, collections, members, statuses, now, ver
   return (
     <nav className="sidebar" aria-label="Library">
       <div className="sidebar-scroll">
-        <ul>{MAIN.map(({ kind, label, icon }) => <li key={kind}>{item({ kind }, label, icon, counts[kind])}</li>)}</ul>
-        <ul className="nav-sub" aria-label="Game Pass collections">
+        <ul>{MAIN.filter(({ kind }) => catalogue || kind !== 'gamepass').map(({ kind, label, icon }) => <li key={kind}>{item({ kind }, label, icon, counts[kind])}</li>)}</ul>
+        {catalogue && <ul className="nav-sub" aria-label="Game Pass collections">
           {list(collections.filter(({ gamePass }) => gamePass))}
           <li>
             <button type="button" className="nav-item nav-new" title="A collection of games from the Game Pass catalogue" onClick={() => onCreate(true)}><Icon name="plus" /><span className="nav-label">New collection</span></button>
           </li>
-        </ul>
+        </ul>}
         <div className="sidebar-heading">
           <h2>Collections</h2>
           <button type="button" className="icon-button" aria-label="New collection" title="New collection" onClick={() => onCreate(false)}><Icon name="plus" /></button>

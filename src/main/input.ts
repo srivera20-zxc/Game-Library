@@ -59,7 +59,7 @@ export function readUserDataChange(value: unknown): UserDataChange {
   return change
 }
 
-const SWITCHES = ['startInTray', 'closeToTray', 'minimiseToTray', 'checkUpdates'] as const
+const SWITCHES = ['startInTray', 'closeToTray', 'minimiseToTray', 'checkUpdates', 'gamePassCatalogue'] as const
 
 export function readSettingsPatch(value: unknown): Partial<Settings> {
   const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, overlay, overlayLayouts, ...switches } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', 'overlay', 'overlayLayouts', ...SWITCHES])

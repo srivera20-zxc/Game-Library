@@ -42,7 +42,7 @@ describe('saved data', () => {
   })
 
   it('keeps the tray switches', async () => {
-    const chosen = { ...DEFAULT_SETTINGS, startInTray: false, closeToTray: false, minimiseToTray: true, overlayOn: true, checkUpdates: false }
+    const chosen = { ...DEFAULT_SETTINGS, startInTray: false, closeToTray: false, minimiseToTray: true, overlayOn: true, checkUpdates: false, gamePassCatalogue: false }
     await openStore(directory).settings.save(chosen)
     expect(await openStore(directory).settings.load()).toEqual(chosen)
   })

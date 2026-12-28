@@ -6,6 +6,13 @@ export interface Release {
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.8.1',
+    changes: [
+      'You can turn off the Game Pass catalogue if you do not have Game Pass, in Settings under Stores. Xbox games on your PC still show.',
+      'Random game is no longer in the Game Pass section.'
+    ]
+  },
+  {
     version: '0.8.0',
     changes: [
       'The app can update itself. When there is a new version, Update available appears in the sidebar and shows what is new. One click downloads and installs it.',

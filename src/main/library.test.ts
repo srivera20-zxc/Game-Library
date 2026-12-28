@@ -267,6 +267,26 @@ describe('syncing', () => {
     await app.sync('xbox')
   })
 
+  it('leaves out the Game Pass catalogue when it is off, but not its games on this PC', async () => {
+    const pass = (id: string): LibraryGame => ({ id: `xbox:${id}`, store: 'xbox', storeGameId: id, title: id, access: 'gamepass' })
+    xbox.fetchLibrary.mockResolvedValue([pass('here'), pass('away')])
+    xbox.scanInstalled.mockResolvedValue([{ id: 'xbox:here', store: 'xbox', storeGameId: 'here', title: 'here' }])
+    const app = await open()
+    const ids = async () => (await app.getSnapshot()).games.map(({ id }) => id)
+    await app.sync('xbox')
+    expect(await ids()).toEqual(['xbox:here', 'xbox:away'])
+    await app.updateSettings({ gamePassCatalogue: false })
+    expect(await ids()).toEqual(['xbox:here'])
+    xbox.fetchLibrary.mockClear()
+    await app.sync('xbox')
+    await app.updateSettings({ market: 'SE' })
+    expect(xbox.fetchLibrary).not.toHaveBeenCalled()
+    await app.updateSettings({ gamePassCatalogue: true })
+    expect(await ids()).toEqual(['xbox:here', 'xbox:away'])
+    await vi.waitFor(() => expect(xbox.fetchLibrary.mock.lastCall?.[0].market).toBe('SE'))
+    await app.close()
+  })
+
   it('changes the HDR switches without a sync, and keeps them', async () => {
     const app = await open()
     await app.updateSettings({ hdrOffAfter: false })

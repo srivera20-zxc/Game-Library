@@ -177,6 +177,8 @@ export interface Settings {
   closeToTray?: boolean
   /** Missing means no. */
   minimiseToTray?: boolean
+  /** Show and update the Game Pass catalogue. Its games on this PC always show. Missing means yes. */
+  gamePassCatalogue?: boolean
   /** Look on GitHub for a new version of this app. Missing means yes. */
   checkUpdates?: boolean
   /** Missing until the user has chosen: Graphite, with its own accent. */
