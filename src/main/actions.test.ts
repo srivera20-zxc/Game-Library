@@ -92,7 +92,7 @@ describe('running an action', () => {
   function fakeSystem(overrides: Partial<ActionSystem> = {}): { system: ActionSystem; opened: string[] } {
     const opened: string[] = []
     const open = async (what: string): Promise<void> => void opened.push(what)
-    const system = { openUri: open, startXboxApp: open, openFolder: open, startProgram: open, isLauncherInstalled: async () => true }
+    const system = { openUri: open, startXboxApp: open, openFolder: open, startProgram: open, runProgram: async (path: string, args: string | string[]) => open(`${path} ${[args].flat().join('|')}`.trim()), isLauncherInstalled: async () => true }
     return { opened, system: { ...system, ...overrides } }
   }
 
@@ -234,10 +234,44 @@ describe('a game that the user added', () => {
 
   it('goes through HDR and playtime first, and says when the program is gone', async () => {
     const steps: string[] = []
-    const system = { openUri: async () => undefined, startXboxApp: async () => undefined, openFolder: async () => undefined, startProgram: async (path: string) => void steps.push(path), isLauncherInstalled: async () => false, beforePlay: async () => (steps.push('before'), { cancel: async () => undefined }) }
+    const system = { openUri: async () => undefined, startXboxApp: async () => undefined, openFolder: async () => undefined, startProgram: async (path: string) => void steps.push(path), runProgram: async () => undefined, isLauncherInstalled: async () => false, beforePlay: async () => (steps.push('before'), { cancel: async () => undefined }) }
     expect(await runAction({ ...added, launch: { exe: process.execPath } }, 'play', system)).toEqual({ ok: true })
     expect(steps).toEqual(['before', process.execPath])
     expect(await runAction({ ...added, launch: { exe: 'C:\\not here\\a.exe' } }, 'play', system)).toMatchObject({ ok: false })
     expect(steps).toHaveLength(2)
+  })
+})
+
+describe('games of GOG, Ubisoft, EA and Battle.net', () => {
+  const game = (store: Game['store'], storeGameId: string, more: Partial<Game> = {}): Game => ({ id: `${store}:${storeGameId}`, store, storeGameId, title: 'A & B', access: 'local', installed: true, installPath: 'C:\\Games\\A', ...more })
+  const run = async (one: Game, action: 'play' | 'install', launcher?: string) => {
+    const opened: string[] = []
+    const open = async (what: string): Promise<void> => void opened.push(what)
+    const result = await runAction(one, action, { openUri: open, startXboxApp: open, openFolder: open, startProgram: open, runProgram: async (path, args, folder) => open([path, ...[args].flat(), folder].join('|')), isLauncherInstalled: async () => launcher !== undefined, launcherPath: async () => launcher })
+    return [opened, result] as const
+  }
+
+  it('play through their launchers', async () => {
+    expect((await run(game('ubisoft', 'a-b', { launch: { ubisoftId: '857' } }), 'play', 'C:\\U\\u.exe'))[0]).toEqual(['uplay://launch/857/0'])
+    expect((await run(game('ea', 'Origin.SFT.50.1'), 'play', 'C:\\E\\e.exe'))[0]).toEqual(['origin2://game/launch?offerIds=Origin.SFT.50.1'])
+    expect((await run(game('battlenet', 'WoW'), 'play', 'C:\\B\\b.exe'))[0]).toEqual(['C:\\B\\b.exe|--exec=launch WoW|C:\\B'])
+    expect((await run(game('gog', '1207658924'), 'play', 'C:\\G\\g.exe'))[0]).toEqual(['C:\\G\\g.exe|/command=runGame|/gameId=1207658924|/path=C:\\Games\\A|C:\\G'])
+  })
+  it('say which launcher is missing, but GOG games start without it', async () => {
+    for (const one of [game('ubisoft', 'a', { launch: { ubisoftId: '1' } }), game('ea', 'x'), game('battlenet', 'WoW'), game('battlenet', 'new_game')]) expect(await run(one, 'play')).toMatchObject([[], { ok: false, error: expect.stringContaining('not installed on this PC') }])
+    expect((await run(game('gog', '1', { launch: { exe: process.execPath } }), 'play'))[0]).toEqual([process.execPath])
+    const [opened] = await run(game('gog', '1', { launch: { exe: process.execPath, args: '-conf "a b.conf"', folder: 'C:\\Games\\A' } }), 'play')
+    expect(opened).toEqual([`${process.execPath}|-conf "a b.conf"|C:\\Games\\A`])
+  })
+  it('open the launcher, and say so, when there is no link to the game itself', async () => {
+    const [opened, result] = await run(game('ubisoft', 'a-b', { installed: false, access: 'owned' }), 'install', 'C:\\U\\u.exe')
+    expect(opened).toEqual(['C:\\U\\u.exe|C:\\U'])
+    expect(result).toEqual({ ok: true, note: expect.stringContaining('Choose A & B there') })
+  })
+  it('never put an unknown id into a link', () => {
+    for (const store of ['gog', 'ea'] as const) expect(buildTarget(game(store, 'x&autoDownload=1 "'), 'play').ok).toBe(false)
+    expect(buildTarget(game('ubisoft', 'a', { launch: { ubisoftId: '1/../2' } }), 'play').ok).toBe(false)
+    expect(buildTarget(game('battlenet', 'WoW --x'), 'play')).toMatchObject({ target: { kind: 'launcher', args: [] } })
+    expect(buildTarget(game('gog', '1'), 'openStorePage')).toMatchObject({ target: { uri: 'https://www.gog.com/en/games?query=A%20%26%20B' } })
   })
 })

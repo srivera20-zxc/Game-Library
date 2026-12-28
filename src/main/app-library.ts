@@ -2,6 +2,7 @@ import { sameName, startOfDay, wantsHdr } from '../shared/collections'
 import { isExtra } from '../shared/extras'
 import type { SourceCheck, SourceFix } from '../shared/sources'
 import type {
+  AccountStore,
   AddResult,
   Collection,
   Game,
@@ -20,11 +21,12 @@ import type {
 import type { AddedGames } from './added/added-games'
 import { runAction, type ActionSystem } from './actions'
 import { MARKETS } from '../shared/markets'
-import type { AuthStatus, SteamKeyController } from './auth-contract'
+import type { AuthStatus, SteamKeyController, StoreAccountController } from './auth-contract'
 import type { DlssManager } from './dlss-manager'
 import { describeError } from './errors'
 import type { HdrController } from './hdr/controller'
-import { STORES } from './ids'
+import { win32 } from 'node:path'
+import { ACCOUNT_STORES, eachStore, isAccountStore, STORES } from './ids'
 import { SyncCoordinator, toResult } from './library'
 import type { SteamLength } from './providers/steam-length'
 import type { PlaytimeCounter } from './playtime/counter'
@@ -45,6 +47,8 @@ export interface AppLibraryOptions {
   /** Games that the user added from a program. */
   added?: AddedGames
   steamKey: SteamKeyController
+  /** The user's sign-ins at other stores. */
+  accounts?: Partial<Record<AccountStore, StoreAccountController>>
   /** Adds what Steam's public store knows about games that their own store says little about. */
   lookup?: Pick<SteamLookup, 'fill' | 'lookUp' | 'close'>
   /** Adds how long games take. Needs the details from `lookup`. */
@@ -73,6 +77,7 @@ export interface AppLibraryOptions {
 }
 
 const NOT_HERE = { ok: false, error: 'Games cannot be added here.' } as const
+const NO_ACCOUNT = { ok: false, error: 'You cannot sign in to this store here.' } as const
 const OK: Result = { ok: true }
 const NO_HDR = 'Your main monitor does not support HDR, so it stays off.'
 const STEAM_KEY_PAGE = 'https://steamcommunity.com/dev/apikey'
@@ -81,7 +86,7 @@ const STEAM_KEY_PAGE = 'https://steamcommunity.com/dev/apikey'
 export class AppLibrary implements LibraryApi {
   private readonly listeners = new Set<(snapshot: LibrarySnapshot) => void>()
   private readonly watcher: LauncherWatcher
-  private steamConnection: AuthStatus = { connection: 'disconnected' }
+  private connections: Partial<Record<SyncedStore, AuthStatus>> = {}
 
   private constructor(
     private readonly options: AppLibraryOptions,
@@ -101,10 +106,8 @@ export class AppLibrary implements LibraryApi {
   static async open(options: AppLibraryOptions): Promise<AppLibrary> {
     const { store } = options
     const firstRun = await store.isFirstRun()
-    const [steam, epic, xbox, userData, loadedSettings] = await Promise.all([
-      store.library.steam.load(),
-      store.library.epic.load(),
-      store.library.xbox.load(),
+    const [libraries, userData, loadedSettings] = await Promise.all([
+      Promise.all(STORES.map((id) => store.library[id].load())),
       store.userData.load(),
       store.settings.load()
     ])
@@ -115,7 +118,7 @@ export class AppLibrary implements LibraryApi {
       // Saved even when unchanged, so a later start does not choose again.
       await store.settings.save(settings.current).catch(() => undefined)
     }
-    const initial: Record<SyncedStore, StoreData> = { steam, epic, xbox }
+    const initial: Record<SyncedStore, StoreData> = eachStore((id) => libraries[STORES.indexOf(id)]!)
     const app: AppLibrary = new AppLibrary(
       options,
       new SyncCoordinator({
@@ -129,7 +132,7 @@ export class AppLibrary implements LibraryApi {
       userData,
       settings
     )
-    await app.refreshSteam()
+    await app.refreshConnections()
     return app
   }
 
@@ -138,7 +141,15 @@ export class AppLibrary implements LibraryApi {
   }
 
   get games(): Game[] {
-    return [...this.coordinator.games(), ...(this.options.added?.games ?? [])]
+    const added = this.options.added?.games ?? []
+    // The user added these before the app knew their store, and their hours and favourites are there.
+    const programs = added.flatMap(({ launch }) => launch?.exe?.toLowerCase() ?? [])
+    const isAdded = ({ store, installPath }: Game): boolean => {
+      if (!isAccountStore(store) || !installPath || programs.length === 0) return false
+      const folder = `${win32.normalize(installPath).toLowerCase().replace(/\\+$/, '')}\\`
+      return programs.some((exe) => exe.startsWith(folder))
+    }
+    return [...this.coordinator.games().filter((game) => !isAdded(game)), ...added]
   }
 
   /** Looks for installed games again, without a full sync. */
@@ -161,7 +172,7 @@ export class AppLibrary implements LibraryApi {
   }
 
   async sync(store?: SyncedStore): Promise<Result> {
-    const stores = store ? [store] : STORES
+    const stores = store ? [store] : STORES.filter((id) => this.isShown(id))
     const [results] = await Promise.all([Promise.all(stores.map((id) => this.afterSync(id, this.coordinator.sync(id)))), this.options.added?.refresh()])
     return combine(results)
   }
@@ -233,6 +244,7 @@ export class AppLibrary implements LibraryApi {
     // Only the Game Pass catalogue depends on region and language.
     const wanted = next.gamePassCatalogue !== false
     if (wanted && (next.market !== before.market || next.language !== before.language || before.gamePassCatalogue === false)) this.syncInBackground('xbox')
+    for (const store of before.hiddenStores ?? []) if (!next.hiddenStores?.includes(store)) this.syncInBackground(store)
     if (next.gameLengths && !before.gameLengths) this.lookUpLengths()
     return this.saved(this.options.store.settings.save(next))
   }
@@ -244,6 +256,7 @@ export class AppLibrary implements LibraryApi {
       ...this.options.system,
       beforePlay: (played) => this.beforePlay(played),
       epicPage: async (namespace) => this.options.providers.find(({ store }) => store === 'epic')?.pageName?.(namespace),
+      launcherPath: async (store) => this.options.providers.find((candidate) => candidate.store === store)?.launcherPath?.(),
       isLauncherInstalled: async (store) => {
         const provider = this.options.providers.find((candidate) => candidate.store === store)
         return provider ? provider.isLauncherInstalled() : false
@@ -303,7 +316,7 @@ export class AppLibrary implements LibraryApi {
 
   async setSteamApiKey(key: string): Promise<Result> {
     const result = await this.attempt(() => this.options.steamKey.setKey(key))
-    await this.refreshSteam()
+    await this.refreshConnections()
     if (result.ok) this.syncInBackground('steam')
     return result
   }
@@ -311,7 +324,25 @@ export class AppLibrary implements LibraryApi {
   async disconnectSteam(): Promise<Result> {
     const result = await this.attempt(() => this.options.steamKey.disconnect())
     const forgotten = result.ok ? await this.coordinator.forgetLibrary('steam') : result
-    await this.refreshSteam()
+    await this.refreshConnections()
+    return forgotten
+  }
+
+  async connectStore(store: AccountStore): Promise<Result> {
+    const account = this.options.accounts?.[store]
+    if (!account) return NO_ACCOUNT
+    const result = await account.connect()
+    await this.refreshConnections()
+    if (result.ok && !result.note) this.syncInBackground(store)
+    return result
+  }
+
+  async disconnectStore(store: AccountStore): Promise<Result> {
+    const account = this.options.accounts?.[store]
+    if (!account) return NO_ACCOUNT
+    const result = await account.disconnect()
+    const forgotten = result.ok ? await this.coordinator.forgetLibrary(store) : result
+    await this.refreshConnections()
     return forgotten
   }
 
@@ -322,7 +353,7 @@ export class AppLibrary implements LibraryApi {
     this.options.lookup?.close()
     this.options.lengths?.close()
     await Promise.all([this.options.hdr?.close(), this.options.playtime?.close(), this.options.overlay?.close()])
-    await Promise.all([this.options.store.flush(), this.options.steamKey.close()])
+    await Promise.all([this.options.store.flush(), this.options.steamKey.close(), ...Object.values(this.options.accounts ?? {}).map((account) => account.close())])
   }
 
   /** `game` has what the store says, without the counted hours. */
@@ -383,7 +414,7 @@ export class AppLibrary implements LibraryApi {
     const lastError = [scanError, libraryError].filter(Boolean).join(' ')
     return {
       store,
-      ...(store === 'steam' ? this.steamConnection : { connection: 'not-required' }),
+      ...(this.connections[store] ?? { connection: 'not-required' }),
       launcherInstalled,
       syncing: this.coordinator.isSyncing(store),
       ...(lastSyncAt && { lastSyncAt }),
@@ -397,7 +428,12 @@ export class AppLibrary implements LibraryApi {
     for (const listener of this.listeners) listener(snapshot)
   }
 
+  private isShown(store: SyncedStore): boolean {
+    return !this.currentSettings.hiddenStores?.includes(store)
+  }
+
   private syncInBackground(store: SyncedStore): void {
+    if (!this.isShown(store)) return
     void this.afterSync(store, this.coordinator.syncAfterChange(store))
   }
 
@@ -409,14 +445,18 @@ export class AppLibrary implements LibraryApi {
     this.lookUpLengths()
     // By then more Epic and Game Pass games are known on Steam.
     void lookedUp?.then(() => this.lookUpLengths())
-    await Promise.all([this.refreshSteam(), provider && this.watcher.refresh(provider)])
+    await Promise.all([this.refreshConnections(), provider && this.watcher.refresh(provider)])
     return result
   }
 
-  private async refreshSteam(): Promise<void> {
-    const next = await this.options.steamKey.getStatus().catch((): AuthStatus => ({ connection: 'disconnected' }))
-    if (JSON.stringify(next) === JSON.stringify(this.steamConnection)) return
-    this.steamConnection = next
+  private async refreshConnections(): Promise<void> {
+    const status = (account: { getStatus(): Promise<AuthStatus> }): Promise<AuthStatus> => account.getStatus().catch((): AuthStatus => ({ connection: 'disconnected' }))
+    const { steamKey, accounts = {} } = this.options
+    const stores = ACCOUNT_STORES.flatMap((store) => (accounts[store] ? [{ store, account: accounts[store] }] : []))
+    const [steam, ...others] = await Promise.all([status(steamKey), ...stores.map(({ account }) => status(account))])
+    const next = { steam, ...Object.fromEntries(stores.map(({ store }, index) => [store, others[index]])) }
+    if (JSON.stringify(next) === JSON.stringify(this.connections)) return
+    this.connections = next
     this.publish()
   }
 

@@ -12,7 +12,7 @@ export interface Cipher {
 /** The secret was replaced or removed while a request was still using it. */
 export class SecretChanged extends Error {
   constructor() {
-    super('The Steam key changed during the sync.')
+    super('The sign-in changed during the sync.')
   }
 }
 
@@ -29,7 +29,9 @@ export class SecretFile<T> {
   constructor(
     private readonly path: string,
     private readonly cipher: Cipher,
-    private readonly parse: (raw: unknown) => T | undefined
+    private readonly parse: (raw: unknown) => T | undefined,
+    /** Plain name for the user. */
+    private readonly label = 'key'
   ) {}
 
   /** undefined when there is none, and 'unreadable' when it cannot be decrypted, for example on another PC. */
@@ -53,7 +55,7 @@ export class SecretFile<T> {
 
   async assertCanEncrypt(): Promise<void> {
     if (!(await this.cipher.isAvailable())) {
-      throw new Error('Windows cannot encrypt your key right now, so it was not saved.')
+      throw new Error(`Windows cannot encrypt your ${this.label} right now, so it was not saved.`)
     }
   }
 
@@ -78,7 +80,7 @@ export class SecretFile<T> {
       data = await readFile(this.path)
     } catch (error) {
       if (isMissing(error)) return
-      throw new Error('The saved key could not be read.')
+      throw new Error(`The saved ${this.label} could not be read.`)
     }
     let value: T | 'unreadable'
     try {
@@ -98,7 +100,7 @@ export class SecretFile<T> {
       try {
         await writeAtomically(this.path, await this.cipher.encrypt(text))
       } catch {
-        throw new Error('Your key could not be saved on this PC.')
+        throw new Error(`Your ${this.label} could not be saved on this PC.`)
       }
     })
   }

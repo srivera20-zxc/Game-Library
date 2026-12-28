@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { shell } from 'electron'
 import type { ActionSystem } from './actions'
@@ -25,5 +25,13 @@ export const windowsSystem: Omit<ActionSystem, 'isLauncherInstalled'> = {
       child.once('error', reject)
     }),
   openFolder: openPath,
-  startProgram: openPath
+  startProgram: openPath,
+  runProgram: (path, args, folder) =>
+    new Promise((resolve, reject) => {
+      const text = typeof args === 'string'
+      const child = spawn(path, text ? [args] : args, { cwd: folder, detached: true, stdio: 'ignore', windowsVerbatimArguments: text })
+      child.once('spawn', resolve)
+      child.once('error', reject)
+      child.unref()
+    })
 }

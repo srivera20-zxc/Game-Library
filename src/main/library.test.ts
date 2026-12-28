@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Game, InstalledGame, LibraryGame, LibrarySnapshot, Provider, Settings, SyncedStore } from '../shared/types'
+import type { Game, InstalledGame, LibraryGame, LibrarySnapshot, Provider, Result, Settings, SyncedStore } from '../shared/types'
 import { AppLibrary, type AppLibraryOptions } from './app-library'
 import type { SteamKeyController } from './auth-contract'
 import { isNeverPlayed } from '../shared/collections'
@@ -122,6 +122,8 @@ describe('syncing', () => {
   let xbox: ReturnType<typeof fakeProvider>
   let time: Date
   let region: string | undefined
+  let extra: Provider[]
+  let accounts: AppLibraryOptions['accounts']
   let settled: (store: SyncedStore) => void
   const steamKey = {
     getStatus: vi.fn<SteamKeyController['getStatus']>(async () => ({ connection: 'connected', accountName: 'Player' })),
@@ -139,9 +141,10 @@ describe('syncing', () => {
       lookup,
       lengths,
       store: openStore(directory),
-      providers: [steam, epic, xbox],
+      providers: [steam, epic, xbox, ...extra],
       steamKey,
-      system: { openUri, startXboxApp: nothing, openFolder: nothing, startProgram: nothing },
+      accounts,
+      system: { openUri, startXboxApp: nothing, openFolder: nothing, startProgram: nothing, runProgram: nothing },
       region: async () => region,
       now: () => time,
       watcher: (onSettled) => {
@@ -158,6 +161,8 @@ describe('syncing', () => {
     xbox = fakeProvider('xbox')
     time = new Date('2026-01-01T00:00:00Z')
     region = undefined
+    extra = []
+    accounts = undefined
     openUri.mockClear()
   })
   const addedAt = async (app: AppLibrary) =>
@@ -187,6 +192,68 @@ describe('syncing', () => {
     const snapshot = await app.getSnapshot()
     expect(snapshot.games).toMatchObject([{ id: 'xbox:1', installed: true }])
     expect(status(snapshot, 'xbox').lastError).toBeUndefined()
+  })
+
+  it('hides a store that is turned off, asks it nothing, and brings it back', async () => {
+    steam.fetchLibrary.mockResolvedValue([owned('1')])
+    const app = await open()
+    await app.sync()
+    expect(await app.updateSettings({ hiddenStores: ['steam'] })).toEqual({ ok: true })
+    expect((await app.getSnapshot()).games).toEqual([])
+    steam.scanInstalled.mockClear()
+    await app.sync()
+    expect(steam.scanInstalled).not.toHaveBeenCalled()
+    await app.close()
+
+    const again = await open()
+    expect((await again.getSnapshot()).games).toEqual([])
+    await again.updateSettings({ hiddenStores: [] })
+    expect((await again.getSnapshot()).games).toMatchObject([{ id: 'steam:1' }])
+    await vi.waitFor(() => expect(steam.scanInstalled).toHaveBeenCalled())
+  })
+
+  it('shows a game once when a store installed it and its own launcher knows it too', async () => {
+    steam.scanInstalled.mockResolvedValue([found('1', { installPath: 'D:\\Steam\\common\\Far Cry' })])
+    steam.fetchLibrary.mockResolvedValue([{ ...owned('1'), title: 'Far Cry® 6' }])
+    const ubisoft = fakeProvider('ubisoft')
+    const game = (id: string, title: string) => ({ id: `ubisoft:${id}`, store: 'ubisoft' as const, storeGameId: id, title })
+    ubisoft.scanInstalled.mockResolvedValue([{ ...game('far-cry', 'Far Cry'), installPath: 'd:/steam/common/far cry/' }, { ...game('anno', 'Anno'), installPath: 'D:\\Steam\\common\\Far Cry 2' }])
+    ubisoft.fetchLibrary.mockResolvedValue([{ ...game('far-cry-6', 'Far Cry 6'), access: 'owned' }, { ...game('trials', 'Trials'), access: 'owned' }])
+    extra = [ubisoft]
+    const app = await open()
+    await app.sync()
+    expect((await app.getSnapshot()).games.map(({ id }) => id).sort()).toEqual(['steam:1', 'ubisoft:anno', 'ubisoft:trials'])
+  })
+
+  it('puts an EA game together with another offer of it in the account', () => {
+    const base = { store: 'ea', title: 'Jedi™ Survivor' } as const
+    expect(mergeGames([{ ...base, id: 'ea:B', storeGameId: 'B', access: 'owned' }], [{ ...base, title: 'Jedi Survivor', id: 'ea:A', storeGameId: 'A' }])).toMatchObject([{ id: 'ea:B', installed: true, access: 'owned' }])
+  })
+
+  it('signs in to a store and out of it, with its library', async () => {
+    const gog = fakeProvider('gog')
+    let connection: 'connected' | 'disconnected' = 'disconnected'
+    const account = {
+      getStatus: async () => ({ connection }),
+      connect: vi.fn(async (): Promise<Result> => ((connection = 'connected'), { ok: true })),
+      disconnect: async (): Promise<Result> => ((connection = 'disconnected'), { ok: true }),
+      close: async () => undefined
+    }
+    gog.fetchLibrary.mockImplementation(async () => (connection === 'connected' ? [{ id: 'gog:1', store: 'gog', storeGameId: '1', title: 'G', access: 'owned' }] : null))
+    extra = [gog]
+    accounts = { gog: account }
+    const app = await open()
+    await app.sync('gog')
+    expect(status(await app.getSnapshot(), 'gog').connection).toBe('disconnected')
+    expect(await app.connectStore('gog')).toEqual({ ok: true })
+    await vi.waitFor(async () => expect((await app.getSnapshot()).games).toMatchObject([{ id: 'gog:1' }]))
+    expect(status(await app.getSnapshot(), 'gog').connection).toBe('connected')
+    expect(await app.disconnectStore('gog')).toEqual({ ok: true })
+    expect((await app.getSnapshot()).games).toEqual([])
+    account.connect.mockResolvedValueOnce({ ok: true, note: 'closed' })
+    gog.fetchLibrary.mockClear()
+    await app.connectStore('gog')
+    expect(gog.fetchLibrary).not.toHaveBeenCalled()
   })
 
   it('updates when games are uninstalled', async () => {

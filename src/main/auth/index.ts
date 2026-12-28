@@ -1,9 +1,14 @@
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { safeStorage } from 'electron'
+import { safeStorage, type BrowserWindow } from 'electron'
+import type { AccountStore } from '../../shared/types'
+import { ACCOUNT_STORES } from '../ids'
 import { realSystem } from '../providers/system'
 import { SecretFile, type Cipher } from './secret-file'
 import { parseSavedSteam, SteamAccount } from './steam'
+import { parseSavedSignIn, StoreAccount } from './store-account'
+import { createStoreBrowser } from './store-browser'
+import { STORE_SITES } from './store-sites'
 
 const windowsCipher: Cipher = {
   isAvailable: () => safeStorage.isAsyncEncryptionAvailable(),
@@ -19,4 +24,15 @@ export function createSteamAccount(directory: string): SteamAccount {
     file: new SecretFile(join(directory, 'sign-in-steam.bin'), windowsCipher, parseSavedSteam),
     system: realSystem
   })
+}
+
+/** `parent`: the window that a sign-in window belongs to. */
+export function createStoreAccounts(directory: string, parent: () => BrowserWindow | undefined): Record<AccountStore, StoreAccount> {
+  const browser = createStoreBrowser(parent)
+  return Object.fromEntries(
+    ACCOUNT_STORES.map((store) => [
+      store,
+      new StoreAccount({ site: STORE_SITES[store], browser, file: new SecretFile(join(directory, `sign-in-${store}.bin`), windowsCipher, parseSavedSignIn, 'sign-in') })
+    ])
+  ) as Record<AccountStore, StoreAccount>
 }

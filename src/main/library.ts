@@ -7,9 +7,10 @@ import type {
   Settings,
   SyncedStore
 } from '../shared/types'
-import { isCatalogueOnly } from '../shared/collections'
+import { win32 } from 'node:path'
+import { isCatalogueOnly, normalise } from '../shared/collections'
 import { describeError } from './errors'
-import { STORES } from './ids'
+import { eachStore, isAccountStore, STORES } from './ids'
 import { NotNow } from './providers/system'
 import { emptyStoreData, type StoreData } from './store'
 
@@ -28,13 +29,21 @@ export function mergeGames(library: LibraryGame[], installed: InstalledGame[], f
   for (const found of installed) {
     // An Xbox game scanned before the catalogue arrived is known only by its package name.
     const packageName = found.launch?.packageFamilyName?.toLowerCase()
-    const id = games.has(found.id) ? found.id : ((packageName && idByPackage.get(packageName)) ?? found.id)
+    const id = games.has(found.id) ? found.id : ((packageName && idByPackage.get(packageName)) ?? (found.store === 'ea' && sameEdition(games, found.title)) ?? found.id) || found.id
     const known = games.get(id)
     const addedAt = firstSeen[found.id]
     games.set(id, known ? overlay(known, found, addedAt) : { ...found, access: 'local', installed: true, addedAt })
   }
   return [...games.values()]
 }
+
+/** EA sells one game under several offers, and the account can name another than the one installed. */
+function sameEdition(games: ReadonlyMap<string, Game>, title: string): string | undefined {
+  const wanted = normalise(title)
+  return [...games.values()].find((game) => !game.installed && normalise(game.title) === wanted)?.id
+}
+
+const folderOf = (path: string): string => `${win32.normalize(path).toLowerCase().replace(/\\+$/, '')}\\`
 
 function overlay(known: Game, found: InstalledGame, foundAt: string | undefined): Game {
   return {
@@ -115,6 +124,8 @@ export interface SyncOptions {
 export class SyncCoordinator {
   private readonly providers: Map<SyncedStore, Provider>
   private readonly states: Record<SyncedStore, StoreState>
+  /** Asked for many times a second, and the same until some data or setting changes. */
+  private known?: { from: unknown[]; games: Game[] }
 
   constructor(private readonly options: SyncOptions) {
     this.providers = new Map(options.providers.map((provider) => [provider.store, provider]))
@@ -123,7 +134,7 @@ export class SyncCoordinator {
       // Data from a version without these times: its games are as old as its last sync, at least.
       return { data: data.lastSyncAt ? noteFirstSeen(data, data.lastSyncAt) : data, epoch: 0 }
     }
-    this.states = { steam: state('steam'), epic: state('epic'), xbox: state('xbox') }
+    this.states = eachStore(state)
   }
 
   data(store: SyncedStore): StoreData {
@@ -135,10 +146,26 @@ export class SyncCoordinator {
   }
 
   games(): Game[] {
+    const settings = this.options.settings()
+    const from = [...STORES.map((store) => this.data(store)), settings.gamePassCatalogue, settings.hiddenStores]
+    if (!this.known || from.some((value, index) => value !== this.known!.from[index])) this.known = { from, games: this.merge(settings) }
+    return this.known.games
+  }
+
+  private merge({ gamePassCatalogue, hiddenStores = [] }: Settings): Game[] {
+    const shops = STORES.filter((store) => !isAccountStore(store))
+    // EA and Ubisoft games bought elsewhere are installed by that store, and also known to their own launcher.
+    const taken = shops.flatMap((store) => this.data(store).installed.flatMap(({ installPath }) => (installPath ? [folderOf(installPath)] : [])))
+    const isTaken = ({ installPath }: InstalledGame): boolean => installPath !== undefined && taken.some((folder) => folderOf(installPath).startsWith(folder))
+    let owned: Set<string> | undefined
+    const isOwned = (title: string): boolean =>
+      (owned ??= new Set([...(this.data('steam').library ?? []), ...(this.data('epic').library ?? [])].map((game) => normalise(game.title)))).has(normalise(title))
     return STORES.flatMap((store) => {
+      if (hiddenStores.includes(store)) return []
       const { library, installed, firstSeen } = this.data(store)
-      const games = mergeGames(library ?? [], installed, firstSeen)
-      return store === 'xbox' && this.options.settings().gamePassCatalogue === false ? games.filter((game) => !isCatalogueOnly(game)) : games
+      const games = mergeGames(library ?? [], isAccountStore(store) ? installed.filter((game) => !isTaken(game)) : installed, firstSeen)
+      if (store === 'xbox' && gamePassCatalogue === false) return games.filter((game) => !isCatalogueOnly(game))
+      return store === 'ubisoft' ? games.filter((game) => game.installed || !isOwned(game.title)) : games
     })
   }
 
@@ -243,7 +270,7 @@ export class SyncCoordinator {
       const settings = this.options.settings()
       // Not deleted, so that it is there at once when the user wants it again.
       const library = provider.store === 'xbox' && settings.gamePassCatalogue === false ? null : await provider.fetchLibrary(settings)
-      // null means there is no Steam key or no Epic list, which says nothing about what the account owns.
+      // null means there is no Steam key, no Epic list or no sign-in, which says nothing about what the account owns.
       patch = library === null ? { libraryError: undefined } : { library: keepDetails(state.data.library ?? [], library), libraryError: undefined }
     } catch (error) {
       patch = { libraryError: `Could not update the online library. ${describeError(error)}` }
@@ -278,5 +305,5 @@ export function toResult(errors: (string | undefined)[]): Result {
 }
 
 export function emptyLibrary(): Record<SyncedStore, StoreData> {
-  return { steam: emptyStoreData(), epic: emptyStoreData(), xbox: emptyStoreData() }
+  return eachStore(emptyStoreData)
 }

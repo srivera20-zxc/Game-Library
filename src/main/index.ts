@@ -4,7 +4,7 @@ import { app, BrowserWindow, globalShortcut, Menu, nativeImage, nativeTheme, scr
 import trayIcon from '../../build/icon.ico?asset'
 import { AddedGames } from './added/added-games'
 import { AppLibrary } from './app-library'
-import { createSteamAccount } from './auth'
+import { createSteamAccount, createStoreAccounts } from './auth'
 import { DlssManager } from './dlss-manager'
 import { describeError } from './errors'
 import { HdrController } from './hdr/controller'
@@ -106,10 +106,13 @@ function runInstaller(path: string): void {
   child.unref()
 }
 
+/** Not the overlay, which never takes the focus. */
+const mainWindow = (): BrowserWindow | undefined => BrowserWindow.getAllWindows().find((one) => one.isVisible() && one.isFocusable() && !one.getParentWindow())
+
 /** Windows follows a shortcut to its program by itself. */
 async function chooseProgram(): Promise<string | undefined> {
   const options: Electron.OpenDialogOptions = { title: 'Choose the game', buttonLabel: 'Choose', properties: ['openFile'], filters: [{ name: 'Programs and shortcuts', extensions: ['exe', 'lnk'] }] }
-  const parent = BrowserWindow.getAllWindows().find((one) => one.isVisible() && one.isFocusable())
+  const parent = mainWindow()
   const { canceled, filePaths } = await (parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options))
   return canceled ? undefined : filePaths[0]
 }
@@ -136,6 +139,7 @@ async function start(): Promise<void> {
   const directory = app.getPath('userData')
   const store = openStore(directory)
   const steamKey = createSteamAccount(directory)
+  const accounts = createStoreAccounts(directory, mainWindow)
   const savedWindow = await store.window.load()
   const lookup = await SteamLookup.open({ cache: store.steamLookups, onChange: () => library.refresh() })
   const clips = new SteamClips()
@@ -180,6 +184,7 @@ async function start(): Promise<void> {
     store,
     providers: createProviders({
       fetchSteamGames: () => steamKey.fetchOwnedGames(),
+      fetchAccountGames: (id) => accounts[id].fetchGames(),
       gamePass: store.gamePass,
       sizes: store.xboxSizes,
       onSizes: () => library.rescan('xbox'),
@@ -192,6 +197,7 @@ async function start(): Promise<void> {
       return appId && clips.find(appId)
     },
     steamKey,
+    accounts,
     lookup,
     lengths,
     hdr,

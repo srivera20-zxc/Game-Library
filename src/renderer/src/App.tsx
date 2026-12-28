@@ -376,20 +376,21 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     setDialog({ kind: 'saveCopy', gamePass: inGamePass, ids: shown.map(({ id }) => id), why })
   }
 
+  const stores = new Set(games.map(({ store }) => store))
   const steam = statuses.find(({ store }) => store === 'steam')
   const syncNotices: Notice[] = statuses
-    .filter((status) => status.connection === 'expired' || status.lastError)
+    .filter((status) => (status.connection === 'expired' || status.lastError) && !snapshot.settings.hiddenStores?.includes(status.store))
     .map(({ store, lastError }) => ({
       key: `${store}:${lastError ?? 'expired'}`,
       problem: true,
       settings: true,
-      text: `${STORES[store].name}: ${lastError ?? 'The saved key was not accepted.'} Saved games are still shown.`
+      text: `${STORES[store].name}: ${lastError ?? (store === 'steam' ? 'The saved key was not accepted.' : 'The sign-in has ended.')} Saved games are still shown.`
     }))
   const notices: Notice[] = [
     ...(snapshot.notices ?? []).map((text) => ({ key: `saved:${text}`, problem: true, settings: false, text })),
     ...syncNotices
   ]
-  if (view.kind === 'library' && counts.library > 0 && steam?.connection === 'disconnected' && !prefs.steamHintDismissed) {
+  if (view.kind === 'library' && counts.library > 0 && steam?.connection === 'disconnected' && !snapshot.settings.hiddenStores?.includes('steam') && !prefs.steamHintDismissed) {
     notices.push({ key: STEAM_HINT, problem: false, settings: true, text: 'Steam shows only the games installed on this PC. Add a free Steam Web API key in Settings to see the rest.' })
   }
 
@@ -533,6 +534,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
             // filtersFor turns off the ones that this view already decides.
             controls={CONTROLS.filter((key) => filtersFor(view, ALL_SET)[key] !== 'any')}
             choices={choices}
+            stores={stores}
             genres={genres}
             genresKnown={genresKnown}
             steamKey={steam?.connection !== 'disconnected'}

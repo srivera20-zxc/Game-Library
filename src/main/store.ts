@@ -7,7 +7,7 @@ import type { Access, InstalledGame, LibraryGame, Settings, StoreId, SyncedStore
 import type { AddedGame } from './added/added-games'
 import { isLocalProgram } from './added/folder'
 import { parseHdrRecord, type HdrRecord } from './hdr/record'
-import { isGameId } from './ids'
+import { eachStore, isGameId, isStoreId } from './ids'
 import type { FirstSeen } from './library'
 import { emptyPlaytime, parsePlaytime, type PlaytimeRecord } from './playtime/record'
 import { parseSavedSizes, type SavedSizes } from './providers/folder-size'
@@ -30,7 +30,7 @@ export interface StoreData {
   firstSeen?: FirstSeen
 }
 
-const STORE_NAMES: Record<SyncedStore, string> = { steam: 'Steam', epic: 'Epic', xbox: 'Xbox and Game Pass' }
+const STORE_NAMES: Record<SyncedStore, string> = { steam: 'Steam', epic: 'Epic', xbox: 'Xbox and Game Pass', gog: 'GOG', ubisoft: 'Ubisoft', ea: 'EA', battlenet: 'Battle.net' }
 
 export const DEFAULT_SETTINGS: Settings = { market: 'US', language: 'en-us', hdrOffAfter: true, gameLengths: true }
 
@@ -175,7 +175,7 @@ export function openStore(directory: string): AppStore {
   const added = new JsonFile<AddedGame[]>(join(directory, 'added-games.json'), parseAdded, () => [], 'the games you added')
   const libraryFile = (store: SyncedStore) =>
     new JsonFile(join(directory, `library-${store}.json`), (raw) => parseStoreData(raw, store), emptyStoreData, `your ${STORE_NAMES[store]} games`)
-  const library = { steam: libraryFile('steam'), epic: libraryFile('epic'), xbox: libraryFile('xbox') }
+  const library = eachStore(libraryFile)
   const userData = new JsonFile<UserData>(join(directory, 'user-data.json'), parseUserData, emptyUserData, 'your favourites, finished games and collections')
   const settings = new JsonFile<Settings>(
     join(directory, 'settings.json'),
@@ -293,6 +293,7 @@ function parseSettings(raw: unknown): Settings | undefined {
   if (!isMarket(market) || !isLanguage(language)) return undefined
   const overlay = upgradeOverlay(raw.overlay)
   const overlayLayouts = parseLayouts(raw.overlayLayouts)
+  const hiddenStores = Array.isArray(raw.hiddenStores) ? [...new Set(raw.hiddenStores.filter(isStoreId))] : []
   // Files from earlier versions do not have the rest.
   return {
     market,
@@ -304,6 +305,7 @@ function parseSettings(raw: unknown): Settings | undefined {
     ...(raw.closeToTray === false && { closeToTray: false }),
     ...(raw.minimiseToTray === true && { minimiseToTray: true }),
     ...(raw.gamePassCatalogue === false && { gamePassCatalogue: false }),
+    ...(hiddenStores.length > 0 && { hiddenStores }),
     ...(raw.checkUpdates === false && { checkUpdates: false }),
     ...(raw.animatedArt === false && { animatedArt: false }),
     ...(isThemeChoice(raw.theme) && { theme: raw.theme }),

@@ -4,6 +4,7 @@ import { callChannel, SNAPSHOT_CHANNEL } from './channels'
 import { describeError } from './errors'
 import {
   InvalidInput,
+  readAccountStore,
   readAction,
   readCollection,
   readCollectionName,
@@ -85,6 +86,8 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
   handle('openSteamKeyPage', async () => library.openSteamKeyPage())
   handle('setSteamApiKey', async (key) => library.setSteamApiKey(readSteamApiKey(key)))
   handle('disconnectSteam', async () => library.disconnectSteam())
+  handle('connectStore', async (store) => library.connectStore(readAccountStore(store)))
+  handle('disconnectStore', async (store) => library.disconnectStore(readAccountStore(store)))
 
   const unsubscribe = library.onSnapshot((snapshot) => {
     if (!contents.isDestroyed()) contents.send(SNAPSHOT_CHANNEL, snapshot)

@@ -2,7 +2,9 @@ import { normalise } from '../../shared/collections'
 import type { Game, PlayMode, VrSupport } from '../../shared/types'
 import { indieShare, judgeIndie } from './indie'
 import { tidyModes } from './modes'
-import { mapSteamStoreItems, type SteamStoreItem } from './steam'
+import { isAccountStore } from '../ids'
+import { steamGenres } from './genres'
+import { fetchSteamTagNames, mapSteamStoreItems, type SteamStoreItem } from './steam'
 import { asCount, asObject, fetchJson, HttpStatusError, mapLimit, realSystem, type System } from './system'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -28,6 +30,8 @@ interface SteamMatch {
   /** See IndieEvidence. */
   share: number
   companies: string[]
+  /** What the game's own store does not give. Only kept for stores like that. */
+  details?: Pick<Game, 'coverUrl' | 'heroUrl' | 'description' | 'genres'>
 }
 
 /** A missing value means that Steam was asked and does not say. */
@@ -50,7 +54,9 @@ export function parseSavedLookups(raw: unknown): SavedLookups | undefined {
     const { at, title, match } = asObject(value)
     if (asCount(at) === undefined || typeof title !== 'string') return false
     if (match === undefined) return true
-    const { appId, modes, vr, share, companies } = asObject(match)
+    const { appId, modes, vr, share, companies, details } = asObject(match)
+    const { genres, ...texts } = asObject(details)
+    if (!Object.values(texts).every((text) => typeof text === 'string') || (genres !== undefined && !Array.isArray(genres))) return false
     return typeof appId === 'string' && asCount(share) !== undefined && Array.isArray(companies) && (modes === undefined || Array.isArray(modes)) && (vr === undefined || typeof vr === 'string')
   })
   const declaredOk = Object.values(asObject(declared)).every((value) => {
@@ -100,9 +106,10 @@ export function matchTitle(game: Pick<Game, 'title' | 'companies'>, found: Reado
 
 /**
  * The Game Pass catalogue is public, and the user agreed to look up their Epic games.
+ * GOG, Ubisoft, EA and Battle.net give no cover or genre for a game on this PC, so their titles are looked up too.
  * Titles of Xbox games outside the catalogue never leave this PC.
  */
-const mayLookUp = (game: Game): boolean => game.store === 'epic' || (game.store === 'xbox' && game.access === 'gamepass')
+const mayLookUp = (game: Game): boolean => game.store === 'epic' || isAccountStore(game.store) || (game.store === 'xbox' && game.access === 'gamepass')
 
 export interface SteamLookupOptions {
   system?: System
@@ -121,6 +128,7 @@ export class SteamLookup {
   private games: Game[] = []
   private running?: Promise<void>
   private closed = false
+  private tagNames?: Promise<ReadonlyMap<number, string>>
 
   private constructor(
     private readonly options: SteamLookupOptions,
@@ -138,9 +146,10 @@ export class SteamLookup {
       if (game.store === 'steam') return game.indie === undefined ? { ...game, indie: judgeIndie({ declared: this.saved.declared[game.storeGameId]?.indie }) } : game
       const match = mayLookUp(game) ? this.saved.matches[game.id]?.match : undefined
       if (!match) return game
-      const { appId, modes = [], vr, share, companies } = match
+      const { appId, modes = [], vr, share, companies, details } = match
       return {
         ...game,
+        ...(details && { coverUrl: game.coverUrl ?? details.coverUrl, heroUrl: game.heroUrl ?? details.heroUrl, description: game.description ?? details.description, genres: game.genres ?? details.genres }),
         // Only Steam's games are matched, so answers saved by earlier versions say this too.
         kind: game.kind ?? 'game',
         modes: tidyModes([...(game.modes ?? []), ...modes]),
@@ -176,10 +185,10 @@ export class SteamLookup {
     const tried = new Set<string>()
     let pauses = 0
     while (!this.closed) {
-      // The user's own Epic games come before the catalogue.
+      // The user's own games come before the catalogue.
       const titles = this.games
         .filter((game) => mayLookUp(game) && !tried.has(game.id) && this.needsMatch(game))
-        .sort((a, b) => Number(b.store === 'epic') - Number(a.store === 'epic'))
+        .sort((a, b) => Number(b.store !== 'xbox') - Number(a.store !== 'xbox'))
         .slice(0, TITLES_AT_ONCE)
       const appIds = titles.length > 0 ? [] : this.undeclared().filter((appId) => !tried.has(appId)).slice(0, DETAILS_AT_ONCE)
       if (titles.length === 0 && appIds.length === 0) return
@@ -236,19 +245,29 @@ export class SteamLookup {
   }
 
   private async findMatch(game: Game): Promise<void> {
+    const poor = isAccountStore(game.store)
     const input = {
       search_term: plainTitle(game.title),
       max_results: 10,
       filters: { type_filters: { include_games: true } },
       context: { language: 'english', country_code: 'US' },
-      data_request: { include_basic_info: true, include_tag_count: 20 }
+      data_request: { include_basic_info: true, include_tag_count: 20, ...(poor && { include_assets: true }) }
     }
     const url = `https://api.steampowered.com/IStoreQueryService/SearchSuggestions/v1/?input_json=${encodeURIComponent(JSON.stringify(input))}`
-    const match = matchTitle(game, mapSteamStoreItems(await fetchJson(this.system, url, REQUEST)))
+    const found = mapSteamStoreItems(await fetchJson(this.system, url, REQUEST))
+    const match = matchTitle(game, found)
+    if (match && poor) match.details = await this.detailsOf(found.get(match.appId)!)
     const known = this.saved.matches[game.id]
     // A game that left Steam is still the same game.
     const kept = known?.title === game.title ? known.match : undefined
     this.saved.matches[game.id] = { at: this.now(), title: game.title, match: match ?? (kept && { ...kept, vr: kept.vr ?? 'unknown' }) }
+  }
+
+  private async detailsOf({ coverUrl, heroUrl, description, tags = [] }: SteamStoreItem): Promise<SteamMatch['details']> {
+    const names = await (this.tagNames ??= fetchSteamTagNames(this.system))
+    if (names.size === 0) this.tagNames = undefined
+    const genres = steamGenres(tags, names)
+    return { ...(coverUrl && { coverUrl }), ...(heroUrl && { heroUrl }), ...(description && { description }), ...(genres && { genres }) }
   }
 
   private async readDeclared(appId: string): Promise<void> {

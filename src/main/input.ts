@@ -1,8 +1,8 @@
 import { parseCollection, parseCollectionName } from '../shared/collections'
 import { parseLayouts, parseOverlay } from '../shared/overlay'
 import { isAccent, isThemeChoice } from '../shared/themes'
-import type { Collection, GameAction, Settings, SyncedStore, UserDataChange } from '../shared/types'
-import { isGameId, isStoreId } from './ids'
+import type { AccountStore, Collection, GameAction, Settings, SyncedStore, UserDataChange } from '../shared/types'
+import { isAccountStore, isGameId, isStoreId } from './ids'
 import { isLanguage, isMarket } from './store'
 
 /** Checks for everything that arrives from the interface. The message is shown to the user. */
@@ -77,15 +77,25 @@ export function readUserDataChange(value: unknown): UserDataChange {
   return change
 }
 
+/** A store where the user can sign in. */
+export function readAccountStore(value: unknown): AccountStore {
+  if (!isAccountStore(value)) throw new InvalidInput('Unknown store.')
+  return value
+}
+
 const SWITCHES = ['startInTray', 'closeToTray', 'minimiseToTray', 'checkUpdates', 'gamePassCatalogue', 'animatedArt'] as const
 
 export function readSettingsPatch(value: unknown): Partial<Settings> {
-  const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, overlay, overlayLayouts, ...switches } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', 'overlay', 'overlayLayouts', ...SWITCHES])
+  const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, overlay, overlayLayouts, hiddenStores, ...switches } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', 'overlay', 'overlayLayouts', 'hiddenStores', ...SWITCHES])
   const patch: Partial<Settings> = {}
   if (hdrOffAfter !== undefined) patch.hdrOffAfter = readBoolean(hdrOffAfter)
   if (gameLengths !== undefined) patch.gameLengths = readBoolean(gameLengths)
   if (countPlaytime !== undefined) patch.countPlaytime = readBoolean(countPlaytime)
   for (const key of SWITCHES) if (switches[key] !== undefined) patch[key] = readBoolean(switches[key])
+  if (hiddenStores !== undefined) {
+    if (!Array.isArray(hiddenStores) || !hiddenStores.every(isStoreId)) throw new InvalidInput('Unknown store.')
+    patch.hiddenStores = [...new Set(hiddenStores)]
+  }
   if (market !== undefined) {
     const upper = typeof market === 'string' ? market.toUpperCase() : market
     if (!isMarket(upper)) throw new InvalidInput('The region must be a two-letter code, for example US.')

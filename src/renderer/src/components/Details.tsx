@@ -81,7 +81,7 @@ export function Details(props: Props) {
           {data.finished ? 'Finished' : 'Mark as finished'}
         </button>
         {added && !game.installed && <p className="note">The program is not where it was. If you moved the game, choose it again. Its hours and collections stay.</p>}
-        {status?.launcherInstalled === false && (
+        {status?.launcherInstalled === false && game.store !== 'gog' && (
           <p className="note">{capitalise(store.launcher)} was not found on this PC. You need it to install or play this game.</p>
         )}
 

@@ -8,6 +8,8 @@ export const CHANGELOG: Release[] = [
   {
     version: '0.8.3',
     changes: [
+      'New stores: GOG, Ubisoft, EA and Battle.net. Their installed games show by themselves. Connect, in Settings, signs you in on the store’s own page to add the rest, after it tells you the risks. Disconnect deletes the saved sign-in.',
+      'Each store has a switch in Settings, to hide the ones you do not use. Nothing is deleted.',
       'Moving pictures in game details are now on from the start. You can turn them off in Settings.',
       'Fixed: with frame generation on, the 1% low in the overlay followed the real frame rate instead of the frame rate on the screen.',
       'Performance overlay: Where the numbers come from now shows each number with its source and whether it works. A PC without MSI Afterburner, HWiNFO or Core Temp no longer gets a warning about the processor’s temperature, and the overlay leaves that number out.'

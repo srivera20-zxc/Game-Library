@@ -29,11 +29,12 @@ export function FirstRun({ statuses, pending, onSettings, onScan }: FirstRunProp
   return (
     <div className="state first-run">
       <h2>Add your games</h2>
-      <p>Games installed on this PC are found automatically. A free Steam key adds the rest of your Steam library, with playtime.</p>
+      <p>Games installed on this PC are found automatically. A free Steam key adds the rest of your Steam library, with playtime. For other stores, signing in does the same.</p>
       <ul>
         <li><span>Steam</span><button type="button" className="button" onClick={onSettings}>Add Steam key</button></li>
         <li><span>Epic</span><span className="muted">No sign-in needed</span></li>
         <li><span>PC Game Pass</span><span className="muted">No sign-in needed</span></li>
+        <li><span>GOG, Ubisoft, EA and Battle.net</span><button type="button" className="button" onClick={onSettings}>Connect in Settings</button></li>
       </ul>
       <button type="button" className="button primary" disabled={syncing} onClick={onScan}>{syncing ? 'Looking for games' : 'Scan this PC'}</button>
     </div>

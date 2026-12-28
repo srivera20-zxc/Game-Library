@@ -148,6 +148,8 @@ function mockLive({ programs, recording }: SourceCheck): LiveSources {
   }
 }
 
+const ACCOUNTS = ['gog', 'ubisoft', 'ea', 'battlenet'] as const
+
 export function createMock(): LibraryApi {
   const query = new URLSearchParams(location.search)
   const state = query.get('state')
@@ -175,12 +177,17 @@ export function createMock(): LibraryApi {
       ? [
           status('steam', state === 'empty' ? { connection: 'connected', lastSyncAt: ago(1) } : {}),
           status('epic', { connection: 'not-required', launcherInstalled: false }),
-          status('xbox', { connection: 'not-required' })
+          status('xbox', { connection: 'not-required' }),
+          ...ACCOUNTS.map((store) => status(store, {}))
         ]
       : [
           status('steam', state === 'no-key' ? {} : { connection: 'connected', accountName: 'Sample player', lastSyncAt: ago(4) }),
           status('epic', { connection: 'not-required', launcherInstalled: false, lastSyncAt: ago(3000), lastError: state === 'notice' ? 'Could not read the launcher’s list.' : undefined }),
-          status('xbox', { connection: 'not-required', lastSyncAt: ago(130) })
+          status('xbox', { connection: 'not-required', lastSyncAt: ago(130) }),
+          status('gog', { connection: 'connected', accountName: 'Sample player', lastSyncAt: ago(4) }),
+          status('ubisoft', { lastSyncAt: ago(4) }),
+          status('ea', { connection: 'expired', lastSyncAt: ago(4), lastError: state === 'notice' ? 'Your EA sign-in has ended. Sign in again in Settings to update these games.' : undefined }),
+          status('battlenet', { launcherInstalled: false, lastSyncAt: ago(4) })
         ],
     settings: { market: 'US', language: 'en-us', hdrOffAfter: true, gameLengths: true, animatedArt: query.has('clips') },
     version: '0.0.0',
@@ -329,6 +336,15 @@ export function createMock(): LibraryApi {
     },
     async disconnectSteam() {
       setStatus('steam', { connection: 'disconnected', accountName: undefined, lastError: undefined })
+      return OK
+    },
+    async connectStore(store) {
+      await wait(1500)
+      setStatus(store, { connection: 'connected', accountName: 'Sample player', lastError: undefined })
+      return OK
+    },
+    async disconnectStore(store) {
+      setStatus(store, { connection: 'disconnected', accountName: undefined, lastError: undefined })
       return OK
     },
     onSnapshot(listener) {
