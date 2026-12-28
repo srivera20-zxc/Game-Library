@@ -80,12 +80,15 @@ static class Program {
   static int OnlyFront(TextWriter output) {
     new Thread(() => { Hear(); Environment.Exit(0); }) { IsBackground = true }.Start();
     string windows = null;
+    Tuple<uint, HashSet<string>> told = null;
     try {
       while (true) {
         TellFront(output);
         var kept = keep;
-        if (kept == null) windows = null;
-        else {
+        // A new question always gets an answer.
+        if (kept != told) windows = null;
+        told = kept;
+        if (kept != null) {
           var line = OpenWindows.Line(kept.Item1, kept.Item2);
           if (line != windows) output.WriteLine(windows = line);
         }

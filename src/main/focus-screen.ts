@@ -33,10 +33,12 @@ function fadeTo(window: BaseWindow, to: 0 | 1, done?: () => void): () => void {
 }
 
 /** Without a web page, so that it costs next to nothing. */
-export const coverMonitor: FocusOptions['cover'] = ({ bounds }, holes, fade) => {
+export const coverMonitor: FocusOptions['cover'] = ({ bounds }, { holes, fade }) => {
   const window = new BaseWindow({
     ...bounds, show: false, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
-    focusable: false, skipTaskbar: true, hasShadow: false, roundedCorners: false, thickFrame: false, backgroundColor: '#000000', title: 'Game Library focus mode'
+    focusable: false, skipTaskbar: true, hasShadow: false, roundedCorners: false, thickFrame: false, backgroundColor: '#000000', title: 'Game Library focus mode',
+    // Otherwise Windows paints the openings dark grey. The black stays black.
+    transparent: true
   })
   window.setAlwaysOnTop(true, 'screen-saver')
   // On a display with another scale, Windows applies the size only once the window is there.

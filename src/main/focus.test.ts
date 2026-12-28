@@ -30,7 +30,7 @@ const create = () =>
   new FocusMode({
     watch, findFiles, shortcuts, onToggle,
     screen: { monitors: () => monitors, monitorOf: ({ x }) => (x < 100 ? 1 : 2), cursor: () => ({ on: cursor, ...at }) },
-    cover: ({ id }, holes, fade) => {
+    cover: ({ id }, { holes, fade }) => {
       black.push(id)
       open[id] = holes
       faded.push(fade)
@@ -240,18 +240,29 @@ describe('with an app that stays visible', () => {
     focus.update({ ...library(true), settings: { ...settings, focusApps: [] } })
     expect(tell).toHaveBeenLastCalledWith('keep 0')
     await wait(150)
+    expect(black).toEqual([2, 3])
     expect(open[2]).toEqual([])
   })
-  it('stays black while the cursor is on it or only crosses the black, and clears the monitor for one that rests there', async () => {
+  it('covers nothing until it knows where the app is', async () => {
+    const focus = create()
+    focus.update({ ...library(true), settings })
+    front(5, GAME)
+    await wait(3000)
+    expect(black).toEqual([])
+    say('windows 1')
+    expect(black).toEqual([2, 3])
+    await focus.close()
+  })
+  it('stays black while the cursor is on the app, and shows the whole monitor as soon as it is on the black', async () => {
     await begin()
     cursor = 2
-    at = { x: 5, y: 5 }
-    await wait(300)
     at = { x: 50, y: 50 }
     await wait(2000)
     expect(black).toEqual([2, 3])
     at = { x: 5, y: 5 }
-    await wait(800)
+    await wait(150)
+    expect(black).toEqual([3])
+    await wait(2000)
     expect(black).toEqual([3])
     at = { x: 50, y: 50 }
     await wait(1300)
@@ -266,6 +277,8 @@ describe('with an app that stays visible', () => {
     expect(black).toEqual([])
     expect(tell).toHaveBeenLastCalledWith('keep 0')
     front(5, GAME)
+    await wait(0)
+    say('windows 1')
     await wait(1300)
     expect(black).toEqual([2, 3])
     front(8, 'C:\\Windows\\notepad.exe', false)
@@ -273,6 +286,8 @@ describe('with an app that stays visible', () => {
     expect(black).toEqual([])
     // The game can also be gone just before the app comes to the front.
     front(5, GAME)
+    await wait(0)
+    say('windows 1')
     await wait(1300)
     say('windows 0;k 0 110 10 80 80')
     expect(black).toEqual([2, 3])

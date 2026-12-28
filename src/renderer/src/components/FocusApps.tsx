@@ -16,7 +16,7 @@ export function FocusApps({ api, apps, run }: { api: LibraryApi; apps: FocusApp[
         <div>
           <h3>Apps that stay visible</h3>
           <p>Only their windows show. The rest of the monitor is black.</p>
-          <More>You can use them without ending the black. On a monitor with one of these apps, rest the cursor on the black for half a second to see the whole monitor. Where another window is in front of the app, that place is black.</More>
+          <More>You can use them without ending the black. Move the cursor onto the black next to them to see the whole monitor. It is black again a second after the cursor is on the app or has left. Where another window is in front of the app, that place is black.</More>
         </div>
         <button type="button" className="button" onClick={() => setChoosing(true)}>Choose apps</button>
       </div>

@@ -32,7 +32,7 @@ export interface FocusOptions {
     cursor(): { on: number; x: number; y: number }
   }
   /** A black window over a whole monitor, which never takes the focus. `fade`: slowly enough to be easy on the eyes. */
-  cover(monitor: Monitor, holes: Box[], fade: boolean): Cover
+  cover(monitor: Monitor, how: { holes: Box[]; fade: boolean }): Cover
   shortcuts: { register(accelerator: string, run: () => void): boolean; unregister(accelerator: string): void }
   /** The user pressed the shortcut. */
   onToggle(): void
@@ -43,8 +43,6 @@ export interface FocusOptions {
 const LOOK_EVERY_MS = 150
 /** So long must a game be in front, or the cursor be away, so that nothing flickers. */
 const CALM_MS = 1000
-/** On a monitor with an app that stays visible, the cursor crosses the black to get to it. Only one that rests there wants to see the rest. */
-const REST_MS = 500
 
 /** Covers the other monitors with black while a game from the library fills one, until something else is in front. */
 export class FocusMode {
@@ -67,8 +65,8 @@ export class FocusMode {
   private windows: ScreenWindow[] = []
   /** The game is still on the screen. Not when it closed or was minimised. */
   private playing = true
-  /** Since when the cursor is on black, on a monitor with such an app. */
-  private resting?: { on: number; since: number }
+  /** The helper has said where they are. Until then nothing is covered, or they would be black for a moment. */
+  private heard = false
   private program?: { pid: number; path: string }
   /** The programs that were asked about, by path. */
   private known = new Map<string, Promise<boolean>>()
@@ -136,6 +134,7 @@ export class FocusMode {
         if (news.kind === 'program') this.program = { pid: news.pid, path: news.path }
         if (news.kind === 'windows' && this.timer) {
           this.windows = news.windows
+          this.heard = true
           this.playing = news.playing
           if (!news.playing && this.front?.pid !== this.game?.pid) return this.uncover()
           return this.cover()
@@ -183,18 +182,21 @@ export class FocusMode {
   private follow(): void {
     this.windows = []
     this.playing = true
+    this.heard = this.keep.length === 0
     this.watcher?.tell(this.keep.length > 0 && this.game ? `keep ${this.game.pid} ${this.keep.join('|')}` : 'keep 0')
   }
 
   private cover(): void {
     const { game } = this
-    if (!game) return
+    if (!game || !this.heard) return
     const now = Date.now()
     const { screen } = this.options
     const monitors = screen.monitors()
     const holes = new Map(monitors.map((monitor) => [monitor.id, this.windows.length > 0 ? findHoles(this.windows, monitor) : []]))
     this.busy.set(screen.monitorOf(game), now)
-    if (this.isCursorBusy(holes, now)) this.busy.set(screen.cursor().on, now)
+    const { on, ...at } = screen.cursor()
+    // On an app that stays visible, the user has what they came for.
+    if (!isInside(at, holes.get(on) ?? [])) this.busy.set(on, now)
     const wanted = new Map(monitors.filter(({ id }) => now - (this.busy.get(id) ?? this.inFrontSince) >= CALM_MS).map((monitor) => [monitor.id, monitor]))
     for (const [id, { key, cover }] of this.covers) {
       const monitor = wanted.get(id)
@@ -206,7 +208,7 @@ export class FocusMode {
       const open = holes.get(id)!
       const now = JSON.stringify(open)
       const old = this.covers.get(id)
-      if (!old) this.covers.set(id, { key: JSON.stringify(monitor.bounds), holes: now, cover: this.options.cover(monitor, open, this.fades) })
+      if (!old) this.covers.set(id, { key: JSON.stringify(monitor.bounds), holes: now, cover: this.options.cover(monitor, { holes: open, fade: this.fades }) })
       else if (old.holes !== now) {
         old.holes = now
         old.cover.open(open)
@@ -214,23 +216,10 @@ export class FocusMode {
     }
   }
 
-  /** Whether the user wants to see all of the monitor that the cursor is on. */
-  private isCursorBusy(holes: Map<number, Box[]>, now: number): boolean {
-    const { on, x, y } = this.options.screen.cursor()
-    const open = holes.get(on) ?? []
-    if (open.length === 0) {
-      this.resting = undefined
-      return true
-    }
-    if (isInside({ x, y }, open)) this.resting = undefined
-    else if (this.resting?.on !== on) this.resting = { on, since: now }
-    return this.resting !== undefined && now - this.resting.since >= REST_MS
-  }
-
   private uncover(): void {
     if (this.timer && this.keep.length > 0) this.watcher?.tell('keep 0')
     clearInterval(this.timer)
-    this.timer = this.game = this.resting = undefined
+    this.timer = this.game = undefined
     this.windows = []
     for (const { cover } of this.covers.values()) cover.remove(this.fades && !this.closed)
     this.covers.clear()

@@ -219,7 +219,7 @@ Syncing uses PowerShell too, apart from HDR: the app asks it for the list of ins
 - The black is a plain window that never takes the focus. Nothing is changed in the game or in Windows' display settings, and the programs behind it go on.
 - On an OLED monitor, black turns the pixels off. Other monitors keep their backlight on.
 - It does not start for a game in a window, for a browser or video player, or for a game that is not in the library. **Add a game** helps with the last one.
-- **Choose apps**, under **Apps that stay visible**, keeps the windows of some apps on the screen, for example a chat or a browser. The rest of their monitor is black, also where another window is in front of them. You can use these apps without ending the black. On such a monitor, rest the cursor on the black for half a second to see all of it.
+- **Choose apps**, under **Apps that stay visible**, keeps the windows of some apps on the screen, for example a chat or a browser. The rest of their monitor is black, also where another window is in front of them. You can use these apps without ending the black. Move the cursor onto the black next to them to see the whole monitor. It is black again a second after the cursor is on the app or has left.
 - To know which program is in front, the app asks Windows five times a second. It does so only while focus mode is on and there is a second monitor. While apps stay visible on a black monitor, it also asks where their windows are, 25 times a second, so that the opening follows a window that you drag.
 
 ## Playtime that the app counts itself
