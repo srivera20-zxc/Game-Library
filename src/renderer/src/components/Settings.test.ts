@@ -9,7 +9,7 @@ const settings = { market: 'SE', language: 'en-us', hdrOffAfter: true, gameLengt
 const render = (...statuses: StoreStatus[]): string => renderWith({ statuses })
 function renderWith(over: Partial<LibrarySnapshot>): string {
   const snapshot: LibrarySnapshot = { games: [], userData: {}, collections: [], statuses: [], settings, ...over }
-  return renderToStaticMarkup(createElement(Settings, { api: {} as LibraryApi, snapshot, pending: new Set<string>(), now: 0, run: async () => true, theme: 'light', onChangelog: () => undefined }))
+  return renderToStaticMarkup(createElement(Settings, { api: {} as LibraryApi, snapshot, pending: new Set<string>(), now: 0, run: async () => true, theme: 'light', onChangelog: () => undefined, onUpdate: () => undefined }))
 }
 
 it('offers Disconnect while a key is saved, also when Steam rejected it', () => {

@@ -260,6 +260,12 @@ export function createMock(): LibraryApi {
       update({ startsWithWindows })
       return OK
     },
+    async checkForUpdate() {
+      return { ok: true, note: 'You have the newest version.' }
+    },
+    async installUpdate() {
+      return OK
+    },
     async openDlssManager() {
       return OK
     },

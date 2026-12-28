@@ -21,6 +21,12 @@ The first `npm run dist` downloads Electron and the installer tools. The install
 
 `node scripts/make-icon.mjs` draws `build/icon.ico` again.
 
+## Updates
+
+The installed app asks GitHub once a day for the newest release of this repository, and shows **Update available** in the sidebar when there is one. Nothing is downloaded until you choose **Update now**. The app then compares the installer's size and SHA-256 with what GitHub says, closes, installs it and opens again. A switch in Settings turns the daily check off.
+
+A release needs the tag `v<version>` and the file `Game-Library-Setup-<version>.exe`. The first list in its notes is what the app shows as new.
+
 ## Filters
 
 Start typing anywhere in the library to search it. New text replaces the last search.

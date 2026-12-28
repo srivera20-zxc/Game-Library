@@ -30,6 +30,7 @@ import type { OverlaySetup } from './overlay/setup'
 import type { SteamLookup } from './providers/steam-lookup'
 import type { AppStore, StoreData } from './store'
 import { changeGames, createCollection, deleteCollection, updateCollection, type Change, type UserData } from './user-data'
+import type { Updater } from './updater'
 import { LauncherWatcher } from './watcher'
 
 export interface AppLibraryOptions {
@@ -51,6 +52,8 @@ export interface AppLibraryOptions {
   overlaySetup?: Pick<OverlaySetup, 'check' | 'fix'>
   /** Whether Windows starts the app at sign-in. Read each time, because Task Manager can change it too. */
   startup?: { isOn(): boolean; set(on: boolean): void }
+  /** Missing for a copy that is not installed. */
+  updater?: Pick<Updater, 'state' | 'check' | 'update' | 'close'>
   dlssManager?: Pick<DlssManager, 'installed' | 'show'>
   system: Omit<ActionSystem, 'isLauncherInstalled' | 'beforePlay'>
   /** The two-letter country set in Windows, which picks the Game Pass region on the first run. */
@@ -221,6 +224,14 @@ export class AppLibrary implements LibraryApi {
     return this.options.overlaySetup?.check()
   }
 
+  async checkForUpdate(): Promise<Result> {
+    return this.options.updater?.check() ?? { ok: false, error: 'This copy cannot update itself.' }
+  }
+
+  async installUpdate(): Promise<Result> {
+    return this.options.updater?.update() ?? { ok: false, error: 'This copy cannot update itself.' }
+  }
+
   async fixOverlaySource(fix: SourceFix): Promise<Result> {
     return this.options.overlaySetup?.fix(fix) ?? { ok: false, error: 'This is not available on this PC.' }
   }
@@ -253,6 +264,7 @@ export class AppLibrary implements LibraryApi {
   /** Stops watching and waits for saves to finish. */
   async close(): Promise<void> {
     this.watcher.close()
+    this.options.updater?.close()
     this.options.lookup?.close()
     this.options.lengths?.close()
     await Promise.all([this.options.hdr?.close(), this.options.playtime?.close(), this.options.overlay?.close()])
@@ -301,6 +313,7 @@ export class AppLibrary implements LibraryApi {
       statuses: STORES.map((store) => this.status(store)),
       settings: this.settings.current,
       ...(this.options.version && { version: this.options.version }),
+      ...(this.options.updater && { updates: true, update: this.options.updater.state }),
       ...(hdr && { hdr }),
       ...(running.length > 0 && { running }),
       ...(this.options.playtime && { countedGames: this.options.playtime.count }),

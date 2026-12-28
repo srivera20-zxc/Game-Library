@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { app, BrowserWindow, globalShortcut, Menu, nativeImage, nativeTheme, screen, session, Tray, type Rectangle } from 'electron'
 import trayIcon from '../../build/icon.ico?asset'
@@ -24,6 +25,7 @@ import { windowsRegion, windowsSystem } from './system'
 import { dressPage, WindowTheme } from './theme'
 import { RunningGames } from './running'
 import { QUIT_FLAG, STARTUP_FLAG, TrayWindow } from './tray'
+import { Updater } from './updater'
 import { placeWindow } from './window-state'
 
 let window: TrayWindow | undefined
@@ -91,6 +93,17 @@ const startup = {
   set: (openAtLogin: boolean) => app.setLoginItemSettings({ openAtLogin, args: [STARTUP_FLAG] })
 }
 
+/** Replaces this copy without questions, and starts the new one. If Windows refuses, this version comes back. */
+function runInstaller(path: string): void {
+  const child = spawn(path, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' })
+  child.once('spawn', () => app.quit())
+  child.once('error', () => {
+    app.relaunch()
+    app.quit()
+  })
+  child.unref()
+}
+
 function showTray(library: AppLibrary, overlay: Overlay, open: () => void): void {
   tray = new Tray(nativeImage.createFromPath(trayIcon))
   tray.setToolTip('Game Library')
@@ -138,6 +151,19 @@ async function start(): Promise<void> {
     // Two copies with one name would keep ending each other's recording.
     sources: openSources({ folder: app.isPackaged ? join(process.resourcesPath, 'native') : join(__dirname, '../native'), session: app.isPackaged ? 'GameLibraryOverlay' : 'GameLibraryOverlayDev' })
   })
+  let installer: string | undefined
+  // Windows would start a development copy without its page, and there is nothing installed to replace.
+  const updater = app.isPackaged
+    ? new Updater({
+        version: app.getVersion(),
+        folder: join(directory, 'updates'),
+        isOn: () => library.currentSettings.checkUpdates !== false,
+        install(path) {
+          installer = path
+          app.quit()
+        }
+      })
+    : undefined
   const library: AppLibrary = await AppLibrary.open({
     store,
     providers: createProviders({
@@ -157,6 +183,7 @@ async function start(): Promise<void> {
     overlay,
     overlaySetup: new OverlaySetup({ run: realSystem.run, start: windowsSystem.openFolder, open: windowsSystem.openUri }),
     ...(app.isPackaged && { startup }),
+    updater,
     dlssManager: await DlssManager.open({ run: realSystem.run, start: windowsSystem.openFolder }),
     system: windowsSystem,
     region: windowsRegion,
@@ -175,6 +202,10 @@ async function start(): Promise<void> {
   void hdr.start().catch(() => undefined)
   playtime.onChange = () => library.refresh()
   playtime.start()
+  if (updater) {
+    updater.onChange = () => library.refresh()
+    updater.start()
+  }
 
   let closed = false
   app.on('before-quit', (event) => {
@@ -183,7 +214,9 @@ async function start(): Promise<void> {
     event.preventDefault()
     void library.close().finally(() => {
       closed = true
-      app.quit()
+      // Only now, because the installer ends the app when it is still open.
+      if (installer) runInstaller(installer)
+      else app.quit()
     })
   })
 

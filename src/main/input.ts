@@ -59,15 +59,15 @@ export function readUserDataChange(value: unknown): UserDataChange {
   return change
 }
 
-const TRAY_SWITCHES = ['startInTray', 'closeToTray', 'minimiseToTray'] as const
+const SWITCHES = ['startInTray', 'closeToTray', 'minimiseToTray', 'checkUpdates'] as const
 
 export function readSettingsPatch(value: unknown): Partial<Settings> {
-  const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, overlay, overlayLayouts, ...tray } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', 'overlay', 'overlayLayouts', ...TRAY_SWITCHES])
+  const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, overlay, overlayLayouts, ...switches } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', 'overlay', 'overlayLayouts', ...SWITCHES])
   const patch: Partial<Settings> = {}
   if (hdrOffAfter !== undefined) patch.hdrOffAfter = readBoolean(hdrOffAfter)
   if (gameLengths !== undefined) patch.gameLengths = readBoolean(gameLengths)
   if (countPlaytime !== undefined) patch.countPlaytime = readBoolean(countPlaytime)
-  for (const key of TRAY_SWITCHES) if (tray[key] !== undefined) patch[key] = readBoolean(tray[key])
+  for (const key of SWITCHES) if (switches[key] !== undefined) patch[key] = readBoolean(switches[key])
   if (market !== undefined) {
     const upper = typeof market === 'string' ? market.toUpperCase() : market
     if (!isMarket(upper)) throw new InvalidInput('The region must be a two-letter code, for example US.')

@@ -64,6 +64,8 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
     })
   })
   handle('fixOverlaySource', async (fix) => library.fixOverlaySource(readSourceFix(fix)))
+  handle('checkForUpdate', async () => library.checkForUpdate())
+  handle('installUpdate', async () => library.installUpdate())
   handle('openDlssManager', async () => library.openDlssManager())
   handle('openSteamKeyPage', async () => library.openSteamKeyPage())
   handle('setSteamApiKey', async (key) => library.setSteamApiKey(readSteamApiKey(key)))

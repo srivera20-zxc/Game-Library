@@ -7,6 +7,7 @@ import { moveEmptyCollections } from './prefs'
 import './themes.css'
 import './styles.css'
 import './random.css'
+import './update.css'
 import './overlay.css'
 import './overlay-editor.css'
 

@@ -1,4 +1,4 @@
-import type { Collection, StoreStatus } from '../../../shared/types'
+import type { AppUpdate, Collection, StoreStatus } from '../../../shared/types'
 import { formatSince } from '../format'
 import type { Counts, FixedView, View } from '../library'
 import { describeRules } from '../rules'
@@ -31,6 +31,8 @@ interface Props {
   statuses: StoreStatus[]
   now: number
   version: string | undefined
+  update: AppUpdate | undefined
+  onUpdate: () => void
   onView: (view: View) => void
   onSettings: () => void
   onOverlay: () => void
@@ -44,7 +46,7 @@ interface Props {
   onDelete: (collection: Collection) => void
 }
 
-export function Sidebar({ view, counts, collections, members, statuses, now, version, onView, onSettings, onOverlay, onVersion, onSync, onDlssManager, onCreate, onEdit, onRename, onDelete }: Props) {
+export function Sidebar({ view, counts, collections, members, statuses, now, version, update, onUpdate, onView, onSettings, onOverlay, onVersion, onSync, onDlssManager, onCreate, onEdit, onRename, onDelete }: Props) {
   const item = (target: View, label: string, icon: IconName, count: number, hint = label) => {
     const current = typeof view !== 'string' && view.kind === target.kind && (view.kind !== 'collection' || view.name === label)
     return (
@@ -91,6 +93,13 @@ export function Sidebar({ view, counts, collections, members, statuses, now, ver
         <ul className="nav-hidden">{ASIDE.map(({ kind, label, icon }) => <li key={kind}>{item({ kind }, label, icon, counts[kind])}</li>)}</ul>
       </div>
       <div className="sidebar-footer">
+        {update && (
+          <button type="button" className="nav-item nav-update" title={`Version ${update.version} is available`} onClick={onUpdate}>
+            <Icon name="installed" />
+            <span className="nav-label">{update.progress === undefined ? 'Update available' : 'Updating'}</span>
+            <span className="nav-count">{update.progress === undefined ? update.version : `${Math.round(update.progress * 100)}%`}</span>
+          </button>
+        )}
         {onDlssManager && (
           <button type="button" className="nav-item" title="Open DLSS 5 Manager in its own window" onClick={onDlssManager}>
             <Icon name="open" />

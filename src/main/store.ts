@@ -292,6 +292,7 @@ function parseSettings(raw: unknown): Settings | undefined {
     ...(raw.startInTray === false && { startInTray: false }),
     ...(raw.closeToTray === false && { closeToTray: false }),
     ...(raw.minimiseToTray === true && { minimiseToTray: true }),
+    ...(raw.checkUpdates === false && { checkUpdates: false }),
     ...(isThemeChoice(raw.theme) && { theme: raw.theme }),
     ...(isAccent(raw.accent) && { accent: raw.accent }),
     ...(overlay && { overlay }),

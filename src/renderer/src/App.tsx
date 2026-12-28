@@ -4,6 +4,7 @@ import { isExtra } from '../../shared/extras'
 import type { Collection, Game, GameAction, LibraryApi, LibrarySnapshot, Result } from '../../shared/types'
 import { CollectionEditor } from './components/CollectionEditor'
 import { Changelog } from './components/Changelog'
+import { UpdateDialog } from './components/Update'
 import { ExcludedGames } from './components/ExcludedGames'
 import { Details } from './components/Details'
 import { Dialog, NameDialog } from './components/Dialog'
@@ -60,6 +61,7 @@ type OpenDialog =
   | { kind: 'delete'; collection: Collection }
   | { kind: 'uninstall'; game: Game }
   | { kind: 'changelog' }
+  | { kind: 'update' }
   /** `games`: as they were when it opened, so that a sync does not change them during the spin. */
   | { kind: 'random'; games: Game[] }
 
@@ -462,6 +464,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       <Sidebar
         view={page ?? view}
         version={snapshot.version}
+        update={snapshot.update}
+        onUpdate={() => setDialog({ kind: 'update' })}
         counts={counts}
         collections={collections}
         members={members}
@@ -481,7 +485,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       {page === 'overlay' ? (
         <OverlayEditor api={api} snapshot={snapshot} run={run} />
       ) : page === 'settings' ? (
-        <Settings api={api} snapshot={snapshot} pending={pending} now={now} run={run} theme={theme} onChangelog={() => setDialog({ kind: 'changelog' })} />
+        <Settings api={api} snapshot={snapshot} pending={pending} now={now} run={run} theme={theme} onUpdate={() => setDialog({ kind: 'update' })} onChangelog={() => setDialog({ kind: 'changelog' })} />
       ) : (
         <main className="main">
           <Toolbar
@@ -632,6 +636,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         />
       )}
       {dialog?.kind === 'changelog' && <Changelog version={snapshot.version} onClose={closeDialog} />}
+      {dialog?.kind === 'update' && snapshot.update && <UpdateDialog update={snapshot.update} version={snapshot.version} playing={(snapshot.running?.length ?? 0) > 0} onUpdate={() => void run('installUpdate', () => api.installUpdate())} onClose={closeDialog} />}
       {dialog?.kind === 'random' && <RandomGame games={dialog.games} from={viewTitle(view)} now={now} onPlay={(game) => { closeDialog(); act(game, 'play') }} onClose={closeDialog} />}
       {dialog?.kind === 'excluded' && dialog.collection.automatic && (
         <ExcludedGames

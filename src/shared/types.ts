@@ -177,6 +177,8 @@ export interface Settings {
   closeToTray?: boolean
   /** Missing means no. */
   minimiseToTray?: boolean
+  /** Look on GitHub for a new version of this app. Missing means yes. */
+  checkUpdates?: boolean
   /** Missing until the user has chosen: Graphite, with its own accent. */
   theme?: ThemeChoice
   accent?: Accent
@@ -194,6 +196,17 @@ export interface HdrState {
   /** HDR is on because of this app. */
   turnedOn: boolean
   /** Set when turning HDR off failed. */
+  problem?: string
+}
+
+/** A newer version of this app. */
+export interface AppUpdate {
+  version: string
+  /** What is new, in plain text. */
+  changes: string[]
+  /** From 0 to 1, while it downloads. At 1, the app is about to close. */
+  progress?: number
+  /** Why the last try failed. */
   problem?: string
 }
 
@@ -220,6 +233,10 @@ export interface LibrarySnapshot {
   settings: Settings
   /** The version of this app, for example `0.1.4`. */
   version?: string
+  /** Missing when this is the newest version, or that is not known. */
+  update?: AppUpdate
+  /** This copy can update itself. */
+  updates?: boolean
   hdr?: HdrState
   /** The ids of the games that are open now. Only kept up to date while the window shows. */
   running?: string[]
@@ -262,6 +279,9 @@ export interface LibraryApi {
   /** Looks at what this PC has for the overlay. Undefined when that failed. */
   checkOverlaySources(): Promise<SourceCheck | undefined>
   fixOverlaySource(fix: SourceFix): Promise<Result>
+  checkForUpdate(): Promise<Result>
+  /** Downloads the new version, closes the app and installs it. */
+  installUpdate(): Promise<Result>
   /** Opens Steam's key page in the user's own browser. The address is fixed in the main process. */
   openDlssManager(): Promise<Result>
   openSteamKeyPage(): Promise<Result>
