@@ -27,3 +27,8 @@ window.json
 !.claude/agents/
 !.claude/skills/
 factory/.work/
+
+# The owner's own words and plans stay on this PC
+factory/backlog/
+factory/requests/
+factory/mockups/
