@@ -144,7 +144,7 @@ describe.skipIf(!existsSync(compiler))('the helper\'s source', () => {
     const folder = await mkdtemp(join(tmpdir(), 'gl-layouts-'))
     const source = join(import.meta.dirname, '../../../native/overlay-helper')
     const program = join(folder, 'layouts.exe')
-    execFileSync(compiler, ['/nologo', '/codepage:65001', '/r:System.Core.dll', `/out:${program}`, join(source, 'Shared.cs'), join(source, 'tests/Layouts.cs')], { windowsHide: true })
+    execFileSync(compiler, ['/nologo', '/codepage:65001', '/unsafe', '/r:System.Core.dll', `/out:${program}`, join(source, 'Shared.cs'), join(source, 'tests/Layouts.cs')], { windowsHide: true })
     // It prints what is wrong.
     expect(execFileSync(program, { windowsHide: true, encoding: 'utf8' })).toBe('')
     await rm(folder, { recursive: true })

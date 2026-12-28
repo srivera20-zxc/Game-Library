@@ -1,16 +1,15 @@
 import { join } from 'node:path'
 import { BrowserWindow, ipcMain, screen, type IpcMainEvent } from 'electron'
-import type { OverlayConfig, Sample } from '../../shared/overlay'
+import type { OverlayConfig } from '../../shared/overlay'
 import { OVERLAY_CHANNELS } from './channels'
 import { isAppUrl, OVERLAY_URL } from '../page'
-import type { OverlayWindow } from './overlay'
-import { placeOverlay, roomFor } from './place'
-import type { FrontWindow } from './sources'
+import type { PreviewWindow } from './overlay'
+import { LEAST_WIDTH, placeOverlay } from './place'
 
 const MAX_SIZE = 4000
 
-/** A see-through window above the game. Clicks go through it, and it never takes the focus. */
-export function openOverlayWindow(): OverlayWindow {
+/** Shows the example numbers on the main display, without a game. Clicks go through it, and it never takes the focus. Never above a game: any window there costs many frames. */
+export function openPreview(): PreviewWindow {
   const window = new BrowserWindow({
     width: 10,
     height: 10,
@@ -35,38 +34,24 @@ export function openOverlayWindow(): OverlayWindow {
   webContents.on('will-frame-navigate', (event) => event.preventDefault())
 
   let config: OverlayConfig | undefined
-  let latest: Sample | undefined
-  let front: FrontWindow | undefined
   let size: { width: number; height: number } | undefined
-  let room: number | undefined
-  let placed = ''
-  let wanted = false
   let ready = false
 
-  const send = (channel: string, value: unknown): void => {
-    if (ready && !window.isDestroyed()) webContents.send(channel, value)
+  const send = (): void => {
+    if (ready && !window.isDestroyed()) webContents.send(OVERLAY_CHANNELS.config, config)
   }
   const place = (): void => {
     if (window.isDestroyed() || !config || !size) return
-    const display = front ? screen.getDisplayMatching(screen.screenToDipRect(null, front)) : screen.getPrimaryDisplay()
-    room = roomFor(size.width, display.bounds.width, room)
-    const bounds = placeOverlay(config, { width: room, height: size.height }, display.bounds)
-    const key = JSON.stringify(bounds)
-    if (key !== placed) window.setBounds(bounds)
-    placed = key
+    window.setBounds(placeOverlay(config, { width: Math.max(size.width, LEAST_WIDTH), height: size.height }, screen.getPrimaryDisplay().bounds))
     // Not before the page has said how large it is.
-    if (wanted && !window.isVisible()) {
-      window.showInactive()
-      window.moveTop()
-    } else if (!wanted && window.isVisible()) window.hide()
+    if (!window.isVisible()) window.showInactive()
   }
 
   const mine = (event: IpcMainEvent): boolean => event.sender === webContents && event.senderFrame === webContents.mainFrame && isAppUrl(event.senderFrame.url)
   const onReady = (event: IpcMainEvent): void => {
     if (!mine(event)) return
     ready = true
-    if (config) send(OVERLAY_CHANNELS.config, config)
-    if (latest) send(OVERLAY_CHANNELS.sample, latest)
+    if (config) send()
   }
   const onSize = (event: IpcMainEvent, width: unknown, height: unknown): void => {
     if (!mine(event) || !Number.isInteger(width) || !Number.isInteger(height)) return
@@ -76,41 +61,20 @@ export function openOverlayWindow(): OverlayWindow {
   }
   ipcMain.on(OVERLAY_CHANNELS.ready, onReady)
   ipcMain.on(OVERLAY_CHANNELS.size, onSize)
-  // Windows itself may have moved it.
-  const placeAgain = (): void => {
-    placed = ''
-    place()
-  }
-  screen.on('display-metrics-changed', placeAgain)
+  screen.on('display-metrics-changed', place)
   window.once('closed', () => {
     ipcMain.removeListener(OVERLAY_CHANNELS.ready, onReady)
     ipcMain.removeListener(OVERLAY_CHANNELS.size, onSize)
-    screen.removeListener('display-metrics-changed', placeAgain)
+    screen.removeListener('display-metrics-changed', place)
   })
-  // Fails when the overlay is closed before the page is there.
+  // Fails when the preview is closed before the page is there.
   window.loadURL(OVERLAY_URL).catch(() => undefined)
 
   return {
-    // Windows' handles fit in 32 bits.
-    handle: window.getNativeWindowHandle().readUInt32LE(0),
-    configure(next, where) {
+    configure(next) {
       config = next
-      front = where
-      send(OVERLAY_CHANNELS.config, next)
+      send()
       place()
-    },
-    sample(sample) {
-      latest = sample
-      send(OVERLAY_CHANNELS.sample, sample)
-    },
-    setVisible(on) {
-      if (on === wanted) return
-      wanted = on
-      place()
-    },
-    raise() {
-      // Never takes the focus.
-      if (!window.isDestroyed() && window.isVisible()) window.moveTop()
     },
     close: () => { if (!window.isDestroyed()) window.destroy() }
   }

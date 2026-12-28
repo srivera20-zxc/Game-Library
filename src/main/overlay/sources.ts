@@ -8,7 +8,7 @@ import { parseFocusApps, type FocusApp } from '../../shared/focus'
 import type { ScreenWindow } from '../focus-holes'
 import type { SourceName } from '../../shared/sources'
 
-/** Each source is a separate program that runs only while the overlay is on. None of them opens the game or loads anything into it. */
+/** Each source is a separate program that runs only while the overlay needs it. None of them opens the game or loads anything into it. */
 export interface Source {
   /** Ends the program. */
   stop(): Promise<void>
@@ -195,8 +195,8 @@ export type News =
   | { kind: 'front'; front?: FrontWindow }
   /** The program in front, before its first `front`. `path` can be empty. */
   | { kind: 'program'; pid: number; startedAt?: number; path: string }
-  /** Whether the window in front is above the overlay. */
-  | { kind: 'covered'; covered: boolean }
+  /** Whether RivaTuner has the line. */
+  | { kind: 'drawn'; drawn: boolean }
   /** Where the apps to keep are. `playing`: the game is still on the screen. */
   | { kind: 'windows'; playing: boolean; windows: ScreenWindow[] }
   /** The helper for the shortcuts is alive. */
@@ -241,8 +241,8 @@ export function parseNews(line: string): News | undefined {
       return { kind }
     case 'key':
       return whole(1) ? { kind, id: numbers[0]! } : undefined
-    case 'covered':
-      return whole(1) ? { kind, covered: numbers[0] === 1 } : undefined
+    case 'drawn':
+      return whole(1) ? { kind, drawn: numbers[0] === 1 } : undefined
     case 'rt': {
       const [, pid, times, program] = /^rt (\d+)((?: \d+)+)\|(.+)$/.exec(line.trimEnd()) ?? []
       if (!pid || !times || !program) return undefined

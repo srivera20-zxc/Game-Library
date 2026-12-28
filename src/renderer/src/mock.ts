@@ -141,8 +141,8 @@ function mockLive({ programs, recording }: SourceCheck): LiveSources {
   const riva = programs.rivatuner === 'running'
   const records = recording === 'allowed'
   return {
-    frames: riva ? { state: 'ok', from: 'rivatuner' } : records ? { state: 'limited', from: 'presentmon' } : { state: 'none' },
-    latency: riva ? { state: 'ok', from: 'reflex' } : records ? { state: 'limited', from: 'estimate' } : { state: 'none' },
+    frames: riva ? { state: 'ok', from: 'rivatuner' } : { state: 'none' },
+    latency: riva ? (records ? { state: 'ok', from: 'reflex' } : { state: 'limited', from: 'reflex' }) : { state: 'none' },
     gpu: riva ? { state: 'ok', from: 'nvidia' } : { state: 'limited', from: 'windows' },
     cpuHeat: programs.afterburner === 'running' ? { state: 'ok', from: 'afterburner' } : { state: 'none' }
   }

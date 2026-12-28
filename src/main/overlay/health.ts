@@ -12,6 +12,8 @@ export interface Facts {
   /** Whether a game is being measured. */
   game: boolean
   frames?: SourceName
+  /** A game fills the screen, and RivaTuner is not in it. */
+  unseen: boolean
   latency?: SourceName
   /** The latency leaves out the way to the screen. */
   latencyShort?: boolean
@@ -31,10 +33,9 @@ export function judge(facts: Facts): LiveSources {
   const from = (source: SourceName | undefined, missing: boolean, limited = source !== undefined && LIMITED.includes(source)): SourceHealth =>
     source ? { state: limited ? 'limited' : 'ok', from: source } : missing ? none : { state: 'waiting' }
   const { frames, latency, gpu, heat } = facts
-  // Without a game nobody knows yet whether RivaTuner will be in it.
   const deaf = facts.game && failed(facts.presentmon)
   return {
-    frames: from(facts.game ? frames : undefined, deaf),
+    frames: from(facts.game ? frames : undefined, facts.unseen),
     // From PresentMon it is the game's own word.
     latency: from(facts.game ? latency : undefined, deaf, latency === 'estimate' || facts.latencyShort === true),
     gpu: from(gpu, facts.gpuLate),

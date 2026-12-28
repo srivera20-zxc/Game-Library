@@ -1,16 +1,12 @@
+import { win32 } from 'node:path'
 import { DEFAULT_OVERLAY, EXAMPLE, periodOf, refreshOf, type Metric, type OverlayConfig, type OverlayState, type Sample } from '../../shared/overlay'
-import { Measurements } from './measure'
+import { GPU_METRICS, Measurements, RECORDED_METRICS } from './measure'
 import { NVIDIA, type Card, type FrontWindow, type Helper, type News, type Source, type Sources } from './sources'
+import { writeText } from './text'
 
-export interface OverlayWindow {
-  /** Windows' number for it. */
-  handle: number
-  /** `front`: where the game is. Missing: the main display. */
-  configure(config: OverlayConfig, front: FrontWindow | undefined): void
-  sample(sample: Sample): void
-  setVisible(on: boolean): void
-  /** Puts it above a game that has put itself on top since. */
-  raise(): void
+/** Shows the example numbers. */
+export interface PreviewWindow {
+  configure(config: OverlayConfig): void
   close(): void
 }
 
@@ -18,7 +14,9 @@ export interface OverlayOptions {
   config(): OverlayConfig | undefined
   /** The user turned it on or off. Not called when the app closes. */
   onSwitch?(on: boolean): void
-  openWindow(): OverlayWindow
+  openPreview(): PreviewWindow
+  /** How much larger Windows shows everything on the display that the game is on. */
+  scaleAt(front: FrontWindow): number
   shortcuts: { register(accelerator: string, run: () => void): boolean; unregister(accelerator: string): void }
   sources: Sources
 }
@@ -26,8 +24,8 @@ export interface OverlayOptions {
 /** Looks this often at the processor, at the state of the sources, and at least for the game in front. */
 const LOOK_EVERY_MS = 500
 
-/** Between two tries to go above the game. Each one can disturb the mouse in the game, so they become rarer when they do not last. */
-const RAISE_AGAIN_MS = { first: 500, most: 10_000, calm: 30_000 }
+/** RivaTuner waits up to 15 seconds before it goes into a program that has just opened. */
+const UNSEEN_AFTER_MS = 20_000
 
 /** They fill the screen or draw all the time, and are never the game. */
 const NOT_GAMES = /^(dwm|explorer|chrome|msedge|msedgewebview2|firefox|opera|brave|vivaldi|wallpaper(32|64)|vlc|obs(32|64)|searchhost|startmenuexperiencehost|shellexperiencehost|applicationframehost|lockapp|claude|discord|steamwebhelper|game library|electron)(\.exe)?$/i
@@ -37,14 +35,19 @@ const PACE_MS = { fast: 100, slow: 250 }
 
 const divisor = (a: number, b: number): number => (b === 0 ? a : divisor(b, a % b))
 
-/** Turns the overlay on and off, and brings the numbers to it. Nothing here runs while it is off. */
+/** Turns the overlay on and off, and gives its line to RivaTuner, which draws it in the game. Nothing here runs while it is off. */
 export class Overlay {
   onChange: () => void = () => {}
-  /** Open while the overlay is on, or its preview. */
-  private window?: OverlayWindow
+  /** Only for a preview without a game. */
+  private window?: PreviewWindow
   private previewing = false
-  private running: Source[] = []
+  private helping?: Source
+  private presentmon?: Source
   private nvidia?: Source
+  /** Whether the numbers need them now. */
+  private wants = { recording: false, gpu: false }
+  /** Changes with every start and stop of PresentMon. */
+  private take = 0
   private card?: Card
   private helper?: Pick<Helper, 'tell'>
   /** What the helper was last told, by the first word. */
@@ -58,8 +61,11 @@ export class Overlay {
   private held: Sample = { values: {} }
   private due = new Map<Metric, number>()
   private front?: FrontWindow
-  private covered = false
-  private raised = { at: -Infinity, wait: 0 }
+  private frontSince = 0
+  private names = new Map<number, string>()
+  private unseen = false
+  /** RivaTuner does not take the line. */
+  private refused = false
   /** The game that is measured, and where it was when last in front. */
   private target?: { pid: number; program: string; place: FrontWindow }
   private taken?: string
@@ -68,14 +74,16 @@ export class Overlay {
   private stopping: Promise<unknown> = Promise.resolve()
   /** Changes with every start and stop. */
   private round = 0
-  private applied = ''
   private told = ''
+  /** The settings that the preview has. */
+  private previewed = ''
 
   constructor(private readonly options: OverlayOptions) {}
 
   get state(): OverlayState {
     const on = this.timer !== undefined
-    return { on, ...(this.previewing && { preview: true as const }), ...(this.target && { program: this.target.program }), ...(on && { sources: this.measured.sources }), ...(this.taken && { problem: this.taken }) }
+    const problem = this.taken ?? (this.target && this.refused ? 'RivaTuner does not take the overlay. Install its newest version.' : undefined)
+    return { on, ...(this.previewing && { preview: true as const }), ...(this.target && { program: this.target.program }), ...(on && { sources: this.measured.sources }), ...(problem && { problem }) }
   }
 
   private get config(): OverlayConfig {
@@ -86,7 +94,7 @@ export class Overlay {
   update(): void {
     this.bind()
     if (this.timer !== undefined) this.beat()
-    if (this.window) this.configure()
+    this.draw()
   }
 
   /** The shortcut first takes away a preview, because that is what the user sees. */
@@ -108,12 +116,7 @@ export class Overlay {
   preview(on: boolean): void {
     if (on === this.previewing) return
     this.previewing = on
-    if (on) {
-      this.openWindow()
-      this.window?.sample(EXAMPLE)
-    } else if (this.timer === undefined) this.closeWindow()
-    else this.window?.sample(this.held)
-    this.configure()
+    this.draw()
     this.tell()
   }
 
@@ -145,11 +148,9 @@ export class Overlay {
     this.due.clear()
     this.orders.clear()
     this.front = this.target = this.card = undefined
-    this.covered = false
-    this.raised = { at: -Infinity, wait: 0 }
-    this.openWindow()
-    this.order('window', this.window!.handle)
-    this.configure()
+    this.unseen = this.refused = false
+    this.wants = { recording: false, gpu: false }
+    this.names.clear()
     this.beat()
     void this.stopping.then(() => {
       if (round !== this.round) return
@@ -157,42 +158,71 @@ export class Overlay {
       const { sources } = this.options
       // What a stopped source still says belongs to another round.
       const mine = <T extends unknown[]>(hear: (...news: T) => void) => (...news: T): void => { if (round === this.round) hear(...news) }
-      this.running.push(
-        sources.helper(mine((news) => this.hear(news)), mine((end) => {
-          measured.helper = end
-          this.front = undefined
-          this.covered = false
-        }), (helper) => {
-          this.helper = helper
-          for (const order of this.orders.values()) helper.tell(order)
-        }),
-        sources.presentmon(mine((line) => {
+      this.helping = sources.helper(mine((news) => this.hear(news)), mine((end) => {
+        measured.helper = end
+        this.front = undefined
+      }), (helper) => {
+        this.helper = helper
+        for (const order of this.orders.values()) helper.tell(order)
+      })
+    })
+  }
+
+  /** Each of these programs costs the game a little, so it runs only during a game, and only for numbers that show. */
+  private runSources(): void {
+    const { shown, target, measured, wants } = this
+    const need = (metrics: readonly Metric[]): boolean => target !== undefined && metrics.some((metric) => shown.has(metric))
+    this.wants = { recording: need(RECORDED_METRICS), gpu: need(GPU_METRICS) }
+    if (this.wants.recording !== wants.recording) {
+      const take = ++this.take
+      this.end(this.presentmon)
+      this.presentmon = undefined
+      measured.presentmon = 'starting'
+      // Two recordings with one name would end each other.
+      if (this.wants.recording) void this.stopping.then(() => {
+        if (take !== this.take) return
+        this.presentmon = this.options.sources.presentmon((line) => {
+          if (take !== this.take) return
           measured.presentmon = 'running'
           measured.hearFrame(line)
-        }), mine((end) => { measured.presentmon = end }))
-      )
-    })
+        }, (end) => { if (take === this.take) measured.presentmon = end })
+      })
+    }
+    if (this.wants.gpu !== wants.gpu) {
+      measured.forgetGpu()
+      this.runNvidia()
+    }
+  }
+
+  /** NVIDIA's own tool knows the most about its cards. For others, and when it fails, the helper asks elsewhere. */
+  private runNvidia(): void {
+    const { measured, card } = this
+    this.end(this.nvidia)
+    let mine: Source | undefined
+    this.nvidia = mine = this.wants.gpu && card?.vendor === NVIDIA ? this.options.sources.nvidia(card, (reading) => { if (this.nvidia === mine) measured.hearGpu('nvidia', reading) }) : undefined
   }
 
   private hear(news: News): void {
     this.measured.helper = 'running'
-    if (news.kind === 'front') this.front = news.front
-    else if (news.kind === 'covered') this.covered = news.covered
+    if (news.kind === 'front') {
+      if (news.front?.pid !== this.front?.pid) this.frontSince = Date.now()
+      this.front = news.front
+    } else if (news.kind === 'drawn') this.refused = !news.drawn
     else if (news.kind === 'card') this.useCard(news.card)
-    else this.measured.hear(news)
+    else {
+      if (news.kind === 'program') this.names.set(news.pid, win32.basename(news.path))
+      this.measured.hear(news)
+    }
   }
 
-  /** NVIDIA's own tool knows the most about its cards. For others, and when it fails, the helper asks elsewhere. */
   private useCard(card: Card): void {
     if (JSON.stringify(card) === JSON.stringify(this.card)) return
     this.card = card
-    const { measured, round } = this
-    measured.forgetGpu()
-    this.end(this.nvidia)
-    this.nvidia = card.vendor === NVIDIA ? this.options.sources.nvidia(card, (reading) => { if (round === this.round && this.card === card) measured.hearGpu('nvidia', reading) }) : undefined
+    this.measured.forgetGpu()
+    this.runNvidia()
   }
 
-  private order(word: string, value: number): void {
+  private order(word: string, value: number | string): void {
     const order = `${word} ${value}`
     if (this.orders.get(word) === order) return
     this.orders.set(word, order)
@@ -211,21 +241,16 @@ export class Overlay {
 
   private stop(): void {
     this.round++
+    this.take++
     clearInterval(this.timer)
     this.timer = this.target = this.helper = undefined
     this.closeWindow()
-    for (const source of [this.nvidia, ...this.running.splice(0)]) this.end(source)
-    this.nvidia = undefined
+    for (const source of [this.nvidia, this.presentmon, this.helping]) this.end(source)
+    this.nvidia = this.presentmon = this.helping = undefined
   }
 
   private end(source: Source | undefined): void {
     if (source) this.stopping = Promise.all([this.stopping, source.stop().catch(() => undefined)])
-  }
-
-  private openWindow(): void {
-    if (this.window) return
-    this.window = this.options.openWindow()
-    this.applied = ''
   }
 
   private closeWindow(): void {
@@ -244,40 +269,35 @@ export class Overlay {
     const now = Date.now()
     if (now - this.lookedAt >= LOOK_EVERY_MS - this.every / 2 || pid !== before) {
       this.lookedAt = now
-      this.look()
-      if (this.covered) this.raise(now)
+      this.look(now)
     }
     if (pid !== before) {
       this.held = { values: {} }
       this.due.clear()
     }
-    if (this.refresh(now) && !this.previewing) this.window?.sample(this.held)
-    this.configure()
+    this.refresh(now)
+    this.draw()
     this.tell()
   }
 
-  /** Many games are always on top too, and go above the overlay when they open or change their display mode. */
-  private raise(now: number): void {
-    const { at, wait } = this.raised
-    if (now - at < wait) return
-    this.window?.raise()
-    this.raised = { at: now, wait: now - at > RAISE_AGAIN_MS.calm ? RAISE_AGAIN_MS.first : Math.min(wait * 2, RAISE_AGAIN_MS.most) }
-  }
-
-  private look(): void {
-    const { measured, shown, target } = this
-    measured.look(target?.pid, shown)
+  private look(now: number): void {
+    const { front, measured, shown, target } = this
+    const name = front?.full ? this.names.get(front.pid) : undefined
+    if (target) this.unseen = false
+    else if (name && !NOT_GAMES.test(name) && now - this.frontSince >= UNSEEN_AFTER_MS) this.unseen = true
+    this.runSources()
+    measured.look(target?.pid, shown, this.unseen)
     this.order('game', target?.pid ?? 0)
-    this.order('cards', measured.hears('nvidia') ? 0 : 1)
+    this.order('cards', this.wants.gpu && !measured.hears('nvidia') ? 1 : 0)
     const fast = target && (['fps', 'real', 'low', 'frameTime', 'latency'] as const).some((metric) => shown.has(metric) && refreshOf(metric, this.config) <= PACE_MS.slow)
     this.order('pace', fast ? PACE_MS.fast : PACE_MS.slow)
   }
 
-  /** Works out the numbers whose time has come, and only those that the user sees. Says whether there were any. */
-  private refresh(now: number): boolean {
+  /** Works out the numbers whose time has come, and only those that the user sees. */
+  private refresh(now: number): void {
     const { config, measured, target } = this
     const due = [...this.shown].filter((metric) => now >= (this.due.get(metric) ?? 0) - this.every / 2)
-    if (due.length === 0) return false
+    if (due.length === 0) return
     const held: Sample = { ...this.held, values: { ...this.held.values } }
     for (const metric of due) {
       const period = periodOf(metric, config.metrics)
@@ -289,7 +309,6 @@ export class Overlay {
       this.due.set(metric, Math.max((this.due.get(metric) ?? now) + refresh, now + refresh / 2))
     }
     this.held = held
-    return true
   }
 
   private findTarget(): Overlay['target'] {
@@ -307,13 +326,19 @@ export class Overlay {
     return this.measured.programOf(pid)
   }
 
-  private configure(): void {
-    if (!this.window) return
-    const { config, target } = this
-    const key = JSON.stringify([config, target?.place])
-    if (key !== this.applied) this.window.configure(config, target?.place)
-    this.applied = key
-    this.window.setVisible(this.previewing || target !== undefined || !config.onlyInGame)
+  /** In a game RivaTuner has the line, also of a preview. */
+  private draw(): void {
+    const { config, target, previewing } = this
+    if (this.timer !== undefined) {
+      const text = target && writeText(config, previewing ? EXAMPLE : this.held, this.options.scaleAt(target.place))
+      this.order('draw', text ? Buffer.from(text).toString('base64') : '-')
+    }
+    if (!previewing || target) return this.closeWindow()
+    const key = JSON.stringify(config)
+    if (this.window && key === this.previewed) return
+    this.window ??= this.options.openPreview()
+    this.window.configure(config)
+    this.previewed = key
   }
 
   /** Only news, because every call sends the whole library to the interface. */

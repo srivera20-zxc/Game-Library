@@ -1,10 +1,10 @@
 // Tells the performance overlay what only Windows' own functions and the shared memory of other programs can tell.
-// It reads. It opens no game, changes nothing, and needs no rights. C# 5, for the compiler that comes with Windows.
+// It reads. All that it changes is the line that RivaTuner draws. It opens no game and needs no rights. C# 5, for the compiler that comes with Windows.
 //
 // It writes one line for each piece of news, in UTF-8:
 //   front <pid> <1 when it fills its display> <x> <y> <width> <height>     or `front -`
 //   program <pid> <start, in ms since 1970, or ->|<file>      the program in front, always before its first `front`
-//   covered <0 or 1>                             whether the window in front is above the overlay
+//   drawn <0 or 1>                               after `draw`: whether RivaTuner has the line
 //   rt <pid> <frame time in µs> ...|<program>        frames of a game that RivaTuner is in, the oldest first
 //   reflex <pid> <input> <simulation starts> <present starts> <graphics card ends> <frame time>      a new frame, in µs
 //   heat <source> <°C>     or `heat -`               the processor
@@ -16,7 +16,7 @@
 //
 // It hears, also in lines:
 //   game <pid>       the game that is measured, 0 for none
-//   window <handle>  the overlay's own window
+//   draw <base64>    the line for RivaTuner to draw in the game, or `-` for none. See Osd.cs
 //   pace <ms>        how often to look
 //   cards <0 or 1>   whether to send `gpu`
 //   keep <pid> <program>|<program>...   the game, and the apps that stay visible in focus mode, in small letters. `keep 0` ends it
@@ -33,7 +33,7 @@ using System.Text;
 using System.Threading;
 
 static class Program {
-  static volatile uint game, overlay;
+  static volatile uint game;
   static volatile int pace = 100;
   static string front;
   static uint frontOf;
@@ -51,17 +51,17 @@ static class Program {
     }
     if (args[0] == "--apps") { OpenWindows.Apps(output); return 0; }
     var trace = new Trace(args[0]);
-    new Thread(() => { Hear(); trace.Control(Trace.Stop); Environment.Exit(0); }) { IsBackground = true }.Start();
+    new Thread(() => { Hear(); Osd.End(); trace.Control(Trace.Stop); Environment.Exit(0); }) { IsBackground = true }.Start();
     var windowsCards = new Cards();
-    long heatAt = 0, cardAt = 0, gpuAt = 0;
+    long heatAt = 0, osdAt = 0, cardAt = 0, gpuAt = 0;
     uint cardOf = 0;
-    string card = null, covered = null;
+    string card = null;
     try {
       while (true) {
         long now = Environment.TickCount & int.MaxValue;
         TellFront(output);
-        var above = Front.Covers(overlay) ? "covered 1" : "covered 0";
-        if (above != covered) output.WriteLine(covered = above);
+        if (Due(ref osdAt, now, 2000, false)) Osd.Again();
+        Write(output, Osd.News());
         Rivatuner.Frames(output);
         if (Due(ref heatAt, now, 1000, false)) output.WriteLine(Heat.Line());
         uint pid = game;
@@ -79,6 +79,7 @@ static class Program {
         Thread.Sleep(pace);
       }
     } catch (IOException) {
+      Osd.End();
       trace.Control(Trace.Stop);
       return 0;
     }
@@ -136,10 +137,10 @@ static class Program {
         keep = parts.Length == 3 && uint.TryParse(parts[1], out value) ? Tuple.Create(value, new HashSet<string>(parts[2].Split('|'))) : null;
         continue;
       }
+      if (line.StartsWith("draw ")) { Osd.Draw(line.Substring(5)); continue; }
       var words = line.Split(' ');
       if (words.Length != 2 || !uint.TryParse(words[1], out value)) continue;
       if (words[0] == "game") game = value;
-      else if (words[0] == "window") overlay = value;
       else if (words[0] == "pace") pace = (int)Math.Max(50, Math.Min(1000, value));
       else if (words[0] == "cards") cards = value == 1;
     }
@@ -158,24 +159,6 @@ static class Front {
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
   [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
   [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr monitor, ref Info info);
-
-  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window, uint which);
-  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
-
-  public static bool Covers(uint overlay) { return Covers(GetForegroundWindow(), overlay); }
-
-  public static bool Covers(IntPtr window, uint overlay) {
-    // Windows' handles fit in 32 bits, also in 64-bit programs.
-    var wanted = new IntPtr((long)overlay);
-    if (overlay == 0 || window == IntPtr.Zero || window == wanted || !IsWindowVisible(wanted)) return false;
-    // Up from the window in front, usually past a few. The order can change on the way, so there is an end to it.
-    for (int i = 0; i < 1000; i++) {
-      window = GetWindow(window, 3);
-      if (window == wanted) return false;
-      if (window == IntPtr.Zero) return true;
-    }
-    return false;
-  }
 
   /// Windows puts Store apps in a window of its own. The app is inside it.
   public static uint Owner(IntPtr window) {

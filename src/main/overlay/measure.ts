@@ -8,6 +8,10 @@ import { PcMeter, type GpuReading, type News } from './sources'
 
 type GpuSource = 'nvidia' | 'afterburner' | 'windows'
 const GPU_ORDER: GpuSource[] = ['nvidia', 'afterburner', 'windows']
+/** What the graphics card's own sources tell. */
+export const GPU_METRICS = ['gpu', 'gpuTemp', 'gpuPower', 'gpuClock', 'gpuFan', 'gpuMemory'] as const satisfies Metric[]
+/** What only PresentMon can tell, at least in some games. */
+export const RECORDED_METRICS = ['latency', 'real', 'gpuTime', 'cpuTime'] as const satisfies Metric[]
 /** The sources speak twice a second. */
 const GPU_FRESH_MS = 3000
 const GPU_LATE_MS = 5000
@@ -60,7 +64,7 @@ export class Measurements {
     this.gpu.set(source, { reading, at: this.now() })
   }
 
-  /** The game is on another card, so what was heard is not about it. */
+  /** The game is on another card, or the last numbers are old. */
   forgetGpu(): void {
     this.gpu.clear()
     this.gpuSince = this.now()
@@ -71,12 +75,13 @@ export class Measurements {
     return heard !== undefined && this.now() - heard.at <= GPU_FRESH_MS
   }
 
+  /** Only of a program that RivaTuner is in, because the overlay can show in no other. */
   programOf(pid: number): string | undefined {
-    return this.riva.programOf(pid) ?? this.frames.programOf(pid)
+    return this.riva.programOf(pid)
   }
 
-  /** Call twice a second. `shown`: the metrics that the user sees. */
-  look(pid: number | undefined, shown: ReadonlySet<Metric>): void {
+  /** Call twice a second. `shown`: the metrics that the user sees. `unseen`: RivaTuner is not in the game in front. */
+  look(pid: number | undefined, shown: ReadonlySet<Metric>, unseen = false): void {
     const now = this.now()
     this.frames.tidy()
     this.riva.tidy()
@@ -92,11 +97,12 @@ export class Measurements {
       helper: this.helper,
       presentmon: this.presentmon,
       game: pid !== undefined,
+      unseen,
       frames: pid === undefined ? undefined : this.fromRiva(pid) ? 'rivatuner' : this.frames.programOf(pid) === undefined ? undefined : 'presentmon',
       latency: latency?.from,
       latencyShort: latency?.short,
       gpu: GPU_ORDER.find((source) => this.hears(source)),
-      gpuLate: now - this.gpuSince > GPU_LATE_MS,
+      gpuLate: pid !== undefined && GPU_METRICS.some((metric) => shown.has(metric)) && now - this.gpuSince > GPU_LATE_MS,
       heat: this.freshHeat?.from
     }, now)
   }

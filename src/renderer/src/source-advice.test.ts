@@ -3,17 +3,27 @@ import { DEFAULT_GROUPS, showOnly } from '../../shared/overlay'
 import { NEEDS, type LiveSources, type ProgramState, type SourceCheck } from '../../shared/sources'
 import { advise, needsOf } from './source-advice'
 
+/** RivaTuner runs unless a test says otherwise. */
 const pc = (recording: SourceCheck['recording'], programs: Partial<Record<keyof SourceCheck['programs'], ProgramState>> = {}): SourceCheck =>
-  ({ recording, programs: { afterburner: 'missing', rivatuner: 'missing', hwinfo: 'missing', coretemp: 'missing', ...programs } })
+  ({ recording, programs: { afterburner: 'missing', rivatuner: 'running', hwinfo: 'missing', coretemp: 'missing', ...programs } })
 const live = (over: Partial<LiveSources>): LiveSources => ({ frames: { state: 'waiting' }, latency: { state: 'waiting' }, gpu: { state: 'waiting' }, cpuHeat: { state: 'waiting' }, ...over })
 const brief = (...args: Parameters<typeof advise>) => advise(...args).problems.map(({ title, fixes }) => [title, ...fixes])
 const HEAT = 'Processor temperature cannot be read'
 
-it('is quiet on a PC with everything, and about RivaTuner only offers', () => {
+it('is quiet on a PC with everything, and needs RivaTuner', () => {
   expect(advise(pc('allowed', { afterburner: 'running', rivatuner: 'running' }), undefined)).toMatchObject({ problems: [], options: [] })
-  const without = advise(pc('allowed', { afterburner: 'running' }), undefined)
-  expect(without.problems).toEqual([])
-  expect(without.options.map(({ fixes }) => fixes)).toEqual([['getRivatuner']])
+  const without = advise(pc('allowed', { afterburner: 'running', rivatuner: 'missing' }), undefined)
+  // One cause of two missing numbers, explained once.
+  expect(without.problems.map(({ title, needs, fixes }) => [title, needs, fixes])).toEqual([['The overlay needs RivaTuner', ['frames', 'latency'], ['getRivatuner']]])
+  expect(without.options).toEqual([])
+  expect(brief(pc('denied', { afterburner: 'running', rivatuner: 'closed' }), undefined)).toEqual([['The overlay needs RivaTuner', 'startRivatuner']])
+  // Also when no number of its own shows.
+  expect(advise(pc('allowed', { rivatuner: 'closed' }), undefined, ['gpu']).problems).toHaveLength(1)
+})
+
+it('says when RivaTuner is open but not in the game', () => {
+  const { problems } = advise(pc('allowed', { rivatuner: 'running', afterburner: 'running' }), live({ frames: { state: 'none' } }))
+  expect(problems.map(({ id }) => id)).toEqual(['noFrames'])
 })
 
 describe('the processor temperature', () => {
@@ -39,12 +49,13 @@ describe('the processor temperature', () => {
 })
 
 describe('recording', () => {
-  it('explains one cause of two missing numbers once', () => {
-    expect(brief(pc('denied', { afterburner: 'running', rivatuner: 'closed' }), undefined)).toEqual([['Frame rate and latency cannot be read', 'allowRecording', 'startRivatuner']])
-    expect(brief(pc('signOut', { afterburner: 'running' }), undefined)).toEqual([['Frame rate and latency cannot be read']])
+  const deaf = live({ frames: { state: 'ok', from: 'rivatuner' }, latency: { state: 'none' } })
+  it('is needed when the game says no latency', () => {
+    expect(brief(pc('denied', { afterburner: 'running' }), deaf)).toEqual([['Latency cannot be read', 'allowRecording']])
+    expect(brief(pc('signOut', { afterburner: 'running' }), deaf)).toEqual([['Latency cannot be read']])
   })
   it('says beforehand what it changes', () => {
-    const [problem] = advise(pc('denied', { afterburner: 'running' }), undefined).problems
+    const [problem] = advise(pc('denied', { afterburner: 'running' }), deaf).problems
     expect(problem!.steps.join(' ')).toMatch(/adds your Windows account.*Performance Log Users.*administrator.*Sign out/s)
   })
   it('is only an offer while RivaTuner gives the frame rate', () => {

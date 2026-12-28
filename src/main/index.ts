@@ -14,7 +14,7 @@ import { HdrController } from './hdr/controller'
 import { createProcessSource } from './hdr/processes'
 import { electronScreen } from './hdr/screen'
 import { registerIpc } from './ipc'
-import { openOverlayWindow } from './overlay/window'
+import { openPreview } from './overlay/window'
 import { Overlay } from './overlay/overlay'
 import { OverlaySetup } from './overlay/setup'
 import { listApps, openSources, watchFront, watchKeys } from './overlay/sources'
@@ -167,7 +167,8 @@ async function start(): Promise<void> {
   const overlay = new Overlay({
     config: () => library.currentSettings.overlay,
     onSwitch: (overlayOn) => void library.updateSettings({ overlayOn }),
-    openWindow: openOverlayWindow,
+    openPreview,
+    scaleAt: (front) => screen.getDisplayMatching(screen.screenToDipRect(null, front)).scaleFactor,
     shortcuts,
     // Two copies with one name would keep ending each other's recording.
     sources: openSources({ folder: native, session: app.isPackaged ? 'GameLibraryOverlay' : 'GameLibraryOverlayDev' })

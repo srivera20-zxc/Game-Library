@@ -117,7 +117,6 @@ export interface OverlayLook {
   size: number
   radius: number
   bold: boolean
-  shadow: boolean
   /** Yellow and red for a low frame rate, a hot graphics card or a hot processor. */
   warn: boolean
 }
@@ -133,8 +132,6 @@ export interface OverlayConfig {
   /** Pixels from the edges. */
   marginX: number
   marginY: number
-  /** Leaves the screen while no game is open. */
-  onlyInGame: boolean
   /** Also follows a program that does not fill the screen. */
   windowed: boolean
   /** Each group on its own line, for a corner. */
@@ -165,7 +162,7 @@ export const showOnly = (groups: Group[], shown: Shown): Group[] => groups.map((
 export const DEFAULT_GROUPS = showOnly(GROUP_IDS.map((id) => ({ id, show: [], colour: GROUPS[id].colour })), CONTENTS.Standard!)
 
 export const DEFAULT_LOOK: OverlayLook = {
-  background: '#0b0d10', opacity: 60, textOpacity: 100, text: '#ffffff', title: '#ffffff', colourAll: false, separator: 'line', size: 13, radius: 4, bold: true, shadow: false, warn: true
+  background: '#0b0d10', opacity: 60, textOpacity: 100, text: '#ffffff', title: '#ffffff', colourAll: false, separator: 'line', size: 13, radius: 4, bold: true, warn: true
 }
 
 /** Colours for every group at once. `titles` missing: each group has its own. */
@@ -184,12 +181,12 @@ export const paintTitles = (groups: Group[], own: boolean): Group[] => groups.ma
 export const LOOKS: Record<string, Partial<OverlayLook>> = {
   Glass: {},
   Solid: { opacity: 100, radius: 0 },
-  Faint: { opacity: 25, textOpacity: 70, shadow: true },
-  'Text only': { opacity: 0, shadow: true, separator: 'none' }
+  Faint: { opacity: 25, textOpacity: 70 },
+  'Text only': { opacity: 0, separator: 'none' }
 }
 
 export const DEFAULT_OVERLAY: OverlayConfig = {
-  version: 1, shortcut: 'Control+Shift+F9', enabled: true, spot: 'topLeft', marginX: 0, marginY: 0, onlyInGame: true, windowed: false, stacked: false, refresh: 250, groups: DEFAULT_GROUPS, metrics: {}, look: DEFAULT_LOOK
+  version: 1, shortcut: 'Control+Shift+F9', enabled: true, spot: 'topLeft', marginX: 0, marginY: 0, windowed: false, stacked: false, refresh: 250, groups: DEFAULT_GROUPS, metrics: {}, look: DEFAULT_LOOK
 }
 
 /** What the overlay draws. A metric that cannot be read is missing. */
@@ -256,14 +253,14 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 /** Returns a clean copy, or undefined when anything in it is not valid. */
 export function parseOverlay(value: unknown): OverlayConfig | undefined {
   if (!isObject(value)) return undefined
-  const { shortcut, enabled, spot, marginX, marginY, onlyInGame, windowed, stacked, refresh = DEFAULT_OVERLAY.refresh, groups, metrics = {}, look } = value
+  const { shortcut, enabled, spot, marginX, marginY, windowed, stacked, refresh = DEFAULT_OVERLAY.refresh, groups, metrics = {}, look } = value
   if (!isShortcut(shortcut) || typeof enabled !== 'boolean' || !isIn(SPOTS, spot) || !isWhole(marginX, ...MARGIN) || !isWhole(marginY, ...MARGIN)) return undefined
-  if (typeof onlyInGame !== 'boolean' || typeof windowed !== 'boolean' || typeof stacked !== 'boolean' || !isIn<number>(REFRESH, refresh)) return undefined
+  if (typeof windowed !== 'boolean' || typeof stacked !== 'boolean' || !isIn<number>(REFRESH, refresh)) return undefined
   const parsedGroups = parseGroups(groups)
   const parsedMetrics = parseMetrics(metrics)
   const parsedLook = parseLook(look)
   // Settings from before 0.5.5 have no refresh and no metrics.
-  return parsedGroups && parsedMetrics && parsedLook && { version: 1, shortcut, enabled, spot, marginX, marginY, onlyInGame, windowed, stacked, refresh, groups: parsedGroups, metrics: parsedMetrics, look: parsedLook }
+  return parsedGroups && parsedMetrics && parsedLook && { version: 1, shortcut, enabled, spot, marginX, marginY, windowed, stacked, refresh, groups: parsedGroups, metrics: parsedMetrics, look: parsedLook }
 }
 
 /** Version 0.5.0 had a grid. Its shortcut and place stay, and the rest starts anew. Later ones had no real frame rate, which belongs to the frame rate. */
@@ -273,8 +270,8 @@ export function upgradeOverlay(value: unknown): OverlayConfig | undefined {
     if (!config || (value as { version?: unknown }).version !== undefined) return config
     return { ...config, groups: config.groups.map((group) => (group.show.includes('fps') && !group.show.includes('real') ? toggleMetric([group], group.id, 'real')[0]! : group)) }
   }
-  const { shortcut, enabled, spot, onlyInGame, windowed } = value
-  return parseOverlay({ ...DEFAULT_OVERLAY, shortcut, enabled, spot, onlyInGame, windowed })
+  const { shortcut, enabled, spot, windowed } = value
+  return parseOverlay({ ...DEFAULT_OVERLAY, shortcut, enabled, spot, windowed })
 }
 
 function parseGroups(value: unknown): Group[] | undefined {
@@ -337,6 +334,17 @@ export function rate(metric: Metric, value: number | undefined): 'bad' | 'poor' 
   if (metric === 'cpuTemp') return value >= 95 ? 'bad' : value >= 90 ? 'poor' : undefined
   if (metric === 'latency') return value >= 100 ? 'bad' : value >= 60 ? 'poor' : undefined
   return undefined
+}
+
+export const RATE_COLOURS = { poor: '#ffcf5c', bad: '#ff6b61' }
+
+/**
+ * The groups that have something to show now. Without frame generation, every frame is a real one.
+ * Most PCs have no program that reads the processor's temperature, and without a game there is no session. A dash would only take up space.
+ */
+export function shownGroups(groups: Group[], sample: Sample): Group[] {
+  const empty = (metric: Metric): boolean => (metric === 'real' ? !sample.generating : (metric === 'cpuTemp' || metric === 'session') && sample.values[metric] === undefined)
+  return groups.map((group) => ({ ...group, show: group.show.filter((metric) => !empty(metric)) })).filter(({ show }) => show.length > 0)
 }
 
 /** What a saved layout holds: how the overlay looks and where it is. The shortcut and when it shows belong to the user, not to a layout. */

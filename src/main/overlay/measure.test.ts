@@ -179,7 +179,7 @@ describe('what is no fact', () => {
 })
 
 describe('judge', () => {
-  const facts: Facts = { helper: 'running', presentmon: 'running', game: true, gpuLate: false }
+  const facts: Facts = { helper: 'running', presentmon: 'running', game: true, unseen: false, gpuLate: false }
   it('says what is good, what is second best, and what is missing', () => {
     expect(judge({ ...facts, frames: 'presentmon', latency: 'presentmon', gpu: 'nvidia', heat: 'coretemp' })).toEqual({
       frames: { state: 'limited', from: 'presentmon' }, latency: { state: 'ok', from: 'presentmon' }, gpu: { state: 'ok', from: 'nvidia' }, cpuHeat: { state: 'ok', from: 'coretemp' }

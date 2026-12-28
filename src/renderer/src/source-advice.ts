@@ -19,8 +19,8 @@ const SOURCES: Record<SourceName, string> = {
 
 /** What a source means for the user. */
 const ABOUT: Record<Need, Partial<Record<SourceName, string>>> = {
-  frames: { rivatuner: 'Times every frame inside the game. Nothing is more exact.', presentmon: 'Works in every game, about half a second behind.' },
-  latency: { reflex: 'Measured with NVIDIA Reflex.', presentmon: 'The game reports it.', estimate: 'Worked out from the frames, and marked with ≈ in the overlay.' },
+  frames: { rivatuner: 'Draws the overlay in the game, and times every frame there.', presentmon: 'Counts the made-up frames too, which RivaTuner leaves out in this game. About half a second behind.' },
+  latency: { reflex: 'Measured with NVIDIA Reflex.', presentmon: 'The game reports it.', estimate: 'Worked out from the frames, and marked with ~ in the overlay.' },
   gpu: { nvidia: 'Gives every number, also power and fan speed.', afterburner: 'Gives every number that your card has.', windows: 'Use, temperature, speed and memory. No power or fan speed.' },
   cpuHeat: { afterburner: 'Shares it while it is open.', hwinfo: 'Shares it while it is open.', coretemp: 'Shares it while it is open.' }
 }
@@ -29,6 +29,7 @@ export interface Advice {
   id: 'recording' | 'signOut' | 'noFrames' | 'noLatency' | 'afterburner' | 'heatSetting' | 'hwinfo' | 'coretemp' | 'gpu' | 'gpuMore' | 'rivatuner' | 'unknown'
   /** The numbers that it brings back or improves. */
   needs: Need[]
+  /** Missing in `solve`: made from the numbers. */
   title: string
   /** One sentence. */
   why: string
@@ -71,8 +72,8 @@ export const needsOf = (groups: Group[]): Need[] => {
 function expected(need: Need, { programs, recording }: SourceCheck): SourceHealth {
   const mayRecord = recording === 'allowed'
   const riva = programs.rivatuner === 'running'
-  if (need === 'frames') return riva ? { state: 'ok', from: 'rivatuner' } : mayRecord ? { state: 'limited', from: 'presentmon' } : { state: 'none' }
-  if (need === 'latency') return mayRecord ? { state: 'ok' } : riva ? { state: 'limited', from: 'reflex' } : { state: 'none' }
+  if (need === 'frames') return riva ? { state: 'ok', from: 'rivatuner' } : { state: 'none' }
+  if (need === 'latency') return !riva ? { state: 'none' } : mayRecord ? { state: 'ok' } : { state: 'limited', from: 'reflex' }
   if (need === 'gpu') return { state: 'ok' }
   const from = (['afterburner', 'hwinfo', 'coretemp'] as const).find((program) => programs[program] === 'running')
   return from ? { state: 'ok', from } : { state: 'none' }
@@ -95,22 +96,25 @@ const RECORDING = {
   ]
 }
 
+type Solution = Omit<Advice, 'title' | 'needs'> & { title?: string }
+
 /** What to do about a need without numbers. */
-function solve(need: Need, { programs, recording }: SourceCheck, framesArrive = false): Omit<Advice, 'title' | 'needs'> {
+function solve(need: Need, { programs, recording }: SourceCheck): Solution {
   const { afterburner, rivatuner, hwinfo, coretemp } = programs
   if (need === 'gpu') return { id: 'gpu', why: 'Neither the driver nor Windows gives any numbers for it.', steps: ['Install the newest driver from the maker of your graphics card.', 'Restart the PC.'], fixes: [] }
   if (need === 'frames' || need === 'latency') {
-    const riva: SourceFix[] = rivatuner === 'closed' ? ['startRivatuner'] : []
-    const orRiva = riva.length > 0 ? ['Or start RivaTuner, which can read most games without this permission.'] : []
-    if (recording === 'signOut') return { id: 'signOut', why: 'Your account may record frame times, but only after you sign in again.', steps: ['Save your work.', 'Sign out of Windows and in again. A restart does the same.', ...orRiva], fixes: riva }
-    if (recording === 'denied') return { id: 'recording', why: RECORDING.why, steps: [...RECORDING.steps, ...orRiva], fixes: ['allowRecording', ...riva] }
-    if (need === 'latency' && framesArrive) return { id: 'noLatency', why: 'This game gives no latency, and its frames do not tell it either.', steps: ['Turn the overlay off and on again.', 'If the game has a setting for NVIDIA Reflex, turn that on.'], fixes: [] }
-    return {
-      id: 'noFrames',
-      why: 'No frames arrive from this game.',
-      steps: ['Click in the game, so that it is in front.', 'For a game in a window, turn on “Also measure games in a window” below.', ...(riva.length > 0 ? ['If that does not help, start RivaTuner.'] : []), 'Turn the overlay off and on again.'],
-      fixes: riva
+    if (rivatuner !== 'running') return {
+      id: 'rivatuner', title: 'The overlay needs RivaTuner', why: `RivaTuner Statistics Server is free and draws the overlay inside the game. A window above the game would cost many frames.${rivatuner === 'closed' ? ' It is not open.' : ''}`,
+      steps: rivatuner === 'closed' ? ['Choose Start RivaTuner, and Yes when Windows asks.', 'Keep it open while you play. In its settings, you can let it start with Windows.'] : ['Choose Get RivaTuner. It opens Guru3D, the only real place for it.', 'Install it, and keep it open while you play.', 'MSI Afterburner’s installer has it too.'],
+      fixes: [rivatuner === 'closed' ? 'startRivatuner' : 'getRivatuner']
     }
+    if (need === 'frames') return {
+      id: 'noFrames', title: 'RivaTuner is not in this game', why: 'So it cannot draw the overlay there.',
+      steps: ['Wait 20 seconds after the game has opened.', 'In RivaTuner, choose Global in the list, and set “Application detection level” to Medium or High. Then open the game again.', 'Some online games keep RivaTuner out, to stop cheating. The overlay cannot show in those.'], fixes: []
+    }
+    if (recording === 'signOut') return { id: 'signOut', why: 'Your account may record frame times, but only after you sign in again.', steps: ['Save your work.', 'Sign out of Windows and in again. A restart does the same.'], fixes: [] }
+    if (recording === 'denied') return { id: 'recording', why: RECORDING.why, steps: RECORDING.steps, fixes: ['allowRecording'] }
+    return { id: 'noLatency', why: 'This game gives no latency, and its frames do not tell it either.', steps: ['Turn the overlay off and on again.', 'If the game has a setting for NVIDIA Reflex, turn that on.'], fixes: [] }
   }
   if (afterburner === 'closed') return {
     id: 'afterburner', why: 'Windows gives this number to no normal program. MSI Afterburner can read it, but it is not open.',
@@ -146,7 +150,8 @@ export function advise(check: SourceCheck | undefined, live: LiveSources | undef
   }
   /** Most people have none of these programs, and nothing is wrong with their PC. */
   const noHeat = check !== undefined && (['afterburner', 'hwinfo', 'coretemp'] as const).every((program) => check.programs[program] === 'missing')
-  const optional = (need: Need): boolean => !shown.includes(need) || (need === 'cpuHeat' && noHeat)
+  /** Without frames RivaTuner is not there, and then nothing shows at all. */
+  const optional = (need: Need): boolean => (need !== 'frames' && !shown.includes(need)) || (need === 'cpuHeat' && noHeat)
   const rows = NEEDS.map((need): Row => {
     const { state, from } = health(need)
     if (state === 'waiting') return { need, state, label: 'Waiting', source: 'Not known yet', about: check ? 'It shows when a game is in front.' : 'The app could not look at this PC.' }
@@ -159,14 +164,14 @@ export function advise(check: SourceCheck | undefined, live: LiveSources | undef
 
   // One cause can take away several numbers, and needs its steps only once.
   const gather = (needs: Need[]): Advice[] => {
-    const causes = new Map<string, { needs: Need[]; advice: Omit<Advice, 'title' | 'needs'> }>()
+    const causes = new Map<string, { needs: Need[]; advice: Solution }>()
     for (const need of needs) {
-      const advice: Omit<Advice, 'title' | 'needs'> = check ? solve(need, check, health('frames').state !== 'none') : { id: 'unknown', why: 'The app could not see which programs are open on this PC.', steps: ['Choose Check again.', 'If that does not help, restart Game Library.'], fixes: [] }
+      const advice: Solution = check ? solve(need, check) : { id: 'unknown', why: 'The app could not see which programs are open on this PC.', steps: ['Choose Check again.', 'If that does not help, restart Game Library.'], fixes: [] }
       const known = causes.get(advice.id)
       if (known) known.needs.push(need)
       else causes.set(advice.id, { needs: [need], advice })
     }
-    return [...causes.values()].map(({ needs: with_, advice }) => ({ ...advice, needs: with_, title: with_.every(optional) ? `Show ${together(with_.map((need) => NEED_NAMES[need])).replace(/^./, (first) => first.toLowerCase())}` : `${together(with_.map((need) => NEED_NAMES[need]))} cannot be read` }))
+    return [...causes.values()].map(({ needs: with_, advice }) => ({ ...advice, needs: with_, title: advice.title ?? (with_.every(optional) ? `Show ${together(with_.map((need) => NEED_NAMES[need])).replace(/^./, (first) => first.toLowerCase())}` : `${together(with_.map((need) => NEED_NAMES[need]))} cannot be read`) }))
   }
   const missing = NEEDS.filter((need) => health(need).state === 'none')
   const problems = gather(missing.filter((need) => !optional(need)))
@@ -175,16 +180,11 @@ export function advise(check: SourceCheck | undefined, live: LiveSources | undef
   const heard = shown.filter((need) => !optional(need)).every((need) => live && live[need].state !== 'waiting')
   const summary = count > 0 ? (count === 1 ? 'One thing needs your attention.' : `${count} things need your attention.`)
     : heard ? 'Your numbers are coming in.'
-    : check ? 'You’re all set. There is nothing you have to install.' : 'The app could not look at the programs on this PC. Choose Check again.'
+    : check ? 'You’re all set.' : 'The app could not look at the programs on this PC. Choose Check again.'
   if (!check) return { known: false, summary, rows, problems, options }
 
   const { programs, recording } = check
   const has = (id: Advice['id']) => [...problems, ...options].some((advice) => advice.id === id)
-  if (programs.rivatuner !== 'running' && (health('frames').from === 'presentmon' || health('latency').from === 'estimate')) options.push({
-    id: 'rivatuner', needs: ['frames'], title: 'Get an even faster frame rate', why: 'Everything works without it. While RivaTuner Statistics Server is open, the frame rate comes sooner, games with NVIDIA Reflex give their own latency, and the real frame rate shows with DLSS frame generation.',
-    steps: programs.rivatuner === 'closed' ? ['Choose Start RivaTuner, and Yes when Windows asks.'] : ['Choose Get RivaTuner. It opens Guru3D, the only real place for it.', 'Install it, and keep it open while you play.'],
-    fixes: [programs.rivatuner === 'closed' ? 'startRivatuner' : 'getRivatuner']
-  })
   if (health('latency').state === 'limited' && recording !== 'allowed' && !has('recording') && !has('signOut')) options.push({ ...solve('latency', check), needs: ['latency'], title: 'Get latency in every game', why: `Now only games with NVIDIA Reflex show it. ${recording === 'signOut' ? 'Sign in again to see it in the others.' : RECORDING.why}` })
   if (health('gpu').from === 'windows' && programs.afterburner !== 'running' && programs.afterburner !== 'silent' && !has('afterburner')) options.push({
     id: 'gpuMore', needs: ['gpu'], title: 'Get power and fan speed too', why: 'Windows does not give these two. MSI Afterburner does, for most cards.',

@@ -1,4 +1,4 @@
-// What other programs share in memory that any program may read. Each is opened anew every time, so that it goes away with its program.
+// What other programs share in memory. All of it is only read, apart from RivaTuner's place for a line of text. Each is opened anew every time, so that it goes away with its program.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -14,6 +14,20 @@ static class Shared {
       using (var view = file.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read)) return read(view);
     } catch (Exception) {
       return default(T);
+    }
+  }
+
+  /// False when it is closed or `change` says so.
+  public static unsafe bool Change(string name, Func<IntPtr, bool> change) {
+    try {
+      using (var file = MemoryMappedFile.OpenExisting(name, MemoryMappedFileRights.ReadWrite))
+      using (var view = file.CreateViewAccessor()) {
+        byte* at = null;
+        view.SafeMemoryMappedViewHandle.AcquirePointer(ref at);
+        try { return change((IntPtr)at); } finally { view.SafeMemoryMappedViewHandle.ReleasePointer(); }
+      }
+    } catch (Exception) {
+      return false;
     }
   }
 

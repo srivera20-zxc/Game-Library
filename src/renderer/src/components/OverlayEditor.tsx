@@ -21,7 +21,7 @@ const SAVE_AFTER_MS = 250
 const SPOT_NAMES: Record<Spot, string> = { topLeft: 'Top left', top: 'Top', topRight: 'Top right', left: 'Left', right: 'Right', bottomLeft: 'Bottom left', bottom: 'Bottom', bottomRight: 'Bottom right' }
 const REFRESH_NAMES: Record<string, string> = { 100: '10 per second', 250: '4 per second', 500: '2 per second', 1000: '1 per second', 2000: 'Every 2 seconds' }
 const NO_LAYOUTS: OverlayLayout[] = []
-const SEPARATOR_NAMES = { line: 'Line', dot: 'Dot', none: 'None' }
+const SEPARATOR_NAMES = { line: 'Line', dot: 'Dash', none: 'None' }
 
 interface Props {
   api: LibraryApi
@@ -103,7 +103,7 @@ export function OverlayEditor({ api, snapshot, run, folds = {}, onFold = () => u
   )
 
   const shown = groups.filter(({ show }) => show.length > 0)
-  const status = state?.preview ? 'Example numbers are on your screen now. Your changes show there at once.' : !state?.on ? 'Off' : state.program ? `On, measuring ${state.program.startsWith('<') ? 'the game in front' : state.program}` : config.onlyInGame ? 'On. It appears when a game is in front.' : 'On. No game is in front.'
+  const status = state?.preview ? 'Example numbers are on your screen now. Your changes show there at once.' : !state?.on ? 'Off' : state.program ? `On, measuring ${state.program.startsWith('<') ? 'the game in front' : state.program}` : 'On. It appears when a game is in front.'
   const showSources = () => {
     onFold('overlay:sources', true)
     requestAnimationFrame(() => {
@@ -164,10 +164,7 @@ export function OverlayEditor({ api, snapshot, run, folds = {}, onFold = () => u
               </Row>
               <Row label="Text">
                 <div className="ov-line">{slider('Size', 'size')}{slider('Alpha', 'textOpacity', '%')}</div>
-                <div className="ov-line">
-                  {check('Bold numbers', look.bold, (bold) => changeLook({ bold }))}
-                  {check('Shadow', look.shadow, (shadow) => changeLook({ shadow }))}
-                </div>
+                {check('Bold text', look.bold, (bold) => changeLook({ bold }))}
               </Row>
               <Row label="Background">
                 <div className="ov-line">{slider('Alpha', 'opacity', '%')}{slider('Round corners', 'radius')}</div>
@@ -197,9 +194,8 @@ export function OverlayEditor({ api, snapshot, run, folds = {}, onFold = () => u
             <Category id="behaviour" title="Shortcut and behaviour" icon="settings" summary={config.enabled ? showShortcut(config.shortcut) : 'No shortcut'}>
               <Switch id="ov-enabled" label="Use a shortcut" help="Turns the overlay on and off, also during a game." checked={config.enabled} onChange={(enabled) => change({ enabled })} />
               {config.enabled && <Part words="" className="under"><div className="switch-row"><Shortcut value={config.shortcut} onChange={(shortcut) => change({ shortcut })} /></div></Part>}
-              <Switch id="ov-only" label="Only while a game is open" help="Without it, the overlay also shows on the desktop." checked={config.onlyInGame} onChange={(onlyInGame) => change({ onlyInGame })} />
               <Switch id="ov-windowed" label="Also games in a window" help="Measures games that do not fill the screen." checked={config.windowed} onChange={(windowed) => change({ windowed })} />
-              <Part words=""><p>Not showing above a game? Set the game to borderless instead of full screen.</p><More>Nothing is loaded into the game. That is why the overlay cannot show above exclusive full screen.</More></Part>
+              <Part words=""><p>RivaTuner Statistics Server draws the overlay inside the game, because a window above it would cost many frames.</p><More>A new game shows it after about 15 seconds. While the overlay is on, RivaTuner’s on-screen display is too, so what you show with RivaTuner or MSI Afterburner themselves appears as well. If it was off before, it goes off again with the overlay.</More></Part>
             </Category>
 
             <OverlaySources api={api} state={state} run={run} config={config} />

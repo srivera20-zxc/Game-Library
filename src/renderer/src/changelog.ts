@@ -14,6 +14,7 @@ export const CHANGELOG: Release[] = [
       'Settings has a search box, and categories that open and close.',
       'The Performance overlay page has one line for each group. Open a group to choose its numbers. The sliders icon has decimals, refresh rate and more.',
       'The sidebar is shorter. Game Pass and Collections fold away, and Hidden and Tools and extras are under Put away.',
+      'The performance overlay no longer slows games down. RivaTuner Statistics Server, which is free, now draws it inside the game instead of a window above it. RivaTuner must be open, and the overlay page helps you get it.',
       'Performance overlay: Session playtime, under Time, shows how long the game has been open.',
       'Fix: the shortcuts for the overlay and focus mode did nothing in games that block other programs, for example DOOM: The Dark Ages.',
       'After an update, the app shows once what is new.'

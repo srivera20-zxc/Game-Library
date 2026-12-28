@@ -48,7 +48,7 @@ describe('parseOverlay', () => {
   })
   it('keeps the shortcut and the place of the grid in 0.5.0', () => {
     const old = { shortcut: 'Alt+P', enabled: true, spot: 'bottomRight', marginX: 16, marginY: 16, onlyInGame: false, windowed: true, columns: 1, tiles: [], look: {} }
-    expect(upgradeOverlay(old)).toEqual({ ...DEFAULT_OVERLAY, shortcut: 'Alt+P', spot: 'bottomRight', onlyInGame: false, windowed: true })
+    expect(upgradeOverlay(old)).toEqual({ ...DEFAULT_OVERLAY, shortcut: 'Alt+P', spot: 'bottomRight', windowed: true })
     expect(upgradeOverlay(DEFAULT_OVERLAY)).toEqual(DEFAULT_OVERLAY)
   })
   it('adds the real frame rate once to settings from before 0.6.0', () => {

@@ -12,5 +12,5 @@ if (!existsSync(compiler)) throw new Error('The C# compiler of .NET Framework 4 
 rmSync(out, { recursive: true, force: true })
 mkdirSync(out, { recursive: true })
 const files = readdirSync(source).filter((name) => name.endsWith('.cs')).map((name) => join(source, name))
-execFileSync(compiler, ['/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/warnaserror+', '/codepage:65001', '/r:System.Core.dll', `/win32manifest:${join(source, 'app.manifest')}`, `/out:${join(out, 'overlay-helper.exe')}`, ...files], { stdio: 'inherit' })
+execFileSync(compiler, ['/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/unsafe', '/warnaserror+', '/codepage:65001', '/r:System.Core.dll', `/win32manifest:${join(source, 'app.manifest')}`, `/out:${join(out, 'overlay-helper.exe')}`, ...files], { stdio: 'inherit' })
 cpSync(join(root, 'resources/presentmon'), join(out, 'presentmon'), { recursive: true })

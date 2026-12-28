@@ -1,4 +1,4 @@
-/* The performance overlay, both above a game and in its editor. The user's own choices come as variables from OverlayView. Every space is in em, so it follows the size of the text. */
+/* The performance overlay in its editor and its preview, as RivaTuner draws it in a game. The user's own choices come as variables from OverlayView. Every space is in em, so it follows the size of the text. */
 .ov {
   display: flex;
   flex-wrap: wrap;
@@ -13,21 +13,19 @@
   font: 400 var(--ov-size) / 1.25 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  text-shadow: 0 0 1px #000, 1px 0 1px #000, -1px 0 1px #000, 0 1px 1px #000, 0 -1px 1px #000;
 }
 .ov-stacked { flex-direction: column; }
 .ov-group { position: relative; padding: 0 0.5em; opacity: var(--ov-text-opacity); }
 .ov:not(.ov-stacked) .ov-group + .ov-group::before { position: absolute; left: 0; }
 .ov-line:not(.ov-stacked) .ov-group + .ov-group::before { content: ''; top: 0.25em; bottom: 0.2em; width: 1px; background: currentColor; opacity: 0.35; }
-.ov-dot:not(.ov-stacked) .ov-group + .ov-group::before { content: '·'; translate: -50%; opacity: 0.7; }
+.ov-dot:not(.ov-stacked) .ov-group + .ov-group::before { content: '-'; translate: -50%; opacity: 0.4; }
 .ov-label { margin-right: 0.35em; color: var(--ov-group); font-weight: 600; }
 .ov-value, .ov-number { display: inline-block; text-align: right; }
 .ov-value + .ov-value { margin-left: 0.5em; }
-.ov-value + .ov-session::before { content: '·'; margin-right: 0.5em; font-weight: 400; opacity: 0.5; }
+.ov-value + .ov-session::before { content: '-'; margin-right: 0.5em; font-weight: 400; opacity: 0.4; }
 .ov-bold .ov-value { font-weight: 600; }
 .ov-unit, .ov-mark { font-size: 0.8em; font-weight: 400; opacity: 0.8; }
 .ov-unit { margin-left: 0.08em; }
 .ov-mark { margin-right: 0.25em; }
 .ov-all .ov-value { color: var(--ov-group); }
-.ov-shadow { text-shadow: 0 0 2px rgb(0 0 0 / 0.95), 0 1px 2px rgb(0 0 0 / 0.95); }
-.ov .ov-value[data-rate='poor'] { color: #ffcf5c; }
-.ov .ov-value[data-rate='bad'] { color: #ff6b61; }
