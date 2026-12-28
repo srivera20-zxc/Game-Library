@@ -13,6 +13,8 @@ export interface Prefs {
   view: View
   /** By `keyOf`. Views without filters are missing. */
   filters: Record<string, SavedFilters>
+  /** Parts of the sidebar and of Settings that the user opened or closed. The rest are as they come. */
+  folds: Record<string, boolean>
   steamHintDismissed: boolean
   /** Whether the user has seen that things were moved to Tools and extras. */
   extrasHintDismissed: boolean
@@ -25,6 +27,7 @@ export const DEFAULT_PREFS: Prefs = {
   recentSort: naturalSort('lastPlayed'),
   view: { kind: 'library' },
   filters: {},
+  folds: {},
   steamHintDismissed: false,
   extrasHintDismissed: false
 }
@@ -105,6 +108,7 @@ export function parsePrefs(text: string | null): Prefs {
     recentSort: parseSort(saved.recentSort, DEFAULT_PREFS.recentSort),
     view: parseView(saved.view),
     filters: parseFilters(saved.filters),
+    folds: isRecord(saved.folds) ? Object.fromEntries(Object.entries(saved.folds).filter((one): one is [string, boolean] => /^(side|settings|store):[a-z]+$/.test(one[0]) && typeof one[1] === 'boolean')) : {},
     steamHintDismissed: saved.steamHintDismissed === true,
     extrasHintDismissed: saved.extrasHintDismissed === true
   }

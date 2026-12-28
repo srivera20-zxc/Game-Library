@@ -47,7 +47,7 @@ Next to Genre, **Any of these** shows games with at least one of the ticked genr
 
 ## Without Game Pass
 
-**Show the Game Pass catalogue** in Settings, under PC Game Pass, takes the catalogue and its collections out of the app and stops its download. Xbox games on this PC still show. Turning it on again brings everything back.
+**Show the Game Pass catalogue** in Settings, under Stores and then PC Game Pass, takes the catalogue and its collections out of the app and stops its download. Xbox games on this PC still show. Turning it on again brings everything back.
 
 ## Collections inside Game Pass
 
@@ -212,7 +212,7 @@ Syncing uses PowerShell too, apart from HDR: the app asks it for the list of ins
 
 ## Focus mode
 
-**Black out my other monitors while I play**, in Settings, covers every other monitor with black while an installed game from your library fills one. It is off until you turn it on, and the tray icon's menu can switch it too.
+**Focus mode**, in Settings under **While you play**, covers every other monitor with black while an installed game from your library fills one. It is off until you turn it on. **Ctrl + Shift + F10** switches it, also during a game, and so does the tray icon's menu. You can choose other keys, or none. The black fades in and out; **Fade in and out** turns that off.
 
 - The black comes a second after the game is in front. It goes away as soon as another window is, for example with **Alt + Tab**.
 - Move the cursor onto a black monitor, and that one comes back. It turns black again a second after the cursor has left.

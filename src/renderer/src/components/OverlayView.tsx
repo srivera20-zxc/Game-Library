@@ -38,7 +38,7 @@ function Value({ metric, options, sample, warn }: { metric: Metric; options: All
   const rating = warn ? rate(metric, value) : undefined
   const about = metric === 'latency' && sample?.latencyEstimated && value !== undefined
   return (
-    <span className="ov-value" data-rate={rating} style={{ color: rating ? undefined : options[metric]?.colour }}>
+    <span className={`ov-value${metric === 'session' ? ' ov-session' : ''}`} data-rate={rating} style={{ color: rating ? undefined : options[metric]?.colour }}>
       {'mark' in more && <span className="ov-mark">{more.mark}</span>}
       {about && '≈'}
       <span className="ov-number" style={{ minWidth: `${digits + room(decimals) - room(decimalsOf(metric))}ch` }}>{formatValue(metric, value, decimals)}</span>

@@ -116,6 +116,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
 
   const patchPrefs = (patch: Partial<Prefs>) => setPrefs((old) => ({ ...old, ...patch }))
   useEffect(() => savePrefs(prefs), [prefs])
+  const fold = (id: string, open: boolean) => setPrefs((old) => ({ ...old, folds: { ...old.folds, [id]: open } }))
 
   const collections = useMemo(() => [...snapshot.collections].sort((a, b) => compareNames(a.name, b.name)), [snapshot.collections])
   const names = useMemo(() => collections.map(({ name }) => name), [collections])
@@ -195,9 +196,11 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.defaultPrevented || document.querySelector('dialog[open]')) return
     const typing = event.target instanceof Element && event.target.matches('input:not([type="checkbox"], [type="range"]), select')
+    const settingsSearch = document.querySelector<HTMLInputElement>('.settings-search')
     const shortcut = event.ctrlKey || event.metaKey ? event.key.toLowerCase() : ''
     if (shortcut === 'f') {
       event.preventDefault()
+      if (settingsSearch) return settingsSearch.select()
       setPage(undefined)
       requestAnimationFrame(() => searchRef.current?.select())
     } else if (shortcut === 'a' && !typing && !page) {
@@ -207,7 +210,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       if (undoLast()) event.preventDefault()
     } else if (!typing && startsSearch(event) && !document.querySelector('[role="menu"], [role="dialog"]')) {
       // Focused before Windows delivers the letter, which then lands in the box. That also keeps accents working.
-      searchRef.current?.select()
+      ;(settingsSearch ?? searchRef.current)?.select()
     } else if (event.key === 'Escape') {
       if (page) setPage(undefined)
       else if (selecting) stopSelecting()
@@ -508,6 +511,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         members={members}
         statuses={statuses}
         now={now}
+        folds={prefs.folds}
+        onFold={fold}
         onView={goTo}
         onSettings={() => setPage('settings')}
         onOverlay={() => setPage('overlay')}
@@ -524,7 +529,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       {page === 'overlay' ? (
         <OverlayEditor api={api} snapshot={snapshot} run={run} />
       ) : page === 'settings' ? (
-        <Settings api={api} snapshot={snapshot} pending={pending} now={now} run={run} theme={theme} onUpdate={() => setDialog({ kind: 'update' })} onChangelog={() => setDialog({ kind: 'changelog' })} />
+        <Settings folds={prefs.folds} onFold={fold} api={api} snapshot={snapshot} pending={pending} now={now} run={run} theme={theme} onUpdate={() => setDialog({ kind: 'update' })} onChangelog={() => setDialog({ kind: 'changelog' })} />
       ) : (
         <main className="main">
           <Toolbar

@@ -203,6 +203,10 @@ export interface Settings {
   animatedArt?: boolean
   /** Cover the other monitors with black while a game fills one. Missing means no. */
   focusMode?: boolean
+  /** Turns focus mode on and off. Empty means none. Missing means FOCUS_SHORTCUT. */
+  focusShortcut?: string
+  /** The black fades in and out. Missing means yes. */
+  focusFade?: boolean
   /** Look on GitHub for a new version of this app. Missing means yes. */
   checkUpdates?: boolean
   /** Missing until the user has chosen: Graphite, with its own accent. */
@@ -297,6 +301,8 @@ export interface LibrarySnapshot {
   /** The ids of the games that are open now. Only kept up to date while the window shows. */
   running?: string[]
   overlay?: OverlayState
+  /** Why the shortcut of focus mode does not work. */
+  focusProblem?: string
   /** DLSS 5 Manager is on this PC. */
   dlssManager?: boolean
   /** What Windows is set to do. Missing when this copy cannot start with Windows. */

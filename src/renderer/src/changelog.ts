@@ -8,7 +8,9 @@ export const CHANGELOG: Release[] = [
   {
     version: '0.10.0',
     changes: [
-      'Focus mode, in Settings, blacks out your other monitors while a game from your library fills one. Switch to another window and the black goes away. Move the cursor onto a black monitor and that one comes back.',
+      'Focus mode, in Settings, blacks out your other monitors while a game from your library fills one. Switch to another window and the black goes away. Move the cursor onto a black monitor and that one comes back. Ctrl + Shift + F10 turns it on and off, also during a game, and you can choose other keys. The black fades in and out unless you turn the fade off.',
+      'Settings has a search box and categories that open and close. Each store is one line until you open it.',
+      'The sidebar is shorter. Game Pass and Collections fold away, and Hidden and Tools and extras are under Put away.',
       'Performance overlay: Session playtime, under Time, shows how long the game has been open.'
     ]
   },

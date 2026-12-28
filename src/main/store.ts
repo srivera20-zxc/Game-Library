@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { parseLayouts, upgradeOverlay } from '../shared/overlay'
+import { isShortcut, parseLayouts, upgradeOverlay } from '../shared/overlay'
 import { isAccent, isThemeChoice } from '../shared/themes'
 import type { Access, InstalledGame, LibraryGame, Settings, StoreId, SyncedStore } from '../shared/types'
 import type { AddedGame } from './added/added-games'
@@ -309,6 +309,8 @@ function parseSettings(raw: unknown): Settings | undefined {
     ...(raw.checkUpdates === false && { checkUpdates: false }),
     ...(raw.animatedArt === false && { animatedArt: false }),
     ...(raw.focusMode === true && { focusMode: true }),
+    ...((raw.focusShortcut === '' || isShortcut(raw.focusShortcut)) && { focusShortcut: raw.focusShortcut }),
+    ...(raw.focusFade === false && { focusFade: false }),
     ...(isThemeChoice(raw.theme) && { theme: raw.theme }),
     ...(isAccent(raw.accent) && { accent: raw.accent }),
     ...(overlay && { overlay }),

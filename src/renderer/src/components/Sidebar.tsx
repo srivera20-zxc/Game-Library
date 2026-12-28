@@ -8,8 +8,8 @@ import { Menu } from './Popup'
 const MAIN: { kind: FixedView; label: string; icon: IconName }[] = [
   { kind: 'library', label: 'My Library', icon: 'library' },
   { kind: 'installed', label: 'Installed', icon: 'installed' },
-  { kind: 'favourites', label: 'Favourites', icon: 'star' },
   { kind: 'recent', label: 'Recently played', icon: 'clock' },
+  { kind: 'favourites', label: 'Favourites', icon: 'star' },
   { kind: 'finished', label: 'Finished', icon: 'flag' },
   { kind: 'gamepass', label: 'Game Pass catalogue', icon: 'catalogue' }
 ]
@@ -35,6 +35,9 @@ interface Props {
   version: string | undefined
   update: AppUpdate | undefined
   onUpdate: () => void
+  /** The sections that the user opened or closed. */
+  folds: Record<string, boolean>
+  onFold: (id: string, open: boolean) => void
   onView: (view: View) => void
   onSettings: () => void
   onOverlay: () => void
@@ -51,14 +54,29 @@ interface Props {
   onDelete: (collection: Collection) => void
 }
 
-export function Sidebar({ view, counts, collections, catalogue, members, statuses, now, version, update, onUpdate, onView, onSettings, onOverlay, onVersion, onSync, onAdd, adding, onDlssManager, onCreate, onEdit, onRename, onDelete }: Props) {
+export function Sidebar({ view, counts, collections, catalogue, members, statuses, now, version, update, onUpdate, folds, onFold, onView, onSettings, onOverlay, onVersion, onSync, onAdd, adding, onDlssManager, onCreate, onEdit, onRename, onDelete }: Props) {
+  const isOpen = (id: string, usual = true) => folds[`side:${id}`] ?? usual
+  const heading = (id: string, label: string, { count = 0, usual = true, fold = true, add }: { count?: number; usual?: boolean; fold?: boolean; add?: { label: string; run: () => void } }) => {
+    const open = isOpen(id, usual)
+    return (
+      <div className="sidebar-heading">
+        <h2>{fold ? (
+          <button type="button" aria-expanded={open} onClick={() => onFold(`side:${id}`, !open)}>
+            <Icon name="chevron" className="chevron" />{label}{!open && count > 0 && <span className="nav-count">{count}</span>}
+          </button>
+        ) : <span>{label}</span>}</h2>
+        {add && <button type="button" className="icon-button" aria-label={add.label} title={add.label} onClick={add.run}><Icon name="plus" /></button>}
+      </div>
+    )
+  }
   const item = (target: View, label: string, icon: IconName, count: number, hint = label) => {
     const current = typeof view !== 'string' && view.kind === target.kind && (view.kind !== 'collection' || view.name === label)
     return (
       <button type="button" className="nav-item" aria-current={current ? 'page' : undefined} onClick={() => onView(target)}>
         <Icon name={icon} />
         <span className="nav-label" title={hint}>{label}</span>
-        <span className="nav-count" aria-label={`${count} games`}>{count.toLocaleString('en')}</span>
+        {/* A row of zeros says nothing. */}
+        {count > 0 && <span className="nav-count" aria-label={`${count} games`}>{count.toLocaleString('en')}</span>}
       </button>
     )
   }
@@ -75,29 +93,36 @@ export function Sidebar({ view, counts, collections, catalogue, members, statuse
       </li>
     )
   })
+  const isCurrent = (target: View) => typeof view !== 'string' && view.kind === target.kind && (view.kind !== 'collection' || (target.kind === 'collection' && view.name === target.name))
+  /** Closed, a section still shows where the user is. */
+  const inside = (id: string, all: Collection[]) => (isOpen(id) ? all : all.filter(({ name }) => isCurrent({ kind: 'collection', name })))
   const own = collections.filter(({ gamePass }) => !gamePass)
+  const passes = collections.filter(({ gamePass }) => gamePass)
   const syncing = statuses.some((status) => status.syncing)
   const synced = statuses.flatMap((status) => status.lastSyncAt ?? []).sort().at(-1)
 
   return (
     <nav className="sidebar" aria-label="Library">
       <div className="sidebar-scroll">
-        <ul>{MAIN.filter(({ kind }) => catalogue || kind !== 'gamepass').map(({ kind, label, icon }) => <li key={kind}>{item({ kind }, label, icon, counts[kind])}</li>)}</ul>
-        {catalogue && <ul className="nav-sub" aria-label="Game Pass collections">
-          {list(collections.filter(({ gamePass }) => gamePass))}
-          <li>
-            <button type="button" className="nav-item nav-new" title="A collection of games from the Game Pass catalogue" onClick={() => onCreate(true)}><Icon name="plus" /><span className="nav-label">New collection</span></button>
-          </li>
-        </ul>}
-        <div className="sidebar-heading">
-          <h2>Collections</h2>
-          <button type="button" className="icon-button" aria-label="New collection" title="New collection" onClick={() => onCreate(false)}><Icon name="plus" /></button>
-        </div>
-        {own.length === 0 && <p className="sidebar-note">Group games by genre, playtime and more. They fill themselves.</p>}
-        <ul>{list(own)}</ul>
-        <ul className="nav-hidden">{ASIDE.map(({ kind, label, icon }) => <li key={kind}>{item({ kind }, label, icon, counts[kind])}</li>)}</ul>
+        <ul>{MAIN.filter(({ kind }) => kind !== 'gamepass').map(({ kind, label, icon }) => <li key={kind}>{item({ kind }, label, icon, counts[kind])}</li>)}</ul>
+        {catalogue && <>
+          {heading('gamepass', 'Game Pass', { count: passes.length, fold: passes.length > 0, add: { label: 'New collection from the Game Pass catalogue', run: () => onCreate(true) } })}
+          <ul>
+            <li>{item({ kind: 'gamepass' }, 'Catalogue', 'catalogue', counts.gamepass, 'Game Pass catalogue')}</li>
+            {list(inside('gamepass', passes))}
+          </ul>
+        </>}
+        {heading('collections', 'Collections', { count: own.length, fold: own.length > 0, add: { label: 'New collection', run: () => onCreate(false) } })}
+        {own.length === 0 && <p className="sidebar-note">Group games by genre, playtime and more.</p>}
+        <ul>{list(inside('collections', own))}</ul>
+        {heading('aside', 'Put away', { count: counts.hidden + counts.extras, usual: false })}
+        <ul>{ASIDE.filter(({ kind }) => isOpen('aside', false) || isCurrent({ kind })).map(({ kind, label, icon }) => <li key={kind}>{item({ kind }, label, icon, counts[kind])}</li>)}</ul>
       </div>
       <div className="sidebar-footer">
+        <div className="side-actions">
+          <button type="button" className="button" title="Add a game that is not from one of the stores" disabled={adding} onClick={onAdd}><Icon name="plus" />{adding ? 'Adding' : 'Add game'}</button>
+          <button type="button" className="button" title={synced ? `Last sync: ${formatSince(synced, now)}` : 'Get the newest games from every store'} disabled={syncing} onClick={onSync}><Icon name="sync" className={syncing ? 'spinning' : ''} /><span aria-live="polite">{syncing ? 'Syncing' : 'Sync'}</span></button>
+        </div>
         {update && (
           <button type="button" className="nav-item nav-update" title={`Version ${update.version} is available`} onClick={onUpdate}>
             <Icon name="installed" />
@@ -114,15 +139,6 @@ export function Sidebar({ view, counts, collections, catalogue, members, statuse
         <button type="button" className="nav-item" aria-current={view === 'overlay' ? 'page' : undefined} onClick={onOverlay}>
           <Icon name="gauge" />
           <span className="nav-label">Performance overlay</span>
-        </button>
-        <button type="button" className="nav-item" title="Add a game that is not from Steam, Epic or Xbox" disabled={adding} onClick={onAdd}>
-          <Icon name="plus" />
-          <span className="nav-label">{adding ? 'Adding a game' : 'Add a game'}</span>
-        </button>
-        <button type="button" className="nav-item" onClick={onSync} disabled={syncing}>
-          <Icon name="sync" className={syncing ? 'spinning' : ''} />
-          <span className="nav-label" aria-live="polite">{syncing ? 'Syncing' : 'Sync now'}</span>
-          {!syncing && synced && <span className="nav-count">{formatSince(synced, now)}</span>}
         </button>
         <div className="nav-settings">
         <button type="button" className="nav-item" aria-current={view === 'settings' ? 'page' : undefined} onClick={onSettings}>

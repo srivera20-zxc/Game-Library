@@ -70,3 +70,7 @@ describe('collections that older versions kept in the browser storage', () => {
     expect(await run(() => true)).toEqual([])
   })
 })
+
+it('remembers which parts are open, and nothing else under that name', () => {
+  expect(parsePrefs('{"folds":{"side:collections":false,"settings:stores":true,"x":true,"side:a":1}}').folds).toEqual({ 'side:collections': false, 'settings:stores': true })
+})

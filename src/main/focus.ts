@@ -1,4 +1,5 @@
 import { win32 } from 'node:path'
+import { DEFAULT_OVERLAY, FOCUS_SHORTCUT } from '../shared/overlay'
 import { isExtra } from '../shared/extras'
 import type { Game, LibrarySnapshot } from '../shared/types'
 import { belongsTo, findGameFiles, type GameFiles } from './hdr/game-files'
@@ -16,8 +17,11 @@ export interface FocusOptions {
     monitorOf(window: FrontWindow): number
     cursorOn(): number
   }
-  /** A black window over a whole monitor, which never takes the focus. Returns how to take it away. */
-  cover(monitor: Monitor): () => void
+  /** A black window over a whole monitor, which never takes the focus. Returns how to take it away. `fade`: slowly enough to be easy on the eyes. */
+  cover(monitor: Monitor, fade: boolean): (fade: boolean) => void
+  shortcuts: { register(accelerator: string, run: () => void): boolean; unregister(accelerator: string): void }
+  /** The user pressed the shortcut. */
+  onToggle(): void
   findFiles?(game: Game): Promise<GameFiles>
 }
 
@@ -28,8 +32,15 @@ const CALM_MS = 1000
 
 /** Covers the other monitors with black while a game from the library fills one, until something else is in front. */
 export class FocusMode {
+  /** Called when `problem` has changed. */
+  onChange: () => void = () => {}
+  problem?: string
+  private shortcut = ''
+  /** Just turned on, so the user is waiting for the black. */
+  private eager = false
   private games: Game[] = []
   private on = false
+  private fades = true
   private watcher?: Source
   private stopping: Promise<unknown> = Promise.resolve()
   private front?: FrontWindow
@@ -41,7 +52,7 @@ export class FocusMode {
   /** When each monitor last had a reason to be visible. */
   private busy = new Map<number, number>()
   private inFrontSince = 0
-  private covers = new Map<number, { key: string; remove: () => void }>()
+  private covers = new Map<number, { key: string; remove: (fade: boolean) => void }>()
   private closed = false
 
   constructor(private readonly options: FocusOptions) {}
@@ -52,8 +63,25 @@ export class FocusMode {
     const key = (all: Game[]): string => all.map(({ id, installPath }) => `${id} ${installPath}`).join('\n')
     if (key(mine) !== key(this.games)) this.known.clear()
     this.games = mine
-    this.on = settings.focusMode === true
+    const on = settings.focusMode === true
+    this.eager = on && (this.eager || !this.on)
+    this.on = on
+    this.bind(settings)
+    this.fades = settings.focusFade !== false
     this.refresh()
+  }
+
+  private bind({ focusShortcut = FOCUS_SHORTCUT, overlay = DEFAULT_OVERLAY }: LibrarySnapshot['settings']): void {
+    if (this.closed || (focusShortcut === this.shortcut && !this.problem && !(overlay.enabled && overlay.shortcut === focusShortcut))) return
+    const { shortcuts } = this.options
+    if (this.shortcut) shortcuts.unregister(this.shortcut)
+    this.shortcut = ''
+    const before = this.problem
+    this.problem = undefined
+    if (focusShortcut && overlay.enabled && overlay.shortcut === focusShortcut) this.problem = 'The performance overlay uses these keys. Choose others.'
+    else if (focusShortcut && shortcuts.register(focusShortcut, () => this.options.onToggle())) this.shortcut = focusShortcut
+    else if (focusShortcut) this.problem = 'Another program uses these keys. Choose others.'
+    if (this.problem !== before) this.onChange()
   }
 
   /** Call when a monitor came or went. */
@@ -65,6 +93,8 @@ export class FocusMode {
 
   async close(): Promise<void> {
     this.closed = true
+    if (this.shortcut) this.options.shortcuts.unregister(this.shortcut)
+    this.shortcut = ''
     this.stop()
     await this.stopping
   }
@@ -98,9 +128,13 @@ export class FocusMode {
     const isGame = !!front?.full && program?.pid === front.pid && (await this.isGame(program.path))
     // Something else can have come to the front during the question.
     if (front !== this.front) return
-    if (!isGame) return this.uncover()
+    if (!isGame) {
+      this.eager = false
+      return this.uncover()
+    }
     if (this.timer) return
-    this.inFrontSince = Date.now()
+    this.inFrontSince = this.eager ? 0 : Date.now()
+    this.eager = false
     this.busy.clear()
     this.timer = setInterval(() => this.cover(), LOOK_EVERY_MS)
   }
@@ -115,16 +149,16 @@ export class FocusMode {
     for (const [id, { key, remove }] of this.covers) {
       const monitor = wanted.get(id)
       if (monitor && JSON.stringify(monitor.bounds) === key) continue
-      remove()
+      remove(this.fades)
       this.covers.delete(id)
     }
-    for (const [id, monitor] of wanted) if (!this.covers.has(id)) this.covers.set(id, { key: JSON.stringify(monitor.bounds), remove: this.options.cover(monitor) })
+    for (const [id, monitor] of wanted) if (!this.covers.has(id)) this.covers.set(id, { key: JSON.stringify(monitor.bounds), remove: this.options.cover(monitor, this.fades) })
   }
 
   private uncover(): void {
     clearInterval(this.timer)
     this.timer = undefined
-    for (const { remove } of this.covers.values()) remove()
+    for (const { remove } of this.covers.values()) remove(this.fades && !this.closed)
     this.covers.clear()
   }
 

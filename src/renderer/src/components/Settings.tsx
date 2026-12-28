@@ -1,21 +1,25 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import type { AccountStore, HdrState, LibraryApi, LibrarySnapshot, SyncedStore, StoreStatus } from '../../../shared/types'
+import { FOCUS_SHORTCUT } from '../../../shared/overlay'
 import { MARKETS } from '../../../shared/markets'
-import type { Theme } from '../../../shared/themes'
+import { THEMES, type Theme } from '../../../shared/themes'
 import { capitalise, formatSince, STORES } from '../format'
 import type { Run } from '../useLibrary'
 import { Playtime } from './Playtime'
 import { Appearance } from './Appearance'
 import { Dialog } from './Dialog'
+import { Icon } from './Icon'
+import { Category, More, PageContext, Part, Switch } from './SettingsParts'
+import { Shortcut } from './Shortcut'
 import { Startup } from './Startup'
 import { Updates } from './Update'
 
 const regionName = new Intl.DisplayNames('en', { type: 'region' })
 
 const ABOUT: Record<SyncedStore, string> = {
-  steam: 'Installed games show without a key. Add your own Steam Web API key to see every game you own, with playtime.',
-  epic: 'Reads the list of owned games that the Epic Games Launcher keeps on this PC, so there is no sign-in here. The list is only as current as the launcher. Open the launcher to update it.',
-  xbox: 'Shows the PC Game Pass catalogue and the Xbox games on this PC. The catalogue does not check whether you have an active subscription.',
+  steam: 'With your own key, the app sees every game you own and your playtime.',
+  epic: 'Reads the list that the Epic Games Launcher keeps on this PC. It is only as current as the launcher, so open that to update it.',
+  xbox: 'Xbox games on this PC, and the PC Game Pass catalogue. The app cannot see whether your subscription is active.',
   gog: 'Games start through GOG Galaxy when you have it, and on their own when you do not.',
   ubisoft: 'Games that you already own on Steam or Epic show there, and not a second time here.',
   ea: 'Shows the games of the EA app. The EA Play catalogue is not part of it.',
@@ -23,6 +27,9 @@ const ABOUT: Record<SyncedStore, string> = {
 }
 const isAccount = (store: SyncedStore): store is AccountStore => ['gog', 'ubisoft', 'ea', 'battlenet'].includes(store)
 const TITLES: Record<SyncedStore, string> = { steam: 'Steam', epic: 'Epic Games', xbox: 'PC Game Pass', gog: 'GOG', ubisoft: 'Ubisoft', ea: 'EA', battlenet: 'Battle.net' }
+
+/** Other words that people search for. */
+const WORDS: Partial<Record<SyncedStore, string>> = { steam: 'api key', xbox: 'microsoft region catalogue', battlenet: 'blizzard', ea: 'origin', ubisoft: 'uplay' }
 
 const NONE: SyncedStore[] = []
 
@@ -34,43 +41,68 @@ interface Props {
   run: Run
   /** On screen now, also when the choice is to match Windows. */
   theme: Theme
+  /** The parts that the user opened or closed. */
+  folds?: Record<string, boolean>
+  onFold?: (id: string, open: boolean) => void
   onChangelog: () => void
   onUpdate: () => void
 }
+type PartProps = Pick<Props, 'api' | 'snapshot' | 'pending' | 'run'>
 
-export function Settings({ api, snapshot, pending, now, run, theme, onChangelog, onUpdate }: Props) {
+export function Settings({ api, snapshot, pending, now, run, theme, folds = {}, onFold = () => undefined, onChangelog, onUpdate }: Props) {
+  const [search, setSearch] = useState('')
+  const query = search.trim()
+  const { settings, statuses, userData } = snapshot
+  const hidden = settings.hiddenStores ?? NONE
+  const shown = statuses.filter(({ store }) => !hidden.includes(store))
+  const troubled = shown.filter(({ lastError, connection }) => lastError || connection === 'expired').map(({ store }) => TITLES[store])
+  const usesHdr = snapshot.collections.some(({ hdr }) => hdr) || Object.values(userData).some(({ hdr }) => hdr)
+  const more = { api, snapshot, pending, run }
   return (
     <main className="settings">
       <div className="settings-inner">
-        <h1>Settings</h1>
-        <h2 className="section-title" id="appearance-title">Appearance</h2>
-        <Appearance api={api} settings={snapshot.settings} shown={theme} run={run} />
-        <h2 className="section-title" id="startup-title">Startup and tray</h2>
-        <Startup {...{ api, snapshot, pending, run }} />
-        <h2 className="section-title">Stores</h2>
-        <p className="card-text store-intro">Turn off the stores you do not use. Their games go away, and come back when you turn them on again. Nothing is deleted.</p>
-        {snapshot.statuses.map((status) => (
-          <StoreCard key={status.store} {...{ api, status, pending, now, run }} hidden={snapshot.settings.hiddenStores ?? NONE}>
-            {status.store === 'xbox' && <Region {...{ api, snapshot, pending, run }} />}
-            {status.store === 'steam' && <SteamKey {...{ api, status, pending, run }} />}
-          </StoreCard>
-        ))}
-        <h2 className="section-title" id="hdr-title">HDR</h2>
-        <Hdr {...{ api, snapshot, pending, run }} />
-        <h2 className="section-title" id="focus-title">Focus mode</h2>
-        <Focus {...{ api, snapshot, pending, run }} />
-        <h2 className="section-title" id="length-title">Game length</h2>
-        <Clips {...{ api, snapshot, pending, run }} />
-        <Lengths {...{ api, snapshot, pending, run }} />
-        <h2 className="section-title" id="playtime-title">Playtime</h2>
-        <Playtime {...{ api, snapshot, pending, run }} />
-        {snapshot.version && (
-          <>
-            <h2 className="section-title">About</h2>
-            <p className="card-text">Game Library, version {snapshot.version}. <button type="button" className="link" onClick={onChangelog}>What’s new</button></p>
-            {snapshot.updates && <Updates {...{ api, snapshot, pending, run, onUpdate }} />}
-          </>
-        )}
+        <div className="settings-head">
+          <h1>Settings</h1>
+          <div className="search">
+            <Icon name="search" />
+            <input type="search" className="settings-search" aria-label="Search settings" placeholder="Search settings" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape' && search) { event.preventDefault(); setSearch('') } }} />
+          </div>
+        </div>
+        <PageContext value={{ query, isOpen: (id) => folds[id] === true, onFold }}>
+          <div className={`categories ${query ? 'searching' : ''}`}>
+            <Category id="appearance" title="Appearance" icon="palette" summary={settings.theme === 'system' ? 'Matches Windows' : THEMES[settings.theme ?? 'graphite'].name}>
+              <Appearance api={api} settings={settings} shown={theme} run={run} />
+              <Switch id="animatedArt" label="Moving pictures in game details" help="Plays a few silent seconds of the trailer at the top." words="animation video clip trailer" more="They come from Steam, also for games from other stores that Steam has. Each one downloads 1 to 3 MB. Games without a clip keep their picture." checked={settings.animatedArt !== false} disabled={pending.has('animatedArt')} onChange={(animatedArt) => run('animatedArt', () => api.updateSettings({ animatedArt }))} />
+            </Category>
+            <Category id="stores" title="Stores" icon="store" words="library sources accounts" warn={troubled.length > 0} summary={troubled.length > 0 ? `${troubled.join(', ')} ${troubled.length > 1 ? 'need' : 'needs'} attention` : `${shown.length} of ${statuses.length} on`}>
+              <Part words="" className="part-note"><p>Turn a store off to hide its games. Nothing is deleted.</p></Part>
+              {statuses.map((status) => (
+                <StoreCard key={status.store} {...{ api, status, pending, now, run, hidden }}>
+                  {status.store === 'xbox' && <Region {...more} />}
+                  {status.store === 'steam' && <SteamKey {...{ api, status, pending, run }} />}
+                </StoreCard>
+              ))}
+            </Category>
+            <Category id="play" title="While you play" icon="play" summary={`Focus mode ${settings.focusMode ? 'on' : 'off'} · HDR ${usesHdr ? 'in use' : 'not used'}`}>
+              <Focus {...more} />
+              <Hdr {...more} />
+            </Category>
+            <Category id="time" title="Playtime and length" icon="clock" summary={settings.countPlaytime === false ? 'Not counting' : 'Counting'}>
+              <Playtime {...more} />
+              <Switch id="gameLengths" label="Look up how long games take" help="Works it out from public Steam reviews." words="hours to beat duration" more="It uses the playtimes in the reviews of your games and of the Game Pass catalogue. Steam gets only its own number for each game, without your name or key. When this is off, the app asks for no reviews, and keeps the lengths it already has." checked={settings.gameLengths} disabled={pending.has('gameLengths')} onChange={(gameLengths) => run('gameLengths', () => api.updateSettings({ gameLengths }))} />
+            </Category>
+            <Category id="startup" title="Startup and tray" icon="power" summary={[snapshot.startsWithWindows && 'Starts with Windows', settings.closeToTray !== false ? 'Stays in the tray' : 'Closes fully'].filter(Boolean).join(' · ')}>
+              <Startup {...more} />
+            </Category>
+            {snapshot.version && (
+              <Category id="about" title="About and updates" icon="info" summary={`Version ${snapshot.version}`}>
+                <Part words="version changelog"><p>Game Library, version {snapshot.version}. <button type="button" className="link" onClick={onChangelog}>What’s new</button></p></Part>
+                {snapshot.updates && <Updates {...more} onUpdate={onUpdate} />}
+              </Category>
+            )}
+          </div>
+          <p className="no-settings muted" role="status">Nothing matches “{query}”.</p>
+        </PageContext>
       </div>
     </main>
   )
@@ -90,41 +122,44 @@ function connectionText({ store, connection, accountName }: StoreStatus): string
   }
 }
 
-export function StoreCard({ api, status, pending, now, run, hidden, children }: Omit<Props, 'snapshot' | 'theme' | 'onChangelog' | 'onUpdate'> & { status: StoreStatus; hidden: SyncedStore[]; children?: React.ReactNode }) {
+export function StoreCard({ api, status, pending, now, run, hidden, children }: Pick<Props, 'api' | 'pending' | 'now' | 'run'> & { status: StoreStatus; hidden: SyncedStore[]; children?: React.ReactNode }) {
   const [asking, setAsking] = useState(false)
+  const page = useContext(PageContext)
   const { store, connection } = status
   const shown = !hidden.includes(store)
+  const open = shown && page.isOpen(`store:${store}`)
   const signedIn = connection === 'connected' || connection === 'expired'
   const connecting = pending.has(`connect:${store}`)
   const { name, launcher } = STORES[store]
   const syncing = status.syncing || pending.has(`sync:${store}`)
   return (
-    <section className="card" aria-labelledby={`store-${store}`}>
-      <div className="card-head">
-        <div>
-          <h3 id={`store-${store}`}>{TITLES[store]}</h3>
-          <p className={`connection ${shown ? connection : ''}`}>{shown ? connectionText(status) : 'Off'}</p>
-        </div>
-        <div className="card-actions">
-          {shown && isAccount(store) && connection !== 'connected' && <button type="button" className="button primary" disabled={connecting} onClick={() => setAsking(true)}>{connecting ? 'Waiting for sign-in' : signedIn ? 'Sign in again' : 'Connect'}</button>}
-          {shown && <button type="button" className="button" disabled={syncing} onClick={() => run(`sync:${store}`, () => api.sync(store))}>{syncing ? 'Syncing' : 'Sync now'}</button>}
-          {shown && signedIn && (
-            <button type="button" className="button" disabled={pending.has(`disconnect:${store}`)} onClick={() => run(`disconnect:${store}`, () => (isAccount(store) ? api.disconnectStore(store) : api.disconnectSteam()), `${name} disconnected. The ${isAccount(store) ? 'saved sign-in' : 'key'} was deleted.`)}>Disconnect</button>
-          )}
-          <input type="checkbox" role="switch" className="store-switch" aria-label={`Show ${TITLES[store]}`} title={shown ? 'Turn this store off' : 'Turn this store on'} checked={shown} disabled={pending.has('hiddenStores')} onChange={(event) => { const on = event.target.checked; run('hiddenStores', () => api.updateSettings({ hiddenStores: on ? hidden.filter((one) => one !== store) : [...hidden, store] })) }} />
-        </div>
+    <Part words={`${TITLES[store]} ${name} ${ABOUT[store]} ${WORDS[store] ?? ''} sync sign in connect`} className="store">
+      <div className="store-head">
+        <button type="button" className="store-fold" aria-expanded={open} aria-controls={`store-${store}-body`} disabled={!shown} onClick={() => page.onFold(`store:${store}`, !open)}>
+          <Icon name="chevron" className="chevron" />
+          <span className="store-name" id={`store-${store}`}>{TITLES[store]}</span>
+          <span className={`connection ${shown ? connection : ''}`}>{syncing && shown ? 'Syncing' : shown ? connectionText(status) : 'Off'}</span>
+        </button>
+        {shown && isAccount(store) && connection !== 'connected' && <button type="button" className="button compact connect" disabled={connecting} onClick={() => setAsking(true)}>{connecting ? 'Waiting for sign-in' : signedIn ? 'Sign in again' : 'Connect'}</button>}
+        <input type="checkbox" role="switch" aria-label={`Show ${TITLES[store]}`} title={shown ? 'Turn this store off' : 'Turn this store on'} checked={shown} disabled={pending.has('hiddenStores')} onChange={(event) => { const on = event.target.checked; run('hiddenStores', () => api.updateSettings({ hiddenStores: on ? hidden.filter((one) => one !== store) : [...hidden, store] })) }} />
       </div>
-      {shown && <>
-      {status.lastError && <p className="card-error" role="alert">{status.lastError} Games from the last sync are still shown.</p>}
-      <p className="card-text">{ABOUT[store]}</p>
-      <p className="card-text">
-        Last sync: {formatSince(status.lastSyncAt, now)}
-      </p>
-      {!status.launcherInstalled && <p className="card-text">{capitalise(launcher)} was not found on this PC.</p>}
-      {children}
-      </>}
+      {shown && status.lastError && <p className="card-error" role="alert">{status.lastError} Games from the last sync are still shown.</p>}
+      {shown && (
+        <div className="store-body" id={`store-${store}-body`} hidden={!open}>
+          <p>{ABOUT[store]}</p>
+          {!status.launcherInstalled && <p>{capitalise(launcher)} was not found on this PC.</p>}
+          <div className="store-actions">
+            <button type="button" className="button" disabled={syncing} onClick={() => run(`sync:${store}`, () => api.sync(store))}>{syncing ? 'Syncing' : 'Sync now'}</button>
+            {signedIn && (
+              <button type="button" className="button" disabled={pending.has(`disconnect:${store}`)} onClick={() => run(`disconnect:${store}`, () => (isAccount(store) ? api.disconnectStore(store) : api.disconnectSteam()), `${name} disconnected. The ${isAccount(store) ? 'saved sign-in' : 'key'} was deleted.`)}>Disconnect</button>
+            )}
+            <span className="muted">Last sync: {formatSince(status.lastSyncAt, now)}</span>
+          </div>
+          {children}
+        </div>
+      )}
       {asking && isAccount(store) && <ConnectDialog name={name} onClose={() => setAsking(false)} onConfirm={() => { setAsking(false); void run(`connect:${store}`, () => api.connectStore(store)) }} />}
-    </section>
+    </Part>
   )
 }
 
@@ -149,25 +184,25 @@ export function ConnectDialog({ name, onConfirm, onClose }: { name: string; onCo
   )
 }
 
-function Region({ api, snapshot, pending, run }: Omit<Props, 'now' | 'theme' | 'onChangelog' | 'onUpdate'>) {
+function Region({ api, snapshot, pending, run }: PartProps) {
   const { market, gamePassCatalogue } = snapshot.settings
   const shown = gamePassCatalogue !== false
   const markets = [...new Set([...MARKETS, market])].map((code) => ({ code, name: regionName.of(code) ?? code })).sort((a, b) => a.name.localeCompare(b.name))
   return (
     <>
-    <div className="switch-row">
-      <div>
-        <label htmlFor="gamePassCatalogue">Show the Game Pass catalogue</label>
-        <p id="gamePassCatalogue-help">Turn this off if you do not have Game Pass. Xbox games on this PC still show, and your Game Pass collections come back when you turn it on again.</p>
+      <div className="switch-row">
+        <div>
+          <label htmlFor="gamePassCatalogue">Show the Game Pass catalogue</label>
+          <p id="gamePassCatalogue-help">Turn this off if you do not have Game Pass. Xbox games on this PC still show, and your Game Pass collections come back with it.</p>
+        </div>
+        <input type="checkbox" role="switch" id="gamePassCatalogue" aria-describedby="gamePassCatalogue-help" checked={shown} disabled={pending.has('gamePassCatalogue')} onChange={(event) => { const on = event.target.checked; run('gamePassCatalogue', () => api.updateSettings({ gamePassCatalogue: on })) }} />
       </div>
-      <input type="checkbox" role="switch" id="gamePassCatalogue" aria-describedby="gamePassCatalogue-help" checked={shown} disabled={pending.has('gamePassCatalogue')} onChange={(event) => { const on = event.target.checked; run('gamePassCatalogue', () => api.updateSettings({ gamePassCatalogue: on })) }} />
-    </div>
-    {shown && <label className="field field-short">
-      Catalogue region
-      <select value={market} disabled={pending.has('market')} onChange={(event) => run('market', () => api.updateSettings({ market: event.target.value }))}>
-        {markets.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
-      </select>
-    </label>}
+      {shown && <label className="field field-short">
+        Catalogue region
+        <select value={market} disabled={pending.has('market')} onChange={(event) => run('market', () => api.updateSettings({ market: event.target.value }))}>
+          {markets.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
+        </select>
+      </label>}
     </>
   )
 }
@@ -179,7 +214,7 @@ const HDR_TEXT: Record<HdrState['mainDisplay'], string> = {
   unavailable: 'Windows did not let the app read or change HDR.'
 }
 
-function Hdr({ api, snapshot, pending, run }: Omit<Props, 'now' | 'theme' | 'onChangelog' | 'onUpdate'>) {
+function Hdr({ api, snapshot, pending, run }: PartProps) {
   const { games, settings, hdr, userData } = snapshot
   const chosen = (on: boolean) => games.filter(({ id }) => userData[id]?.hdr === on).map(({ title }) => title).sort((a, b) => a.localeCompare(b)).join(', ')
   const lists = [
@@ -188,66 +223,35 @@ function Hdr({ api, snapshot, pending, run }: Omit<Props, 'now' | 'theme' | 'onC
     ['Never for', chosen(false)]
   ].filter(([, names]) => names)
   return (
-    <section className="card" aria-labelledby="hdr-title">
-      {lists.length === 0 ? <p>No games use HDR yet.</p> : (
-        <>
-          <p>Play turns on HDR for these:</p>
-          <dl className="hdr-lists">{lists.map(([label, names]) => <div key={label}><dt>{label}</dt><dd>{names}</dd></div>)}</dl>
-        </>
-      )}
-      <p className="card-text">To change this, right-click an installed game, open its details, or use the switch at the top of a collection. HDR turns on only on your main monitor. The screen can go black for a moment.</p>
-      <div className="switch-row">
-        <div>
-          <label htmlFor="hdrOffAfter">Turn HDR off after the game closes</label>
-          <p id="hdrOffAfter-help">HDR that was already on stays on.</p>
-        </div>
-        <input type="checkbox" role="switch" id="hdrOffAfter" aria-describedby="hdrOffAfter-help" checked={settings.hdrOffAfter} disabled={pending.has('hdrOffAfter')} onChange={(event) => run('hdrOffAfter', () => api.updateSettings({ hdrOffAfter: event.target.checked }))} />
-      </div>
-      {hdr && <p className="card-text">{HDR_TEXT[hdr.mainDisplay]}{hdr.turnedOn && hdr.mainDisplay === 'on' && ' This app turned it on.'}</p>}
-      {hdr?.problem && <p className="card-error" role="alert">{hdr.problem}</p>}
-    </section>
+    <>
+      <Part words="HDR games collections monitor display never">
+        <h3>HDR</h3>
+        {lists.length === 0 ? <p>No games use HDR yet.</p> : (
+          <>
+            <p>Play turns on HDR for these:</p>
+            <dl className="hdr-lists">{lists.map(([label, names]) => <div key={label}><dt>{label}</dt><dd>{names}</dd></div>)}</dl>
+          </>
+        )}
+        {hdr && <p>{HDR_TEXT[hdr.mainDisplay]}{hdr.turnedOn && hdr.mainDisplay === 'on' && ' This app turned it on.'}</p>}
+        {hdr?.problem && <p className="card-error" role="alert">{hdr.problem}</p>}
+        <More>To change which games use it, right-click an installed game, open its details, or use the switch at the top of a collection. HDR turns on only on your main monitor. The screen can go black for a moment.</More>
+      </Part>
+      <Switch id="hdrOffAfter" label="Turn HDR off after the game closes" help="HDR that was already on stays on." under checked={settings.hdrOffAfter} disabled={pending.has('hdrOffAfter')} onChange={(hdrOffAfter) => run('hdrOffAfter', () => api.updateSettings({ hdrOffAfter }))} />
+    </>
   )
 }
 
-function Focus({ api, snapshot, pending, run }: Omit<Props, 'now' | 'theme' | 'onChangelog' | 'onUpdate'>) {
+function Focus({ api, snapshot: { settings, focusProblem }, pending, run }: PartProps) {
+  const change = (focusShortcut: string) => void run('focusShortcut', () => api.updateSettings({ focusShortcut }))
   return (
-    <section className="card" aria-labelledby="focus-title">
-      <div className="switch-row">
-        <div>
-          <label htmlFor="focusMode">Black out my other monitors while I play</label>
-          <p id="focusMode-help">Works when an installed game from your library fills a monitor. Switch to another window, with Alt + Tab for example, and the black goes away. Move the cursor onto a black monitor, and that one comes back until you leave it.</p>
-        </div>
-        <input type="checkbox" role="switch" id="focusMode" aria-describedby="focusMode-help" checked={snapshot.settings.focusMode === true} disabled={pending.has('focusMode')} onChange={(event) => run('focusMode', () => api.updateSettings({ focusMode: event.target.checked }))} />
-      </div>
-    </section>
-  )
-}
-
-function Clips({ api, snapshot, pending, run }: Omit<Props, 'now' | 'theme' | 'onChangelog' | 'onUpdate'>) {
-  return (
-    <section className="card" aria-label="Moving pictures">
-      <div className="switch-row">
-        <div>
-          <label htmlFor="animatedArt">Moving pictures in game details</label>
-          <p id="animatedArt-help">Plays a few silent seconds of the trailer at the top when you open a game. They come from Steam, also for games from other stores that Steam has. Each one downloads 1 to 3 MB. Games without a clip keep their picture.</p>
-        </div>
-        <input type="checkbox" role="switch" id="animatedArt" aria-describedby="animatedArt-help" checked={snapshot.settings.animatedArt !== false} disabled={pending.has('animatedArt')} onChange={(event) => run('animatedArt', () => api.updateSettings({ animatedArt: event.target.checked }))} />
-      </div>
-    </section>
-  )
-}
-
-function Lengths({ api, snapshot, pending, run }: Omit<Props, 'now' | 'theme' | 'onChangelog' | 'onUpdate'>) {
-  return (
-    <section className="card" aria-labelledby="length-title">
-      <div className="switch-row">
-        <div>
-          <label htmlFor="gameLengths">Look up how long games take</label>
-          <p id="gameLengths-help">Works it out from the playtimes in public Steam reviews of your games and of the Game Pass catalogue. Steam gets only its own number for each game, without your name or key. When this is off, the app asks for no reviews, and keeps the lengths it already has.</p>
-        </div>
-        <input type="checkbox" role="switch" id="gameLengths" aria-describedby="gameLengths-help" checked={snapshot.settings.gameLengths} disabled={pending.has('gameLengths')} onChange={(event) => run('gameLengths', () => api.updateSettings({ gameLengths: event.target.checked }))} />
-      </div>
-    </section>
+    <>
+      <Switch id="focusMode" label="Focus mode" help="Blacks out your other monitors while a game fills one." words="black dim screens displays" more="Works for installed games in your library. Switch to another window, with Alt + Tab for example, and the black goes away. Move the cursor onto a black monitor, and that one comes back until you leave it." checked={settings.focusMode === true} disabled={pending.has('focusMode')} onChange={(focusMode) => run('focusMode', () => api.updateSettings({ focusMode }))} />
+      <Part words="focus mode shortcut keybind hotkey keyboard keys" className="under">
+        <div className="switch-row"><Shortcut value={settings.focusShortcut ?? FOCUS_SHORTCUT} onChange={change} onRemove={() => change('')} /></div>
+        {focusProblem && <p className="card-error" role="alert">{focusProblem}</p>}
+      </Part>
+      <Switch id="focusFade" label="Fade in and out" help="Without it, the black comes and goes at once." words="focus mode animation smooth" under checked={settings.focusFade !== false} disabled={settings.focusMode !== true || pending.has('focusFade')} onChange={(focusFade) => run('focusFade', () => api.updateSettings({ focusFade }))} />
+    </>
   )
 }
 
@@ -272,7 +276,7 @@ function SteamKey({ api, status, pending, run }: Pick<Props, 'api' | 'pending' |
         <input type="password" aria-label="Steam Web API key" placeholder="Steam Web API key" autoComplete="off" value={key} onChange={(event) => setKey(event.target.value)} />
         <button type="submit" className="button primary" disabled={!key.trim() || saving}>{saving ? 'Checking' : 'Add key'}</button>
       </form>
-      <p className="card-text">
+      <p className="muted">
         Adding a key reads the SteamID of the account that is signed in to Steam on this PC, so the key must belong to that account. The key is stored encrypted on this PC, is sent only to Steam, and is not shown again.
       </p>
     </>

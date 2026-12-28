@@ -119,7 +119,7 @@ async function chooseProgram(): Promise<string | undefined> {
   return canceled ? undefined : filePaths[0]
 }
 
-function showTray(library: AppLibrary, overlay: Overlay, open: () => void): void {
+function showTray(library: AppLibrary, overlay: Overlay, toggleFocus: () => void, open: () => void): void {
   tray = new Tray(nativeImage.createFromPath(trayIcon))
   tray.setToolTip('Game Library')
   tray.on('click', open)
@@ -127,7 +127,7 @@ function showTray(library: AppLibrary, overlay: Overlay, open: () => void): void
     { label: 'Open Game Library', click: open },
     { label: 'Sync now', click: () => void library.sync() },
     { label: 'Performance overlay on or off', click: () => overlay.toggle() },
-    { label: 'Focus mode on or off', click: () => void library.updateSettings({ focusMode: library.currentSettings.focusMode !== true }) },
+    { label: 'Focus mode on or off', click: toggleFocus },
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() }
   ]))
@@ -170,7 +170,8 @@ async function start(): Promise<void> {
     // Two copies with one name would keep ending each other's recording.
     sources: openSources({ folder: native, session: app.isPackaged ? 'GameLibraryOverlay' : 'GameLibraryOverlayDev' })
   })
-  const focus = new FocusMode({ watch: watchFront(native), screen: focusScreen, cover: coverMonitor })
+  const focus = new FocusMode({ watch: watchFront(native), screen: focusScreen, cover: coverMonitor, shortcuts: globalShortcut, onToggle: () => toggleFocus() })
+  const toggleFocus = (): void => void library.updateSettings({ focusMode: library.currentSettings.focusMode !== true })
   const added = await AddedGames.open({ file: store.added, choose: chooseProgram })
   let installer: string | undefined
   // Windows would start a development copy without its page, and there is nothing installed to replace.
@@ -209,6 +210,7 @@ async function start(): Promise<void> {
     playtime,
     running,
     overlay,
+    focus,
     overlaySetup: new OverlaySetup({ run: realSystem.run, start: windowsSystem.openFolder, open: windowsSystem.openUri }),
     ...(app.isPackaged && { startup }),
     updater,
@@ -223,9 +225,11 @@ async function start(): Promise<void> {
 
   // Only now, because the displays can change before the library is open.
   overlay.onChange = () => library.refresh()
+  focus.onChange = () => library.refresh()
+  // Before the overlay, so that keys which it takes over from focus mode are free.
+  library.onSnapshot((snapshot) => focus.update(snapshot))
   library.onSnapshot(() => overlay.update())
   overlay.update()
-  library.onSnapshot((snapshot) => focus.update(snapshot))
   void library.getSnapshot().then((snapshot) => focus.update(snapshot))
   screen.on('display-added', () => focus.refresh())
   screen.on('display-removed', () => focus.refresh())
@@ -274,7 +278,7 @@ async function start(): Promise<void> {
   const opened = new TrayWindow(created, () => library.currentSettings, maximised)
   window = opened
   created.once('ready-to-show', () => opened.ready(process.argv))
-  showTray(library, overlay, () => opened.reveal())
+  showTray(library, overlay, toggleFocus, () => opened.reveal())
   await created.loadURL(PAGE_URL)
   void library.sync()
 }

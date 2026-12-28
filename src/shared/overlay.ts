@@ -229,6 +229,8 @@ export function isShortcut(value: unknown): value is string {
   return /^F\d/.test(key) || parts.some((part) => part !== 'Shift')
 }
 
+export const FOCUS_SHORTCUT = 'Control+Shift+F10'
+
 /** Made-up numbers, to show the overlay without a game. */
 export const EXAMPLE: Sample = {
   generating: true,

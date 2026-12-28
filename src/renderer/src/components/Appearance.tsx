@@ -3,6 +3,7 @@ import { ACCENT_NAMES, ACCENTS, THEME_NAMES, THEMES, type Accent, type Theme, ty
 import type { LibraryApi, Settings } from '../../../shared/types'
 import type { Run } from '../useLibrary'
 import { Icon } from './Icon'
+import { Part } from './SettingsParts'
 
 /** Colours for the covers in the small pictures, as covers without art have them. */
 const HUES = [205, 28, 330, 150, 265, 48]
@@ -17,7 +18,7 @@ export function Appearance({ api, settings, shown, run }: { api: LibraryApi; set
   // Each choice has a key of its own, so that none is lost when the arrow keys run through them.
   const choose = (patch: { theme: ThemeChoice } | { accent: Accent }) => void run(`look:${JSON.stringify(patch)}`, () => api.updateSettings(patch))
   return (
-    <section className="card appearance" aria-labelledby="appearance-title">
+    <Part className="appearance" words="theme accent colour dark light graphite windows">
       <div role="radiogroup" aria-label="Theme" className="themes">
         {CHOICES.map(({ id, name, shows }) => (
           <label key={id} className="theme-choice">
@@ -38,7 +39,7 @@ export function Appearance({ api, settings, shown, run }: { api: LibraryApi; set
           </label>
         ))}
       </div>
-    </section>
+    </Part>
   )
 }
 

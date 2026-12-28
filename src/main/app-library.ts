@@ -60,6 +60,7 @@ export interface AppLibraryOptions {
   /** Knows which games are open, whoever started them. */
   running?: Pick<RunningGames, 'ids'>
   overlay?: Pick<Overlay, 'state' | 'show' | 'preview' | 'close'>
+  focus?: { readonly problem?: string }
   /** Finds what the overlay can read on this PC, and repairs it. */
   overlaySetup?: Pick<OverlaySetup, 'check' | 'fix'>
   /** Whether Windows starts the app at sign-in. Read each time, because Task Manager can change it too. */
@@ -403,6 +404,7 @@ export class AppLibrary implements LibraryApi {
       ...(running.length > 0 && { running }),
       ...(this.options.playtime && { countedGames: this.options.playtime.count }),
       ...(this.options.overlay && { overlay: this.options.overlay.state }),
+      ...(this.options.focus?.problem && { focusProblem: this.options.focus.problem }),
       ...(this.options.dlssManager?.installed && { dlssManager: true }),
       ...(this.options.startup && { startsWithWindows: this.options.startup.isOn() }),
       ...(notices.length > 0 && { notices })

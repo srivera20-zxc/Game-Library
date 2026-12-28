@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { Game, LibraryApi, LibrarySnapshot, StoreStatus } from '../../../shared/types'
 import { Settings } from './Settings'
+import { matches } from './SettingsParts'
 
 const status = (over: Partial<StoreStatus>): StoreStatus => ({ store: 'steam', connection: 'connected', launcherInstalled: true, syncing: false, ...over })
 const settings = { market: 'SE', language: 'en-us', hdrOffAfter: true, gameLengths: true }
@@ -84,4 +85,22 @@ describe('HDR', () => {
     expect(renderWith({ hdr: { mainDisplay: 'unsupported', turnedOn: false } })).toContain('does not support HDR')
     expect(renderWith({ hdr: { mainDisplay: 'on', turnedOn: true, problem: 'Not turned off.' } })).toMatch(/This app turned it on\..*role="alert">Not turned off\./s)
   })
+})
+
+describe('the categories', () => {
+  const open = (html: string) => [...html.matchAll(/aria-expanded="(\w+)" aria-controls="(\w+)-body"/g)].filter(([, state]) => state === 'true').map(([, , id]) => id)
+  it('are closed until the user opens them, and say how things stand', () => {
+    const html = renderWith({ version: '1.2.3', statuses: [status({}), status({ store: 'epic', connection: 'not-required' })], settings: { ...settings, focusMode: true, hiddenStores: ['epic'] } })
+    expect(open(html)).toEqual([])
+    expect(html).toMatch(/1 of 2 on.*Focus mode on · HDR not used.*Counting.*Stays in the tray.*Version 1\.2\.3/s)
+  })
+  it('point at a store that needs the user', () => {
+    expect(render(status({ connection: 'expired' }), status({ store: 'gog', lastError: 'No.' }))).toMatch(/category-summary warn">Steam, GOG need attention</)
+  })
+})
+
+it('finds a setting by any of its words, in any order and without accents', () => {
+  expect(matches('keys focus', 'Focus mode shortcut keybind keys')).toBe(true)
+  expect(matches('Séries', 'series')).toBe(true)
+  expect(matches('focus hdr', 'Focus mode')).toBe(false)
 })

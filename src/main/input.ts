@@ -1,5 +1,5 @@
 import { parseCollection, parseCollectionName } from '../shared/collections'
-import { parseLayouts, parseOverlay } from '../shared/overlay'
+import { isShortcut, parseLayouts, parseOverlay } from '../shared/overlay'
 import { isAccent, isThemeChoice } from '../shared/themes'
 import type { AccountStore, Collection, GameAction, Settings, SyncedStore, UserDataChange } from '../shared/types'
 import { isAccountStore, isGameId, isStoreId } from './ids'
@@ -83,10 +83,10 @@ export function readAccountStore(value: unknown): AccountStore {
   return value
 }
 
-const SWITCHES = ['startInTray', 'closeToTray', 'minimiseToTray', 'checkUpdates', 'gamePassCatalogue', 'animatedArt', 'focusMode'] as const
+const SWITCHES = ['startInTray', 'closeToTray', 'minimiseToTray', 'checkUpdates', 'gamePassCatalogue', 'animatedArt', 'focusMode', 'focusFade'] as const
 
 export function readSettingsPatch(value: unknown): Partial<Settings> {
-  const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, overlay, overlayLayouts, hiddenStores, ...switches } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', 'overlay', 'overlayLayouts', 'hiddenStores', ...SWITCHES])
+  const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, overlay, overlayLayouts, hiddenStores, focusShortcut, ...switches } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', 'overlay', 'overlayLayouts', 'hiddenStores', 'focusShortcut', ...SWITCHES])
   const patch: Partial<Settings> = {}
   if (hdrOffAfter !== undefined) patch.hdrOffAfter = readBoolean(hdrOffAfter)
   if (gameLengths !== undefined) patch.gameLengths = readBoolean(gameLengths)
@@ -95,6 +95,10 @@ export function readSettingsPatch(value: unknown): Partial<Settings> {
   if (hiddenStores !== undefined) {
     if (!Array.isArray(hiddenStores) || !hiddenStores.every(isStoreId)) throw new InvalidInput('Unknown store.')
     patch.hiddenStores = [...new Set(hiddenStores)]
+  }
+  if (focusShortcut !== undefined) {
+    if (focusShortcut !== '' && !isShortcut(focusShortcut)) throw new InvalidInput('That shortcut is not valid.')
+    patch.focusShortcut = focusShortcut
   }
   if (market !== undefined) {
     const upper = typeof market === 'string' ? market.toUpperCase() : market

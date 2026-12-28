@@ -19,7 +19,7 @@ describe('input from the interface', () => {
     expect(readSettingsPatch({ market: 'se', language: 'sv-SE' })).toEqual({ market: 'SE', language: 'sv-se' })
     expect(readSettingsPatch({ hdrOffAfter: false })).toEqual({ hdrOffAfter: false })
     expect(readSettingsPatch({ gameLengths: false })).toEqual({ gameLengths: false })
-    expect(readSettingsPatch({ animatedArt: true, focusMode: true })).toEqual({ animatedArt: true, focusMode: true })
+    expect(readSettingsPatch({ animatedArt: true, focusMode: true, focusShortcut: '' })).toEqual({ animatedArt: true, focusMode: true, focusShortcut: '' })
     expect(readCollection({ name: 'Short', automatic: { match: 'all', rules: [{ field: 'length', is: 'short' }] } }).automatic?.rules).toEqual([{ field: 'length', is: 'short' }])
     expect(readSettingsPatch({ startInTray: false, closeToTray: false, minimiseToTray: true })).toEqual({ startInTray: false, closeToTray: false, minimiseToTray: true })
     expect(readSettingsPatch({ gamePassCatalogue: false })).toEqual({ gamePassCatalogue: false })

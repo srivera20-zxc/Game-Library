@@ -7,6 +7,7 @@ const GAME = 'D:\\Games\\Fake Game\\bin\\game.exe'
 let monitors: Monitor[]
 let cursor: number
 let black: number[]
+let faded: boolean[]
 let hear: (news: News) => void
 let ends: () => void
 const stop = vi.fn(async () => undefined)
@@ -18,13 +19,20 @@ const watch = vi.fn((onNews: (news: News) => void, onEnd: () => void) => {
 const findFiles = vi.fn(async (game: Game) => ({ folders: [`${game.installPath!.toLowerCase()}\\`], programs: ['game.exe'] }))
 const game = (id: string, installPath: string, more: Partial<Game> = {}): Game => ({ id, store: 'steam', storeGameId: '1', title: 'Fake Game', access: 'owned', installed: true, installPath, ...more })
 const library = (focusMode: boolean, games = [game('steam:1', 'D:\\Games\\Fake Game')], userData = {}) => ({ games, userData, settings: { market: 'US', language: 'en-us', hdrOffAfter: true, gameLengths: true, focusMode } })
+let free: boolean
+const shortcuts = { register: vi.fn((_keys: string, _run: () => void) => free), unregister: vi.fn() }
+const onToggle = vi.fn()
 const create = () =>
   new FocusMode({
-    watch, findFiles,
+    watch, findFiles, shortcuts, onToggle,
     screen: { monitors: () => monitors, monitorOf: ({ x }) => (x < 100 ? 1 : 2), cursorOn: () => cursor },
-    cover: ({ id }) => {
+    cover: ({ id }, fade) => {
       black.push(id)
-      return () => void (black = black.filter((one) => one !== id))
+      faded.push(fade)
+      return (out) => {
+        black = black.filter((one) => one !== id)
+        faded.push(out)
+      }
     }
   })
 const say = (line: string) => hear(parseNews(line)!)
@@ -40,17 +48,22 @@ beforeEach(() => {
   monitors = [1, 2, 3].map((id) => ({ id, bounds: { x: id * 100 - 100, y: 0, width: 100, height: 100 } }))
   cursor = 1
   black = []
+  faded = []
+  free = true
 })
 afterEach(() => vi.useRealTimers())
 
 it('covers the other monitors once a game has been in front for a moment, and clears them at once after it', async () => {
   const focus = create()
   focus.update(library(true))
+  front(9, 'C:\\Windows\\explorer.exe')
+  await wait(0)
   front(5, GAME)
   await wait(800)
   expect(black).toEqual([])
   await wait(500)
   expect(black).toEqual([2, 3])
+  expect(faded).toEqual([true, true])
   front(6, 'C:\\Windows\\explorer.exe')
   await wait(0)
   expect(black).toEqual([])
@@ -145,4 +158,49 @@ it('leaves no black behind when it is turned off, the helper ends, or the app cl
   focus.update(library(true))
   expect(vi.getTimerCount()).toBe(0)
   expect(watch).toHaveBeenCalledTimes(2)
+})
+
+it('covers at once when it is turned on during a game, and fades only when asked', async () => {
+  const focus = create()
+  const with_ = (patch: object) => ({ ...library(true), settings: { ...library(true).settings, ...patch } })
+  focus.update(with_({ focusFade: false }))
+  front(5, GAME)
+  await wait(150)
+  expect(black).toEqual([2, 3])
+  focus.update(with_({ focusMode: false, focusFade: false }))
+  expect(faded).toEqual([false, false, false, false])
+  focus.update(library(true))
+  front(5, GAME)
+  await wait(150)
+  await focus.close()
+  // Nothing can fade any more when the app ends.
+  expect(faded.slice(4)).toEqual([true, true, false, false])
+})
+
+it('has a shortcut that the user can change or remove, and says when it is taken', async () => {
+  const focus = create()
+  focus.onChange = vi.fn()
+  const use = (settings: object) => focus.update({ ...library(false), settings: { ...library(false).settings, ...settings } })
+  use({})
+  use({})
+  expect(shortcuts.register.mock.calls.map(([keys]) => keys)).toEqual(['Control+Shift+F10'])
+  shortcuts.register.mock.calls[0]![1]()
+  expect(onToggle).toHaveBeenCalledOnce()
+  // The overlay has this one.
+  use({ focusShortcut: 'Control+Shift+F9' })
+  expect(focus.problem).toContain('overlay')
+  expect(shortcuts.unregister).toHaveBeenLastCalledWith('Control+Shift+F10')
+  free = false
+  use({ focusShortcut: 'F8' })
+  expect(focus.problem).toContain('Another program')
+  free = true
+  use({ focusShortcut: 'F8' })
+  expect(focus.problem).toBeUndefined()
+  use({ focusShortcut: '' })
+  expect(shortcuts.unregister).toHaveBeenLastCalledWith('F8')
+  expect(focus.problem).toBeUndefined()
+  expect(focus.onChange).toHaveBeenCalledTimes(3)
+  await focus.close()
+  use({})
+  expect(shortcuts.register).toHaveBeenCalledTimes(3)
 })

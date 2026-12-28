@@ -18,3 +18,8 @@ it('leaves out a processor temperature that nothing on the PC can read', () => {
   const html = renderToStaticMarkup(createElement(OverlayView, { config: { ...DEFAULT_OVERLAY, groups: showOnly(DEFAULT_GROUPS, { cpu: ['cpu', 'cpuTemp'] }) }, sample: { ...EXAMPLE, values } }))
   expect(html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()).toBe('CPU: 38 %')
 })
+
+it('puts something between the time of day and the session', () => {
+  const html = renderToStaticMarkup(createElement(OverlayView, { config: { ...DEFAULT_OVERLAY, groups: showOnly(DEFAULT_OVERLAY.groups, { time: ['time', 'session'] }) }, sample: EXAMPLE }))
+  expect(html).toMatch(/class="ov-value".*class="ov-value ov-session".*1h 23m/)
+})

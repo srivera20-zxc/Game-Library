@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import {
-  COLOURS, CONTENTS, DECIMALS, decimalsOf, DEFAULT_LOOK, DEFAULT_OVERLAY, EXAMPLE, GROUPS, isClock, isShortcut, LOOKS, MARGIN, METRICS, paintTitles, periodOf, periodsOf, RANGES, REFRESH, setMetric, showOnly, SPOTS, toggleMetric,
+  COLOURS, CONTENTS, DECIMALS, decimalsOf, DEFAULT_LOOK, DEFAULT_OVERLAY, EXAMPLE, GROUPS, isClock, LOOKS, MARGIN, METRICS, paintTitles, periodOf, periodsOf, RANGES, REFRESH, setMetric, showOnly, SPOTS, toggleMetric,
   type AllMetricOptions, type Group, type GroupId, type Metric, type OverlayConfig, type OverlayLayout, type OverlayLook, type Spot
 } from '../../../shared/overlay'
 import type { LibraryApi, LibrarySnapshot } from '../../../shared/types'
 import { followDrag } from '../drag'
 import { useOrder } from '../order'
 import { record, redo, undo, type History } from '../history'
-import { showShortcut, shortcutFrom } from '../shortcut'
+import { Shortcut } from './Shortcut'
 import type { Run } from '../useLibrary'
 import { Icon } from './Icon'
 import { Layouts } from './Layouts'
@@ -310,32 +310,6 @@ function Stage({ config, onSpot }: { config: OverlayConfig; onSpot: (spot: Spot)
       >
         <OverlayView config={config} sample={EXAMPLE} />
       </div>
-    </div>
-  )
-}
-
-function Shortcut({ value, onChange }: { value: string; onChange: (shortcut: string) => void }) {
-  const [listening, setListening] = useState(false)
-  const [error, setError] = useState('')
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (!listening) return
-    // Tab still leaves the button.
-    if (event.key === 'Tab') return
-    event.preventDefault()
-    event.stopPropagation()
-    if (event.key === 'Escape') return setListening(false)
-    if (['Control', 'Alt', 'Shift', 'Meta'].includes(event.key)) return
-    const next = shortcutFrom(event.nativeEvent)
-    if (!next || !isShortcut(next)) return setError('Use Ctrl or Alt with a letter, digit or arrow, or an F key.')
-    setError('')
-    setListening(false)
-    onChange(next)
-  }
-  return (
-    <div className="ov-shortcut">
-      <span>Shortcut</span>
-      <button type="button" className="button" data-listening={listening || undefined} aria-label={`Shortcut: ${showShortcut(value)}. Select to change it.`} onClick={() => { setError(''); setListening(true) }} onBlur={() => setListening(false)} onKeyDown={onKeyDown}>{listening ? 'Press the new keys' : showShortcut(value)}</button>
-      <span className="field-error" role="alert">{error}</span>
     </div>
   )
 }
