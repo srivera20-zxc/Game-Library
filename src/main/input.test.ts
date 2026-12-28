@@ -32,7 +32,7 @@ describe('input from the interface', () => {
   })
 
   it.each<[string, () => unknown]>([
-    ['store', () => readStore('gog')],
+    ['store', () => readStore('itch')],
     ['inherited name as a store', () => readStore('constructor')],
     ['game id', () => readGameId('__proto__')],
     ['game id object', () => readGameId({ toString: () => 'steam:570' })],
@@ -45,7 +45,7 @@ describe('input from the interface', () => {
     ['list of names', () => readUserDataChange({ addToCollections: 'RPG' })],
     ['name in a list', () => readUserDataChange({ removeFromCollections: [''] })],
     ['empty selection', () => readGameIds([])],
-    ['one bad id among many', () => readGameIds(['steam:1', 'gog:2'])],
+    ['one bad id among many', () => readGameIds(['steam:1', 'itch:2'])],
     ['selection above 5,000', () => readGameIds(Array(5001).fill('steam:1'))],
     ['collection field', () => readCollection({ name: 'x', games: [] })],
     ['collection option', () => readCollection({ name: 'x', hdr: 'yes' })],

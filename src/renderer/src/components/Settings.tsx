@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import type { HdrState, LibraryApi, LibrarySnapshot, SyncedStore, StoreStatus } from '../../../shared/types'
+import type { AccountStore, HdrState, LibraryApi, LibrarySnapshot, SyncedStore, StoreStatus } from '../../../shared/types'
 import { MARKETS } from '../../../shared/markets'
 import type { Theme } from '../../../shared/themes'
 import { capitalise, formatSince, STORES } from '../format'
 import type { Run } from '../useLibrary'
 import { Playtime } from './Playtime'
 import { Appearance } from './Appearance'
+import { Dialog } from './Dialog'
 import { Startup } from './Startup'
 import { Updates } from './Update'
 
@@ -14,9 +15,16 @@ const regionName = new Intl.DisplayNames('en', { type: 'region' })
 const ABOUT: Record<SyncedStore, string> = {
   steam: 'Installed games show without a key. Add your own Steam Web API key to see every game you own, with playtime.',
   epic: 'Reads the list of owned games that the Epic Games Launcher keeps on this PC, so there is no sign-in here. The list is only as current as the launcher. Open the launcher to update it.',
-  xbox: 'Shows the PC Game Pass catalogue and the Xbox games on this PC. The catalogue does not check whether you have an active subscription.'
+  xbox: 'Shows the PC Game Pass catalogue and the Xbox games on this PC. The catalogue does not check whether you have an active subscription.',
+  gog: 'Games start through GOG Galaxy when you have it, and on their own when you do not.',
+  ubisoft: 'Games that you already own on Steam or Epic show there, and not a second time here.',
+  ea: 'Shows the games of the EA app. The EA Play catalogue is not part of it.',
+  battlenet: 'Shows the games of Blizzard, and of others that Battle.net starts.'
 }
-const TITLES: Record<SyncedStore, string> = { steam: 'Steam', epic: 'Epic Games', xbox: 'PC Game Pass' }
+const isAccount = (store: SyncedStore): store is AccountStore => ['gog', 'ubisoft', 'ea', 'battlenet'].includes(store)
+const TITLES: Record<SyncedStore, string> = { steam: 'Steam', epic: 'Epic Games', xbox: 'PC Game Pass', gog: 'GOG', ubisoft: 'Ubisoft', ea: 'EA', battlenet: 'Battle.net' }
+
+const NONE: SyncedStore[] = []
 
 interface Props {
   api: LibraryApi
@@ -40,8 +48,9 @@ export function Settings({ api, snapshot, pending, now, run, theme, onChangelog,
         <h2 className="section-title" id="startup-title">Startup and tray</h2>
         <Startup {...{ api, snapshot, pending, run }} />
         <h2 className="section-title">Stores</h2>
+        <p className="card-text store-intro">Turn off the stores you do not use. Their games go away, and come back when you turn them on again. Nothing is deleted.</p>
         {snapshot.statuses.map((status) => (
-          <StoreCard key={status.store} {...{ api, status, pending, now, run }}>
+          <StoreCard key={status.store} {...{ api, status, pending, now, run }} hidden={snapshot.settings.hiddenStores ?? NONE}>
             {status.store === 'xbox' && <Region {...{ api, snapshot, pending, run }} />}
             {status.store === 'steam' && <SteamKey {...{ api, status, pending, run }} />}
           </StoreCard>
@@ -70,16 +79,21 @@ function connectionText({ store, connection, accountName }: StoreStatus): string
     case 'connected':
       return accountName ? `Connected as ${accountName}` : 'Connected'
     case 'expired':
+      if (isAccount(store)) return accountName ? `The sign-in of ${accountName} has ended` : 'The sign-in has ended'
       return accountName ? `The key for ${accountName} no longer works` : 'The saved key no longer works'
     case 'disconnected':
-      return 'No key added'
+      return isAccount(store) ? 'Installed games only' : 'No key added'
     case 'not-required':
       return store === 'epic' ? 'Uses the launcher on this PC' : 'No sign-in needed'
   }
 }
 
-export function StoreCard({ api, status, pending, now, run, children }: Omit<Props, 'snapshot' | 'theme' | 'onChangelog' | 'onUpdate'> & { status: StoreStatus; children?: React.ReactNode }) {
+export function StoreCard({ api, status, pending, now, run, hidden, children }: Omit<Props, 'snapshot' | 'theme' | 'onChangelog' | 'onUpdate'> & { status: StoreStatus; hidden: SyncedStore[]; children?: React.ReactNode }) {
+  const [asking, setAsking] = useState(false)
   const { store, connection } = status
+  const shown = !hidden.includes(store)
+  const signedIn = connection === 'connected' || connection === 'expired'
+  const connecting = pending.has(`connect:${store}`)
   const { name, launcher } = STORES[store]
   const syncing = status.syncing || pending.has(`sync:${store}`)
   return (
@@ -87,15 +101,18 @@ export function StoreCard({ api, status, pending, now, run, children }: Omit<Pro
       <div className="card-head">
         <div>
           <h3 id={`store-${store}`}>{TITLES[store]}</h3>
-          <p className={`connection ${connection}`}>{connectionText(status)}</p>
+          <p className={`connection ${shown ? connection : ''}`}>{shown ? connectionText(status) : 'Off'}</p>
         </div>
         <div className="card-actions">
-          <button type="button" className="button" disabled={syncing} onClick={() => run(`sync:${store}`, () => api.sync(store))}>{syncing ? 'Syncing' : 'Sync now'}</button>
-          {(connection === 'connected' || connection === 'expired') && (
-            <button type="button" className="button" disabled={pending.has('disconnect')} onClick={() => run('disconnect', () => api.disconnectSteam(), `${name} disconnected. The key was deleted.`)}>Disconnect</button>
+          {shown && isAccount(store) && connection !== 'connected' && <button type="button" className="button primary" disabled={connecting} onClick={() => setAsking(true)}>{connecting ? 'Waiting for sign-in' : signedIn ? 'Sign in again' : 'Connect'}</button>}
+          {shown && <button type="button" className="button" disabled={syncing} onClick={() => run(`sync:${store}`, () => api.sync(store))}>{syncing ? 'Syncing' : 'Sync now'}</button>}
+          {shown && signedIn && (
+            <button type="button" className="button" disabled={pending.has(`disconnect:${store}`)} onClick={() => run(`disconnect:${store}`, () => (isAccount(store) ? api.disconnectStore(store) : api.disconnectSteam()), `${name} disconnected. The ${isAccount(store) ? 'saved sign-in' : 'key'} was deleted.`)}>Disconnect</button>
           )}
+          <input type="checkbox" role="switch" className="store-switch" aria-label={`Show ${TITLES[store]}`} title={shown ? 'Turn this store off' : 'Turn this store on'} checked={shown} disabled={pending.has('hiddenStores')} onChange={(event) => { const on = event.target.checked; run('hiddenStores', () => api.updateSettings({ hiddenStores: on ? hidden.filter((one) => one !== store) : [...hidden, store] })) }} />
         </div>
       </div>
+      {shown && <>
       {status.lastError && <p className="card-error" role="alert">{status.lastError} Games from the last sync are still shown.</p>}
       <p className="card-text">{ABOUT[store]}</p>
       <p className="card-text">
@@ -103,7 +120,30 @@ export function StoreCard({ api, status, pending, now, run, children }: Omit<Pro
       </p>
       {!status.launcherInstalled && <p className="card-text">{capitalise(launcher)} was not found on this PC.</p>}
       {children}
+      </>}
+      {asking && isAccount(store) && <ConnectDialog name={name} onClose={() => setAsking(false)} onConfirm={() => { setAsking(false); void run(`connect:${store}`, () => api.connectStore(store)) }} />}
     </section>
+  )
+}
+
+/** Before anything opens, so that nobody signs in without knowing what it means. */
+export function ConnectDialog({ name, onConfirm, onClose }: { name: string; onConfirm: () => void; onClose: () => void }) {
+  return (
+    <Dialog title={`Connect ${name}?`} confirm="Open sign-in page" onConfirm={onConfirm} onClose={onClose}>
+      <p>This shows every game you own at {name}, also the ones that are not installed. Your installed games show without it.</p>
+      <h3>What happens</h3>
+      <ul className="points">
+        <li>{name}’s own sign-in page opens in a separate window. Its address is at the top of that window. This app does not read or save your password.</li>
+        <li>Your sign-in is then kept on this PC, encrypted by Windows. It is sent only to {name}, to read your list of games.</li>
+        <li>Disconnect deletes the saved sign-in and the list.</li>
+      </ul>
+      <h3>The risks</h3>
+      <ul className="points">
+        <li>{name} has no official way for apps like this one to read your games, so this reads them as its website does. It can stop working at any time, and {name} may not allow it in its terms.</li>
+        <li>A program that runs under your Windows account could misuse a saved sign-in. Do not connect on a PC that you share.</li>
+      </ul>
+      <p className="muted">If the page has a box like “Remember me”, tick it, or you will soon have to sign in again. Signing in through Google can fail in that window, so use your email and password.</p>
+    </Dialog>
   )
 }
 
@@ -173,7 +213,7 @@ function Clips({ api, snapshot, pending, run }: Omit<Props, 'now' | 'theme' | 'o
       <div className="switch-row">
         <div>
           <label htmlFor="animatedArt">Moving pictures in game details</label>
-          <p id="animatedArt-help">Plays a few silent seconds of the trailer at the top when you open a game. They come from Steam, also for Epic, Game Pass and added games that Steam has. Each one downloads 1 to 3 MB. Games without a clip keep their picture.</p>
+          <p id="animatedArt-help">Plays a few silent seconds of the trailer at the top when you open a game. They come from Steam, also for games from other stores that Steam has. Each one downloads 1 to 3 MB. Games without a clip keep their picture.</p>
         </div>
         <input type="checkbox" role="switch" id="animatedArt" aria-describedby="animatedArt-help" checked={snapshot.settings.animatedArt !== false} disabled={pending.has('animatedArt')} onChange={(event) => run('animatedArt', () => api.updateSettings({ animatedArt: event.target.checked }))} />
       </div>

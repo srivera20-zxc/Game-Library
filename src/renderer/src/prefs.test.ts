@@ -27,7 +27,7 @@ it('moves filters along with a new name, and forgets those of a deleted collecti
   expect(moveFilters(prefs, 'collection:Other', 'collection:New')).toEqual(prefs)
 })
 it('leaves out filters that it does not know', () => {
-  const filters = { installed: { store: 'gog', finished: 'finished', genres: [1, 'RPG'] }, library: { store: 'gog' }, recent: 7 }
+  const filters = { installed: { store: 'itch', finished: 'finished', genres: [1, 'RPG'] }, library: { store: 'itch' }, recent: 7 }
   expect(parsePrefs(JSON.stringify({ filters })).filters).toEqual({ installed: expect.objectContaining({ store: 'any', finished: 'finished', genres: ['RPG'], genreMatch: 'any' }) })
 })
 it('falls back per field when the saved data is damaged', () => {

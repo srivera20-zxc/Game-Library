@@ -21,3 +21,13 @@ export interface SteamKeyController {
   /** Waits for saves. */
   close(): Promise<void>
 }
+
+/** The user's sign-in at a store other than Steam. Same rules for error text. */
+export interface StoreAccountController {
+  getStatus(): Promise<AuthStatus>
+  /** Shows the store's own page. `note`: nothing changed, and why. */
+  connect(): Promise<Result>
+  /** Deletes the sign-in. The caller clears the cached library. */
+  disconnect(): Promise<Result>
+  close(): Promise<void>
+}

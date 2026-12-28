@@ -4,7 +4,7 @@
 
 The button always gets the newest version, for Windows 10 and 11. Open the downloaded file and the app installs itself. If Windows says **Windows protected your PC**, that is because the installer is not code-signed: choose **More info**, then **Run anyway**.
 
-A Windows app that shows your Steam, Epic and PC Game Pass games in one list. You can search, filter and sort them, mark favourites and finished games, and group them in collections that fill themselves by rules. Filters and rules include single-player, co-op, indie and about how long a game takes, to help you choose what to play next. Play, install and uninstall open the store's own app, which does the work. Play can also turn on HDR first, for the games you choose.
+A Windows app that shows your Steam, Epic, PC Game Pass, GOG, Ubisoft, EA and Battle.net games in one list. You can search, filter and sort them, mark favourites and finished games, and group them in collections that fill themselves by rules. Filters and rules include single-player, co-op, indie and about how long a game takes, to help you choose what to play next. Play, install and uninstall open the store's own app, which does the work. Play can also turn on HDR first, for the games you choose.
 
 ## Run, test and build
 
@@ -72,21 +72,37 @@ Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm st
 | `added-games.json` | The games you added from a program: where it is, the name and the details from Steam |
 | `playtime.json` | Hours and last played dates that the app counted itself |
 | `sign-in-steam.bin` | Your Steam key, encrypted for your Windows account |
+| `sign-in-gog.bin`, `sign-in-ubisoft.bin`, `sign-in-ea.bin`, `sign-in-battlenet.bin` | Your sign-in at that store, if you connected it, encrypted the same way |
 | `library-*.json`, `gamepass-catalogue.json`, `steam-lookups.json`, `steam-lengths.json`, `xbox-sizes.json` | Copies of the last sync |
 | `window.json` | Window position |
 | `hdr.json` | Which display to turn HDR off on, while the app has it turned on |
 
-To move to another PC, copy `user-data.json`, `settings.json`, `playtime.json` and `added-games.json`. The Steam key cannot be decrypted there, so add it again.
+To move to another PC, copy `user-data.json`, `settings.json`, `playtime.json` and `added-games.json`. The Steam key and the sign-ins cannot be decrypted there, so add them again.
 
 ## Where the games come from
 
 - **Steam.** Installed games come from Steam's files on this PC. For your whole library, add a free Steam Web API key in Settings. The app sends it only to `api.steampowered.com`. Anyone with the key can use it in your name, so do not share it. You can revoke it on Steam's key page.
 - **Epic.** Epic has no official way to read a library. The app reads the list that the Epic Games Launcher keeps on this PC, for the account that used the launcher last. It does not sign in to Epic or read the launcher's sign-in files. Open the launcher to update the list.
 - **PC Game Pass.** The app shows the public PC Game Pass catalogue for your region, and Xbox games installed on this PC. It does not sign in to Microsoft.
+- **GOG, Ubisoft, EA and Battle.net.** Installed games show by themselves. **Connect** in Settings adds the ones that are not installed.
+
+Each store has a switch in Settings. Off hides its games, and the app stops asking that store for anything. Nothing is deleted.
+
+### Connecting GOG, Ubisoft, EA or Battle.net
+
+These stores have no official way for an app like this to read a library, so the app reads it as their websites do. That can stop working at any time, and a store may not allow it in its terms. The app says so before it opens anything.
+
+- You sign in on the store's own page, in a separate window with the address of that page at the top. The app does not read or save your password.
+- Afterwards the app keeps the store's cookies, or for Ubisoft its sign-in ticket, encrypted by Windows for your account. They go only to that store. Cookies of other sites, such as a Google sign-in, are not kept.
+- **Disconnect** deletes them, and the list of games from that account.
+- A program that runs under your Windows account could misuse a saved sign-in, so do not connect on a PC that you share.
+- Tick a box like **Remember me** on the page, or the sign-in ends soon. Signing in through Google can fail in that window.
+
+Games that you own on Steam or Epic are not listed a second time under Ubisoft, and a copy that Steam, Epic or Xbox installed shows only there.
 
 ### Adding any other game
 
-**Add a game** in the sidebar takes a program (`.exe`) on this PC, for a game that is not from Steam, Epic or Xbox. The app reads the title from the files beside the program, from the program itself and from the name of its folder. Then it looks the title up in Steam's public store and asks you whether the game is right. You can choose another match, search for another name, or keep only a name without a cover.
+**Add a game** in the sidebar takes a program (`.exe`) on this PC, for a game that is not from one of the stores above. The app reads the title from the files beside the program, from the program itself and from the name of its folder. Then it looks the title up in Steam's public store and asks you whether the game is right. You can choose another match, search for another name, or keep only a name without a cover.
 
 - Steam gets the title, or the game's number on Steam, and nothing about you or your files.
 - Play starts the program itself. HDR, Running, collections and the overlay work as for other games, and the app counts the hours of games that you start with Play.
@@ -116,7 +132,7 @@ Player modes are what each store lists for a game. **Single-player only** means 
 | Not indie | A large company made or published it, and few or no players call it indie. The companies are listed in `src/main/providers/indie.ts`. |
 | Not known | There is no evidence either way. Filters and rules leave these games out, and say how many. |
 
-After a sync, the app looks up the titles of your Epic games and of the public Game Pass catalogue on Steam, because Epic marks few indie games and Microsoft marks none. It needs the same title and a company in common. The first time takes several minutes in the background, and the answers are then kept for weeks. Steam gets only the titles, without your name or Epic account. The app never sends the titles of Xbox games outside that catalogue to anyone.
+After a sync, the app looks up the titles of your Epic, GOG, Ubisoft, EA and Battle.net games and of the public Game Pass catalogue on Steam. Epic marks few indie games, Microsoft marks none, and the other stores give no cover or genre for an installed game. It needs the same title and a company in common. The first time takes several minutes in the background, and the answers are then kept for weeks. Steam gets only the titles, without your name or any account. The app never sends the titles of Xbox games outside that catalogue to anyone.
 
 ### Game length
 
@@ -133,6 +149,8 @@ No store says how long a game takes, so the app works it out from what players r
 These can change or stop without notice. If a sync fails, the app keeps the last good list.
 
 - The Epic launcher's cache files
+- The lists of installed games that the other launchers leave in the Windows registry and in their games' folders
+- For connected stores: `www.gog.com` and `menu.gog.com`, `account.battle.net`, `accounts.ea.com` and `service-aggregation-layer.juno.ea.com`, `connect.ubisoft.com` and `public-ubiservices.ubi.com`
 - `catalog.gamepass.com` and `displaycatalog.mp.microsoft.com`, for the Game Pass catalogue
 - `IStoreBrowseService`, `IStoreQueryService` and `IStoreService/GetTagList` on Steam, for names, art, genres, player modes and tags
 - `store.steampowered.com/api/appdetails`, for whether a developer lists a game as Indie
@@ -144,7 +162,7 @@ Press Play in a game's details, or double-click an installed game in the grid or
 
 ## Moving pictures
 
-The top of a game's details plays a few silent seconds of its trailer. The clips come from Steam, also for Epic, Game Pass and added games that Steam has. The app asks for a clip only when you open a game, and each one is 1 to 3 MB. **Moving pictures in game details** in Settings turns them off. Clips never play while a game is open or while you use another window.
+The top of a game's details plays a few silent seconds of its trailer. The clips come from Steam, also for games from other stores that Steam has. The app asks for a clip only when you open a game, and each one is 1 to 3 MB. **Moving pictures in game details** in Settings turns them off. Clips never play while a game is open or while you use another window.
 
 ## Running games
 
@@ -225,7 +243,8 @@ Use the slider above the grid, or hold Ctrl and scroll over the games. One notch
 - Epic playtime and last-played dates appear only when the launcher has saved them.
 - Epic marks few games as indie, so many small Epic games are "not known".
 - Epic's store button opens a search for the game's title.
-- There are no automatic updates. Run a newer installer to update.
+- Ubisoft Connect opens without going to the game when you choose Install, and so does Battle.net for games newer than this version of the app. EA's and Battle.net's store buttons open the front page of their shops.
+- Games that only Battle.net has, such as World of Warcraft, have no cover.
 
 ## The factory
 

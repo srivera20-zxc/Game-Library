@@ -38,6 +38,8 @@ const api: LibraryApi = {
   openSteamKeyPage: call('openSteamKeyPage'),
   setSteamApiKey: call('setSteamApiKey'),
   disconnectSteam: call('disconnectSteam'),
+  connectStore: call('connectStore'),
+  disconnectStore: call('disconnectStore'),
   onSnapshot(listener) {
     // The event object is kept back because it exposes ipcRenderer.
     const forward = (_event: IpcRendererEvent, snapshot: LibrarySnapshot): void => listener(snapshot)

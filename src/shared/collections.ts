@@ -23,7 +23,7 @@ function lengthChoice({ length }: Game): LengthChoice | undefined {
   return hours <= 5 ? 'short' : hours <= 15 ? 'medium' : hours < 40 ? 'long' : 'huge'
 }
 
-const STORE_IDS: readonly StoreId[] = ['steam', 'epic', 'xbox', 'other']
+const STORE_IDS: readonly StoreId[] = ['steam', 'epic', 'xbox', 'gog', 'ubisoft', 'ea', 'battlenet', 'other']
 
 /** Lower case, without accents or punctuation, so "baldurs" finds "Baldur's". */
 export function normalise(text: string): string {

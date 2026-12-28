@@ -1,4 +1,5 @@
 import type { RefObject } from 'react'
+import type { StoreId } from '../../../shared/types'
 import { gameCount, LENGTHS_TEXT, listed, PLAYERS_TEXT, STORE_IDS, STORES, VR_TEXT } from '../format'
 import { CHIP_FILTERS, naturalSort, NO_FILTERS, PLAYTIMES, type ChipKey, type ChoiceCounts, type Filters, type GenreChoices, type Sort, type SortKey } from '../library'
 import { GenrePicker } from './GenrePicker'
@@ -53,6 +54,8 @@ interface Props {
   genres: GenreChoices
   /** Whether any game in the library has a genre. */
   genresKnown: boolean
+  /** The stores that games are from. */
+  stores: ReadonlySet<StoreId>
   /** Without a Steam key, the playtime of Steam games is missing. */
   steamKey: boolean
   sort: Sort
@@ -133,7 +136,7 @@ export function Toolbar(props: Props) {
                   <label key={key} className="field">
                     {SELECTS[key].label}
                     <select value={filters[key]} onChange={(event) => onFilters({ [key]: event.target.value })}>
-                      {SELECTS[key].options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                      {SELECTS[key].options.filter(([value]) => key !== 'store' || value === 'any' || value === filters.store || props.stores.has(value as StoreId)).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>
                   </label>
                 ))}

@@ -3,6 +3,9 @@ import { win32 } from 'node:path'
 import type { Game, GameAction, Result, StoreId } from '../shared/types'
 import { isLocalProgram } from './added/folder'
 import { describeError } from './errors'
+import { BATTLENET_CODE } from './providers/battlenet'
+import { EA_OFFER } from './providers/ea'
+import { GOG_ID } from './providers/gog'
 
 export type ActionTarget =
   /** needsLauncher: only the store's own launcher can answer this link. */
@@ -10,6 +13,10 @@ export type ActionTarget =
   | { kind: 'xboxApp'; appId: string }
   | { kind: 'folder'; path: string }
   | { kind: 'program'; path: string }
+  /** The store's launcher itself, started with these. `otherwise`: when it is not on this PC. */
+  | { kind: 'launcher'; args: string[]; otherwise?: ActionTarget; note?: string }
+  /** A GOG game without its launcher. `args` is one text, as Windows takes it. */
+  | { kind: 'game'; path: string; args: string; folder: string }
 
 export type TargetResult = { ok: true; target: ActionTarget } | { ok: false; error: string }
 
@@ -100,6 +107,52 @@ const LINKS: Record<StoreId, (game: Game, action: LinkAction, epicPage?: string)
     }
   },
 
+  gog: ({ storeGameId: id, title, installPath, launch }, action) => {
+    if (!GOG_ID.test(id)) return fail('This GOG game has an id that cannot be used.')
+    switch (action) {
+      case 'play': {
+        const exe = launch?.exe
+        const folder = launch?.folder ?? (exe && win32.dirname(exe))
+        const otherwise: ActionTarget | undefined = isLocalProgram(exe) && folder ? { kind: 'game', path: exe, args: launch?.args ?? '', folder } : undefined
+        return { ok: true, target: { kind: 'launcher', args: ['/command=runGame', `/gameId=${id}`, `/path=${installPath}`], ...(otherwise && { otherwise }) } }
+      }
+      case 'install':
+        return storePage(`goggalaxy://openGameView/${id}`, 'https://www.gog.com/account')
+      case 'uninstall':
+        return link('ms-settings:appsfeatures')
+      case 'openStorePage':
+        return link(`https://www.gog.com/en/games?query=${encodeURIComponent(title)}`)
+    }
+  },
+
+  ubisoft: ({ title, launch }, action) => {
+    switch (action) {
+      case 'play':
+        return /^\d{1,10}$/.test(launch?.ubisoftId ?? '') ? launcherLink(`uplay://launch/${launch?.ubisoftId}/0`) : fail(`Ubisoft did not say how to start ${title}. Start it from Ubisoft Connect.`)
+      case 'install':
+        // The website does not give the number that an install link needs.
+        return { ok: true, target: { kind: 'launcher', args: [], note: `Ubisoft Connect is opening. Choose ${title} there to install it.` } }
+      case 'uninstall':
+        return link('ms-settings:appsfeatures')
+      case 'openStorePage':
+        return link(`https://store.ubisoft.com/us/search?q=${encodeURIComponent(title)}`)
+    }
+  },
+
+  ea: ({ storeGameId: id }, action) => {
+    if (action === 'uninstall') return link('ms-settings:appsfeatures')
+    if (action === 'openStorePage') return link('https://www.ea.com/games')
+    if (!EA_OFFER.test(id)) return fail('This EA game has an id that cannot be used.')
+    return launcherLink(`origin2://game/launch?offerIds=${encodeURIComponent(id)}${action === 'install' ? '&autoDownload=1' : ''}`)
+  },
+
+  battlenet: ({ storeGameId: code, title }, action) => {
+    if (action === 'uninstall') return link('ms-settings:appsfeatures')
+    if (action === 'openStorePage') return link('https://shop.battle.net/')
+    if (!BATTLENET_CODE.has(code)) return { ok: true, target: { kind: 'launcher', args: [], note: `Battle.net is opening. Choose ${title} there.` } }
+    return action === 'install' ? launcherLink(`battlenet://${code}`) : { ok: true, target: { kind: 'launcher', args: [`--exec=launch ${code}`] } }
+  },
+
   other: ({ title, launch }, action) => {
     if (action === 'play') return isLocalProgram(launch?.exe) ? { ok: true, target: { kind: 'program', path: launch.exe } } : fail(`The program for ${title} is not known.`)
     if (action === 'openStorePage') return STEAM_APP_ID.test(launch?.steamAppId ?? '') ? link(`https://store.steampowered.com/app/${launch?.steamAppId}`) : fail(`${title} has no store page.`)
@@ -115,6 +168,9 @@ export interface ActionSystem {
   /** Starts a program as if the user had opened it in Explorer. */
   startProgram(path: string): Promise<void>
   isLauncherInstalled(store: StoreId): Promise<boolean>
+  launcherPath?(store: StoreId): Promise<string | undefined>
+  /** Starts a program with arguments. One text is passed on as it is, and a list is quoted where needed. */
+  runProgram(path: string, args: string | string[], folder: string): Promise<void>
   /** The name of a game's page in Epic's store, for example `borderlands-3`. */
   epicPage?(namespace: string): Promise<string | undefined>
   /** Runs last before a game is opened. `cancel` undoes it when opening fails. */
@@ -125,6 +181,10 @@ const LAUNCHER_NAME: Record<StoreId, string> = {
   steam: 'Steam',
   epic: 'The Epic Games Launcher',
   xbox: 'The Xbox app',
+  gog: 'GOG Galaxy',
+  ubisoft: 'Ubisoft Connect',
+  ea: 'The EA app',
+  battlenet: 'Battle.net',
   other: 'The program'
 }
 
@@ -132,7 +192,8 @@ export async function runAction(game: Game, action: GameAction, system: ActionSy
   const namespace = game.store === 'epic' && action === 'openStorePage' ? game.launch?.epicNamespace : undefined
   const built = buildTarget(game, action, namespace && (await system.epicPage?.(namespace).catch(() => undefined)))
   if (!built.ok) return built
-  const { target } = built
+  const path = built.target.kind === 'launcher' ? await system.launcherPath?.(game.store).catch(() => undefined) : undefined
+  const target = built.target.kind === 'launcher' && !path && built.target.otherwise ? built.target.otherwise : built.target
   let launch: Awaited<ReturnType<NonNullable<ActionSystem['beforePlay']>>> | undefined
   const prepare = async (): Promise<void> => {
     // Whatever goes wrong here, the game still opens.
@@ -155,6 +216,17 @@ export async function runAction(game: Game, action: GameAction, system: ActionSy
         await prepare()
         await system.startXboxApp(target.appId)
         break
+      case 'launcher':
+        if (!path) return { ok: false, error: `${LAUNCHER_NAME[game.store]} is not installed on this PC.` }
+        await prepare()
+        await system.runProgram(path, target.args, win32.dirname(path))
+        break
+      case 'game':
+        if (!(await isFile(target.path))) return { ok: false, error: `The program for ${game.title} is no longer there. Repair the game, or install it again.` }
+        await prepare()
+        // Windows asks for administrator rights only when it starts the program this way.
+        await (target.args ? system.runProgram(target.path, target.args, target.folder) : system.startProgram(target.path))
+        break
       case 'program':
         if (!(await isFile(target.path))) return { ok: false, error: `The program for ${game.title} is no longer there. Open its details and choose Find the program.` }
         await prepare()
@@ -167,7 +239,7 @@ export async function runAction(game: Game, action: GameAction, system: ActionSy
         await system.openFolder(target.path)
         break
     }
-    const note = launch?.note ?? (target.kind === 'uri' ? target.note : undefined)
+    const note = launch?.note ?? (target.kind === 'uri' || target.kind === 'launcher' ? target.note : undefined)
     return { ok: true, ...(note && { note }) }
   } catch (error) {
     // Not awaited, so the message does not wait for the display.

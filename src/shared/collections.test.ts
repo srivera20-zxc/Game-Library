@@ -238,7 +238,7 @@ describe('reading rules from outside', () => {
     ['unknown way to play', { field: 'players', is: 'solo' }],
     ['a list of ways to play', { field: 'players', is: ['single'] }],
     ['text for indie', { field: 'indie', is: 'true' }],
-    ['unknown store', { field: 'store', anyOf: ['gog'] }],
+    ['unknown store', { field: 'store', anyOf: ['itch'] }],
     ['empty list', { field: 'genre', anyOf: [] }],
     ['long list', { field: 'genre', anyOf: Array.from({ length: 51 }, (_, i) => `g${i}`) }],
     ['punctuation only', { field: 'title', contains: '!!!' }],

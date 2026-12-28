@@ -10,7 +10,9 @@ import type { Accent, ThemeChoice } from './themes'
 /** `other`: added by the user from a program on this PC. */
 export type StoreId = SyncedStore | 'other'
 /** The stores that the app imports from. */
-export type SyncedStore = 'steam' | 'epic' | 'xbox'
+export type SyncedStore = 'steam' | 'epic' | 'xbox' | 'gog' | 'ubisoft' | 'ea' | 'battlenet'
+/** Stores where the user can sign in, on the store's own page, to see games that are not installed. */
+export type AccountStore = Extract<SyncedStore, 'gog' | 'ubisoft' | 'ea' | 'battlenet'>
 
 /**
  * owned: in the user's account library.
@@ -36,7 +38,11 @@ export interface Game {
   /** `${store}:${storeGameId}`, for example `steam:570`. Stable across syncs. */
   id: string
   store: StoreId
-  /** Steam appid, Epic appName, Microsoft Store product id (package family name if unknown), or a made-up one for an added game. */
+  /**
+   * Steam appid, Epic appName, Microsoft Store product id (package family name if unknown), GOG product id, EA offer id,
+   * Battle.net's code for the game, or a made-up one for an added game. For Ubisoft it comes from the title, because its
+   * programs and its website use different ids.
+   */
   storeGameId: string
   title: string
   access: Access
@@ -78,8 +84,13 @@ export interface Game {
     applicationId?: string
     epicNamespace?: string
     epicCatalogItemId?: string
-    /** The program of an added game. */
+    /** The program of an added or GOG game. */
     exe?: string
+    /** What the program of a GOG game is started with, and in which folder. */
+    args?: string
+    folder?: string
+    /** Ubisoft Connect's number for an installed game. */
+    ubisoftId?: string
     /** The same game on Steam, where an added game has its details from. */
     steamAppId?: string
   }
@@ -186,6 +197,8 @@ export interface Settings {
   minimiseToTray?: boolean
   /** Show and update the Game Pass catalogue. Its games on this PC always show. Missing means yes. */
   gamePassCatalogue?: boolean
+  /** Stores the user has turned off. Their data stays. Missing means none. */
+  hiddenStores?: SyncedStore[]
   /** Play a short clip from the trailer above a game's details. Missing means yes. */
   animatedArt?: boolean
   /** Look on GitHub for a new version of this app. Missing means yes. */
@@ -345,6 +358,10 @@ export interface LibraryApi {
   setSteamApiKey(key: string): Promise<Result>
   /** Deletes the saved key and the online Steam library. */
   disconnectSteam(): Promise<Result>
+  /** Opens the store's own sign-in page and resolves when the user is done or has closed it. */
+  connectStore(store: AccountStore): Promise<Result>
+  /** Deletes the saved sign-in and the online library of that store. */
+  disconnectStore(store: AccountStore): Promise<Result>
   /** Returns an unsubscribe function. */
   onSnapshot(listener: (snapshot: LibrarySnapshot) => void): () => void
 }
@@ -354,7 +371,9 @@ export interface Provider {
   store: SyncedStore
   isLauncherInstalled(): Promise<boolean>
   scanInstalled(): Promise<InstalledGame[]>
-  /** Returns null when there is no source yet: no Steam key, or no Epic launcher list. */
+  /** Where the store's launcher is on this PC. Only for stores that need its program itself. */
+  launcherPath?(): Promise<string | undefined>
+  /** Returns null when there is no source yet: no Steam key, no Epic launcher list, or no sign-in. */
   fetchLibrary(settings: Pick<Settings, 'market' | 'language'>): Promise<LibraryGame[] | null>
   /** The name of a game's page in the store, by the id that the store groups it under. */
   pageName?(namespace: string): Promise<string | undefined>
