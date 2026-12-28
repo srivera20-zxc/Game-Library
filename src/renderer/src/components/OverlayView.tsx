@@ -8,7 +8,9 @@ const Separator = { line: 'ov-line', dot: 'ov-dot', none: '' }
 
 export function OverlayView({ config: { groups, metrics, look, stacked }, sample }: { config: Pick<OverlayConfig, 'groups' | 'metrics' | 'look' | 'stacked'>; sample: Sample | undefined }) {
   // Without frame generation, every frame is a real one. A group with nothing else goes with its title.
-  const shown = groups.map((group) => (sample?.generating ? group : { ...group, show: group.show.filter((metric) => metric !== 'real') })).filter(({ show }) => show.length > 0)
+  // Most PCs have no program that reads the processor's temperature, and a dash would only take up space.
+  const empty = (metric: Metric): boolean => (metric === 'real' && !sample?.generating) || (metric === 'cpuTemp' && sample !== undefined && sample.values.cpuTemp === undefined)
+  const shown = groups.map((group) => ({ ...group, show: group.show.filter((metric) => !empty(metric)) })).filter(({ show }) => show.length > 0)
   if (shown.length === 0) return null
   const style = {
     '--ov-size': `${look.size}px`, '--ov-radius': `${look.radius}px`, '--ov-background': fade(look.background, look.opacity), '--ov-text': look.text, '--ov-text-opacity': look.textOpacity / 100

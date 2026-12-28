@@ -1,11 +1,11 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { OverlayConfig, OverlayState } from '../../../shared/overlay'
-import type { SourceCheck, SourceFix } from '../../../shared/sources'
+import type { Need, SourceCheck, SourceFix } from '../../../shared/sources'
 import type { LibraryApi } from '../../../shared/types'
 import { advise, NEED_NAMES, needsOf, type Advice, type Report } from '../source-advice'
 import type { Run } from '../useLibrary'
 import '../overlay-sources.css'
-import { Icon } from './Icon'
+import { Icon, type IconName } from './Icon'
 
 const TITLE_ID = 'overlay-sources'
 /** After a button, because a program needs a moment to start and Windows may ask something first. */
@@ -13,6 +13,8 @@ const LOOK_AGAIN_MS = [1500, 4000, 8000, 15_000, 30_000]
 const FIXES: Record<SourceFix, string> = {
   startAfterburner: 'Start MSI Afterburner', startRivatuner: 'Start RivaTuner', getAfterburner: 'Get MSI Afterburner', getRivatuner: 'Get RivaTuner', allowRecording: 'Allow recording'
 }
+
+const ICONS: Record<Need, IconName> = { frames: 'gauge', latency: 'clock', gpu: 'card', cpuHeat: 'heat' }
 
 /** The warning and the card show the same answer, so the PC is looked at once for both. */
 interface Looked {
@@ -79,37 +81,55 @@ export function OverlaySources({ api, state, run, config }: SourcesProps) {
 
 /** `report` is missing until the first look at the PC is done. */
 export function SourcesCard({ report, busy, onFix, onCheck }: { report: Report | undefined; busy?: SourceFix; onFix: (fix: SourceFix) => void; onCheck: () => void }) {
-  const count = report?.problems.length ?? 0
-  const advice = ({ id, title, why, steps, fixes }: Advice, problem: boolean) => (
-    <li key={id} className={problem ? 'src-problem' : 'src-option'}>
-      <h3>{problem && <Icon name="warning" />}{title}</h3>
+  const act = (fixes: SourceFix[], first: string) => fixes.map((name, i) => (
+    <button key={name} type="button" className={`button ${i === 0 ? first : ''}`} disabled={busy !== undefined} onClick={() => onFix(name)}>{busy === name ? 'Waiting for Windows…' : FIXES[name]}</button>
+  ))
+  const steps = (list: string[]) => <ol>{list.map((step) => <li key={step}>{step}</li>)}</ol>
+  const problem = ({ id, steps: list, fixes }: Advice) => (
+    <div key={id} className="src-advice">
+      {steps(list)}
+      {fixes.length > 0 && <div className="src-actions">{act(fixes, 'primary')}</div>}
+    </div>
+  )
+  const option = ({ id, title, why, steps: list, fixes }: Advice) => (
+    <details key={id} className="src-advice">
+      <summary>{title}</summary>
       <p>{why}</p>
-      <ol>{steps.map((step) => <li key={step}>{step}</li>)}</ol>
-      {(fixes.length > 0 || problem) && (
-        <div className="src-actions">
-          {fixes.map((name, i) => <button key={name} type="button" className={`button ${problem && i === 0 ? 'primary' : ''}`} disabled={busy !== undefined} onClick={() => onFix(name)}>{busy === name ? 'Waiting for Windows…' : FIXES[name]}</button>)}
-          {problem && <button type="button" className="button" onClick={onCheck}>Check again</button>}
-        </div>
-      )}
-    </li>
+      {steps(list)}
+      {fixes.length > 0 && <div className="src-actions">{act(fixes, '')}</div>}
+    </details>
   )
   return (
     <section className="card" aria-labelledby={TITLE_ID}>
-      <h2 id={TITLE_ID} tabIndex={-1}>Where the numbers come from</h2>
-      <p className="card-text" role="status">
-        {report?.summary ?? 'Looking at this PC…'}
-      </p>
-      {report && count > 0 && <ul className="src-list">{report.problems.map((one) => advice(one, true))}</ul>}
-      {report && !report.known && count === 0 && <button type="button" className="button src-again" onClick={onCheck}>Check again</button>}
+      <div className="card-head">
+        <div>
+          <h2 id={TITLE_ID} tabIndex={-1}>Where the numbers come from</h2>
+          <p className="card-text" role="status">{report?.summary ?? 'Looking at this PC…'}</p>
+        </div>
+        {report && <button type="button" className="button compact" onClick={onCheck}><Icon name="sync" />Check again</button>}
+      </div>
       {report && (
-        <details className="src-details">
-          <summary>{report.options.length > 0 ? 'Sources and extras' : 'Sources'}</summary>
-          <dl className="src-rows">
-            {report.rows.map(({ need, state, text }) => <div key={need} data-state={state}><dt>{NEED_NAMES[need]}</dt><dd>{text}</dd></div>)}
-          </dl>
-          {report.options.length > 0 && <ul className="src-list">{report.options.map((one) => advice(one, false))}</ul>}
-          {count === 0 && report.known && <button type="button" className="button src-again" onClick={onCheck}>Check again</button>}
-        </details>
+        <ul className="src-rows">
+          {report.rows.map(({ need, state, label, source, about }) => {
+            // One cause of two missing numbers is explained at the first.
+            const here = (list: Advice[]) => list.filter(({ needs }) => needs[0] === need)
+            const wrong = report.problems.some(({ needs }) => needs.includes(need))
+            const shared = [...report.problems, ...report.options].find(({ needs }) => needs.indexOf(need) > 0)
+            return (
+              <li key={need} className="src-row" data-state={wrong ? 'problem' : state}>
+                <span className="src-icon"><Icon name={ICONS[need]} /></span>
+                <div className="src-main">
+                  <h3>{NEED_NAMES[need]}</h3>
+                  <p className="src-from">{source}</p>
+                  <p>{shared ? `The steps under ${NEED_NAMES[shared.needs[0]!].toLowerCase()} bring this back too.` : (here(report.problems)[0]?.why ?? about)}</p>
+                </div>
+                <span className="src-state"><Icon name={wrong ? 'warning' : state === 'ok' ? 'check' : state === 'none' ? 'plus' : state === 'waiting' ? 'clock' : 'check'} />{label}</span>
+                {here(report.problems).map(problem)}
+                {here(report.options).map(option)}
+              </li>
+            )
+          })}
+        </ul>
       )}
     </section>
   )

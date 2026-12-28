@@ -12,3 +12,9 @@ it('shows the real frame rate only while frames are generated, and leaves nothin
   expect(line(['fps', 'real', 'low'], false)).toBe('FPS: 118 1% 87 CPU: 38 %')
   expect(line(['real'], false)).toBe('CPU: 38 %')
 })
+
+it('leaves out a processor temperature that nothing on the PC can read', () => {
+  const { cpuTemp: _, ...values } = EXAMPLE.values
+  const html = renderToStaticMarkup(createElement(OverlayView, { config: { ...DEFAULT_OVERLAY, groups: showOnly(DEFAULT_GROUPS, { cpu: ['cpu', 'cpuTemp'] }) }, sample: { ...EXAMPLE, values } }))
+  expect(html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()).toBe('CPU: 38 %')
+})

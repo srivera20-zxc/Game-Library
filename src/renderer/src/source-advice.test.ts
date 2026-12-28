@@ -18,11 +18,17 @@ it('is quiet on a PC with everything, and about RivaTuner only offers', () => {
 
 describe('the processor temperature', () => {
   it('has one way out for each state of the programs', () => {
-    expect(brief(pc('allowed'), undefined)).toEqual([[HEAT, 'getAfterburner']])
     expect(brief(pc('allowed', { afterburner: 'closed' }), undefined)).toEqual([[HEAT, 'startAfterburner']])
     expect(brief(pc('allowed', { coretemp: 'running' }), undefined)).toEqual([])
     expect(advise(pc('allowed', { afterburner: 'silent' }), undefined).problems[0]!.steps.join()).toContain('tick “CPU temperature”')
     expect(advise(pc('allowed', { hwinfo: 'closed' }), undefined).problems[0]!.steps.join()).toContain('Shared Memory Support')
+  })
+  it('is only an offer on a PC with none of the programs, as most are', () => {
+    const { problems, options, summary, rows } = advise(pc('allowed'), live({ cpuHeat: { state: 'none' } }))
+    expect(problems).toEqual([])
+    expect(options.map(({ title, fixes }) => [title, ...fixes])).toContainEqual(['Show processor temperature', 'getAfterburner'])
+    expect(summary).toContain('all set')
+    expect(rows[3]).toMatchObject({ need: 'cpuHeat', label: 'Not set up', about: expect.stringMatching(/^Optional\./) })
   })
   it('believes the overlay more than the list of programs', () => {
     const check = pc('allowed', { hwinfo: 'running' })
@@ -55,9 +61,9 @@ describe('recording', () => {
 it('says that numbers come in only when the overlay hears them', () => {
   const check = pc('allowed', { hwinfo: 'running' })
   const ok = { state: 'ok' } as const
-  expect(advise(check, undefined).summary).toBe('This PC has what your numbers need.')
-  expect(advise(check, live({ frames: ok })).summary).toBe('This PC has what your numbers need.')
-  expect(advise(check, { frames: ok, latency: ok, gpu: ok, cpuHeat: ok }).summary).toBe('All the numbers you show are coming in.')
+  expect(advise(check, undefined).summary).toContain('all set')
+  expect(advise(check, live({ frames: ok })).summary).toContain('all set')
+  expect(advise(check, { frames: ok, latency: ok, gpu: ok, cpuHeat: ok }).summary).toBe('Your numbers are coming in.')
 })
 
 it('warns only about numbers that the user shows', () => {
@@ -65,7 +71,7 @@ it('warns only about numbers that the user shows', () => {
   expect(needs).toEqual(['frames'])
   const { problems, options } = advise(pc('allowed'), undefined, needs)
   expect(problems).toEqual([])
-  expect(options.map(({ title }) => title)).toContain(HEAT)
+  expect(options.map(({ title }) => title)).toContain('Show processor temperature')
 })
 
 it('does not guess when the PC could not be looked at', () => {

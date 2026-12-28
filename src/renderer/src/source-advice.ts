@@ -4,20 +4,31 @@ import { NEEDS, type LiveSources, type Need, type SourceCheck, type SourceFix, t
 
 export const NEED_NAMES: Record<Need, string> = { frames: 'Frame rate', latency: 'Latency', gpu: 'Graphics card', cpuHeat: 'Processor temperature' }
 
+/** Short, because the line below it explains. */
 const SOURCES: Record<SourceName, string> = {
-  rivatuner: 'RivaTuner Statistics Server',
-  presentmon: 'Windows’ own record of the frames',
-  reflex: 'the game itself, through NVIDIA Reflex',
-  estimate: 'an estimate, marked with ≈',
-  nvidia: 'the NVIDIA driver',
+  rivatuner: 'RivaTuner',
+  presentmon: 'Built in',
+  reflex: 'The game itself',
+  estimate: 'Built-in estimate',
+  nvidia: 'NVIDIA driver',
   afterburner: 'MSI Afterburner',
   windows: 'Windows',
   hwinfo: 'HWiNFO',
   coretemp: 'Core Temp'
 }
 
+/** What a source means for the user. */
+const ABOUT: Record<Need, Partial<Record<SourceName, string>>> = {
+  frames: { rivatuner: 'Times every frame inside the game. Nothing is more exact.', presentmon: 'Works in every game, about half a second behind.' },
+  latency: { reflex: 'Measured with NVIDIA Reflex.', presentmon: 'The game reports it.', estimate: 'Worked out from the frames, and marked with ≈ in the overlay.' },
+  gpu: { nvidia: 'Gives every number, also power and fan speed.', afterburner: 'Gives every number that your card has.', windows: 'Use, temperature, speed and memory. No power or fan speed.' },
+  cpuHeat: { afterburner: 'Shares it while it is open.', hwinfo: 'Shares it while it is open.', coretemp: 'Shares it while it is open.' }
+}
+
 export interface Advice {
   id: 'recording' | 'signOut' | 'noFrames' | 'noLatency' | 'afterburner' | 'heatSetting' | 'hwinfo' | 'coretemp' | 'gpu' | 'gpuMore' | 'rivatuner' | 'unknown'
+  /** The numbers that it brings back or improves. */
+  needs: Need[]
   title: string
   /** One sentence. */
   why: string
@@ -28,7 +39,10 @@ export interface Advice {
 export interface Row {
   need: Need
   state: SourceHealth['state']
-  text: string
+  /** A word or two for the state. */
+  label: string
+  source: string
+  about: string
 }
 
 export interface Report {
@@ -64,7 +78,13 @@ function expected(need: Need, { programs, recording }: SourceCheck): SourceHealt
   return from ? { state: 'ok', from } : { state: 'none' }
 }
 
-const EXPECTED: Partial<Record<Need, string>> = { latency: 'From the game itself, or an estimate from the frames.', gpu: 'From its driver, or from Windows.' }
+/** Which source it will be shows only in a game. */
+const EXPECTED: Partial<Record<Need, [source: string, about: string]>> = {
+  latency: ['The game, or an estimate', 'Many games report it. For the others it is worked out from the frames.'],
+  gpu: ['Your graphics driver', 'Windows helps out when the driver does not answer.']
+}
+/** Without any program that reads it. */
+const NO_HEAT = 'Optional. Windows does not share it, so it needs a free program. Everything else works without one.'
 
 const RECORDING = {
   why: 'Windows does not let your account record frame times.',
@@ -76,7 +96,7 @@ const RECORDING = {
 }
 
 /** What to do about a need without numbers. */
-function solve(need: Need, { programs, recording }: SourceCheck, framesArrive = false): Omit<Advice, 'title'> {
+function solve(need: Need, { programs, recording }: SourceCheck, framesArrive = false): Omit<Advice, 'title' | 'needs'> {
   const { afterburner, rivatuner, hwinfo, coretemp } = programs
   if (need === 'gpu') return { id: 'gpu', why: 'Neither the driver nor Windows gives any numbers for it.', steps: ['Install the newest driver from the maker of your graphics card.', 'Restart the PC.'], fixes: [] }
   if (need === 'frames' || need === 'latency') {
@@ -111,7 +131,7 @@ function solve(need: Need, { programs, recording }: SourceCheck, framesArrive = 
     steps: [`Open ${closed} from the Start menu, and keep it open while you play.`, ...(hwinfo === 'closed' ? ['In HWiNFO, tick “Shared Memory Support” in Settings, General / User Interface, and open Sensors.'] : [])], fixes: []
   }
   return {
-    id: 'afterburner', why: 'Windows gives this number to no normal program, so it needs a free program that reads it.',
+    id: 'afterburner', why: 'MSI Afterburner is free and reads it on most PCs.',
     steps: ['Choose Get MSI Afterburner. It opens MSI’s own page. Other sites offer false copies.', 'Install it and open it. It works with every brand of graphics card.', 'In its Settings, Monitoring, tick “CPU temperature” and choose OK.', 'HWiNFO and Core Temp work too, if you have one of them.'], fixes: ['getAfterburner']
   }
 }
@@ -124,43 +144,50 @@ export function advise(check: SourceCheck | undefined, live: LiveSources | undef
     const heard = live?.[need]
     return heard && heard.state !== 'waiting' ? heard : check ? expected(need, check) : { state: 'waiting' }
   }
+  /** Most people have none of these programs, and nothing is wrong with their PC. */
+  const noHeat = check !== undefined && (['afterburner', 'hwinfo', 'coretemp'] as const).every((program) => check.programs[program] === 'missing')
+  const optional = (need: Need): boolean => !shown.includes(need) || (need === 'cpuHeat' && noHeat)
   const rows = NEEDS.map((need): Row => {
     const { state, from } = health(need)
-    const text = state === 'none' ? 'No numbers now.' : state === 'waiting' ? 'Not known yet.' : from ? `From ${SOURCES[from]}${need === 'latency' && from === 'reflex' && state === 'limited' ? ', up to the end of the graphics card’s work, so without the way to the screen' : ''}.` : (EXPECTED[need] ?? 'Ready.')
-    return { need, state, text }
+    if (state === 'waiting') return { need, state, label: 'Waiting', source: 'Not known yet', about: check ? 'It shows when a game is in front.' : 'The app could not look at this PC.' }
+    if (state === 'none') return { need, state, label: optional(need) ? 'Not set up' : 'Needs a fix', source: optional(need) ? 'No source yet' : 'No numbers', about: need === 'cpuHeat' && noHeat ? NO_HEAT : '' }
+    const heard = live?.[need].state === state
+    const label = state === 'limited' ? (from === 'estimate' ? 'Estimate' : 'Basic') : heard ? 'Working' : 'Ready'
+    const [source, about] = from ? [SOURCES[from], need === 'latency' && from === 'reflex' && state === 'limited' ? 'Measured with NVIDIA Reflex, without the last step to your screen.' : (ABOUT[need][from] ?? '')] : (EXPECTED[need] ?? ['Ready', ''])
+    return { need, state, label, source, about }
   })
 
   // One cause can take away several numbers, and needs its steps only once.
   const gather = (needs: Need[]): Advice[] => {
-    const causes = new Map<string, { needs: Need[]; advice: Omit<Advice, 'title'> }>()
+    const causes = new Map<string, { needs: Need[]; advice: Omit<Advice, 'title' | 'needs'> }>()
     for (const need of needs) {
-      const advice: Omit<Advice, 'title'> = check ? solve(need, check, health('frames').state !== 'none') : { id: 'unknown', why: 'The app could not see which programs are open on this PC.', steps: ['Choose Check again.', 'If that does not help, restart Game Library.'], fixes: [] }
+      const advice: Omit<Advice, 'title' | 'needs'> = check ? solve(need, check, health('frames').state !== 'none') : { id: 'unknown', why: 'The app could not see which programs are open on this PC.', steps: ['Choose Check again.', 'If that does not help, restart Game Library.'], fixes: [] }
       const known = causes.get(advice.id)
       if (known) known.needs.push(need)
       else causes.set(advice.id, { needs: [need], advice })
     }
-    return [...causes.values()].map(({ needs: with_, advice }) => ({ ...advice, title: `${together(with_.map((need) => NEED_NAMES[need]))} cannot be read` }))
+    return [...causes.values()].map(({ needs: with_, advice }) => ({ ...advice, needs: with_, title: with_.every(optional) ? `Show ${together(with_.map((need) => NEED_NAMES[need])).replace(/^./, (first) => first.toLowerCase())}` : `${together(with_.map((need) => NEED_NAMES[need]))} cannot be read` }))
   }
   const missing = NEEDS.filter((need) => health(need).state === 'none')
-  const problems = gather(missing.filter((need) => shown.includes(need)))
-  const options = gather(missing.filter((need) => !shown.includes(need))).filter(({ id }) => !problems.some((problem) => problem.id === id))
+  const problems = gather(missing.filter((need) => !optional(need)))
+  const options = gather(missing.filter(optional)).filter(({ id }) => !problems.some((problem) => problem.id === id))
   const count = problems.length
-  const heard = shown.every((need) => live && live[need].state !== 'waiting')
+  const heard = shown.filter((need) => !optional(need)).every((need) => live && live[need].state !== 'waiting')
   const summary = count > 0 ? (count === 1 ? 'One thing needs your attention.' : `${count} things need your attention.`)
-    : heard ? 'All the numbers you show are coming in.'
-    : check ? 'This PC has what your numbers need.' : 'The app could not look at the programs on this PC. Choose Check again.'
+    : heard ? 'Your numbers are coming in.'
+    : check ? 'You’re all set. There is nothing you have to install.' : 'The app could not look at the programs on this PC. Choose Check again.'
   if (!check) return { known: false, summary, rows, problems, options }
 
   const { programs, recording } = check
   const has = (id: Advice['id']) => [...problems, ...options].some((advice) => advice.id === id)
   if (programs.rivatuner !== 'running' && (health('frames').from === 'presentmon' || health('latency').from === 'estimate')) options.push({
-    id: 'rivatuner', title: 'The fastest frame rate, with RivaTuner', why: 'Everything works without it. While RivaTuner Statistics Server is open, the frame rate comes sooner, games with NVIDIA Reflex give their own latency, and the real frame rate shows with DLSS frame generation.',
+    id: 'rivatuner', needs: ['frames'], title: 'Get an even faster frame rate', why: 'Everything works without it. While RivaTuner Statistics Server is open, the frame rate comes sooner, games with NVIDIA Reflex give their own latency, and the real frame rate shows with DLSS frame generation.',
     steps: programs.rivatuner === 'closed' ? ['Choose Start RivaTuner, and Yes when Windows asks.'] : ['Choose Get RivaTuner. It opens Guru3D, the only real place for it.', 'Install it, and keep it open while you play.'],
     fixes: [programs.rivatuner === 'closed' ? 'startRivatuner' : 'getRivatuner']
   })
-  if (health('latency').state === 'limited' && recording !== 'allowed' && !has('recording') && !has('signOut')) options.push({ ...solve('latency', check), title: 'Latency in every game', why: `Now only games with NVIDIA Reflex show it. ${recording === 'signOut' ? 'Sign in again to see it in the others.' : RECORDING.why}` })
+  if (health('latency').state === 'limited' && recording !== 'allowed' && !has('recording') && !has('signOut')) options.push({ ...solve('latency', check), needs: ['latency'], title: 'Get latency in every game', why: `Now only games with NVIDIA Reflex show it. ${recording === 'signOut' ? 'Sign in again to see it in the others.' : RECORDING.why}` })
   if (health('gpu').from === 'windows' && programs.afterburner !== 'running' && programs.afterburner !== 'silent' && !has('afterburner')) options.push({
-    id: 'gpuMore', title: 'Power and fan speed of the graphics card', why: 'Windows does not give these two. MSI Afterburner does, for most cards.',
+    id: 'gpuMore', needs: ['gpu'], title: 'Get power and fan speed too', why: 'Windows does not give these two. MSI Afterburner does, for most cards.',
     steps: programs.afterburner === 'closed' ? ['Choose Start MSI Afterburner, and Yes when Windows asks.'] : ['Choose Get MSI Afterburner. It opens MSI’s own page. Other sites offer false copies.', 'Install it, and keep it open while you play.'],
     fixes: [programs.afterburner === 'closed' ? 'startAfterburner' : 'getAfterburner']
   })

@@ -186,7 +186,7 @@ Syncing uses PowerShell too, apart from HDR: the app asks it for the list of ins
 - **1% low** is about the frames on the screen, as the frame rate is, so you can compare the two. Generated frames count together with the real one that they came with.
 - **Latency** is the time from a click until its frame is on the screen, without the mouse and the screen themselves. It comes from the game itself or from NVIDIA Reflex, through RivaTuner, in games that have it. In others it is an estimate, marked with ≈. When the game does not say when the click came, the app adds the average wait for the next frame, which is half a frame.
 - **The graphics card** is read through NVIDIA's own tool, MSI Afterburner or Windows, so AMD and Intel cards work too. Windows gives no power or fan speed.
-- **The processor's temperature** comes from MSI Afterburner, HWiNFO or Core Temp, one of which must be open, because Windows gives none to normal programs.
+- **The processor's temperature** comes from MSI Afterburner, HWiNFO or Core Temp, one of which must be open, because Windows gives none to normal programs. Without one, the overlay leaves this number out and everything else works.
 - **Where the numbers come from**, on the overlay page, shows the source of each number, and steps for one that is missing.
 - **Layouts** keep how the overlay looks and where it is under a name. You can copy one as text to share it.
 - This app loads nothing into the game, and nothing is measured while the overlay is off. It cannot show above a game in exclusive full screen, so choose borderless there.
