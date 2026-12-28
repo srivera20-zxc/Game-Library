@@ -312,7 +312,7 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var
 .settings-inner { max-width: 780px; padding: var(--space-4) var(--space-5) var(--space-6); }
 .settings-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-4); }
 .settings-head .search { width: 260px; }
-.categories { display: grid; gap: var(--space-2); }
+.categories { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .category { background: var(--surface); border-radius: 10px; }
 .category-head { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 56px; padding: var(--space-2) var(--space-4) var(--space-2) var(--space-3); border-radius: 10px; font-size: var(--body); font-weight: 400; }
 .category-head:hover:enabled { background: var(--raised); }

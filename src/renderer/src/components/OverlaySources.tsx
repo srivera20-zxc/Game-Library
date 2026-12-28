@@ -6,8 +6,8 @@ import { advise, NEED_NAMES, needsOf, type Advice, type Report } from '../source
 import type { Run } from '../useLibrary'
 import '../overlay-sources.css'
 import { Icon, type IconName } from './Icon'
+import { Category } from './SettingsParts'
 
-const TITLE_ID = 'overlay-sources'
 /** After a button, because a program needs a moment to start and Windows may ask something first. */
 const LOOK_AGAIN_MS = [1500, 4000, 8000, 15_000, 30_000]
 const FIXES: Record<SourceFix, string> = {
@@ -67,7 +67,7 @@ export function OverlaySources({ api, state, run, config }: SourcesProps) {
   }, [api, acted])
   // A button that worked goes away, and the keyboard would start again at the top of the page.
   useEffect(() => {
-    if (acted > 0 && document.activeElement === document.body) document.getElementById(TITLE_ID)?.focus({ preventScroll: true })
+    if (acted > 0 && document.activeElement === document.body) document.querySelector<HTMLElement>('[aria-controls="sources-body"]')?.focus({ preventScroll: true })
   }, [acted, check])
   const fix = async (name: SourceFix) => {
     setBusy(name)
@@ -100,12 +100,9 @@ export function SourcesCard({ report, busy, onFix, onCheck }: { report: Report |
     </details>
   )
   return (
-    <section className="card" aria-labelledby={TITLE_ID}>
-      <div className="card-head">
-        <div>
-          <h2 id={TITLE_ID} tabIndex={-1}>Where the numbers come from</h2>
-          <p className="card-text" role="status">{report?.summary ?? 'Looking at this PC…'}</p>
-        </div>
+    <Category id="sources" title="Where the numbers come from" icon="info" warn={(report?.problems.length ?? 0) > 0} summary={!report ? 'Looking' : report.problems.length > 0 ? (report.problems.length === 1 ? '1 needs a fix' : `${report.problems.length} need a fix`) : report.known ? 'All set' : ''}>
+      <div className="part ov-layouts-head">
+        <p role="status">{report?.summary ?? 'Looking at this PC…'}</p>
         {report && <button type="button" className="button compact" onClick={onCheck}><Icon name="sync" />Check again</button>}
       </div>
       {report && (
@@ -131,23 +128,18 @@ export function SourcesCard({ report, busy, onFix, onCheck }: { report: Report |
           })}
         </ul>
       )}
-    </section>
+    </Category>
   )
 }
 
 /** For the top of the page. Nothing while all is well, or while the overlay is off and its shortcut too. */
-export function SourceWarning({ api, state, config }: { api: LibraryApi; state: OverlayState | undefined; config: OverlayConfig }) {
+export function SourceWarning({ api, state, config, onShow }: { api: LibraryApi; state: OverlayState | undefined; config: OverlayConfig; onShow: () => void }) {
   const { done, check } = useLooked(api, state)
   const wanted = done && (state?.on || config.enabled)
-  return <WarningLine problems={wanted ? advise(check, state?.sources, needsOf(config.groups)).problems : []} />
+  return <WarningLine problems={wanted ? advise(check, state?.sources, needsOf(config.groups)).problems : []} onShow={onShow} />
 }
 
-export function WarningLine({ problems: [first, ...others] }: { problems: Advice[] }) {
-  const show = () => {
-    const title = document.getElementById(TITLE_ID)
-    title?.parentElement?.scrollIntoView({ block: 'start' })
-    title?.focus({ preventScroll: true })
-  }
+export function WarningLine({ problems: [first, ...others], onShow }: { problems: Advice[]; onShow: () => void }) {
   // The box for the message is always there, or a screen reader would not say it.
   return (
     <div role="status">
@@ -155,7 +147,7 @@ export function WarningLine({ problems: [first, ...others] }: { problems: Advice
         <div className="src-warning">
           <Icon name="warning" />
           <p><strong>{first.title}.</strong> {first.why}{others.length > 0 && ` And ${others.length} more.`}</p>
-          <button type="button" className="button" onClick={show}>How to fix it</button>
+          <button type="button" className="button" onClick={onShow}>How to fix it</button>
         </div>
       )}
     </div>

@@ -44,12 +44,13 @@ interface Props {
   /** The parts that the user opened or closed. */
   folds?: Record<string, boolean>
   onFold?: (id: string, open: boolean) => void
+  onOverlay?: () => void
   onChangelog: () => void
   onUpdate: () => void
 }
 type PartProps = Pick<Props, 'api' | 'snapshot' | 'pending' | 'run'>
 
-export function Settings({ api, snapshot, pending, now, run, theme, folds = {}, onFold = () => undefined, onChangelog, onUpdate }: Props) {
+export function Settings({ api, snapshot, pending, now, run, theme, folds = {}, onFold = () => undefined, onOverlay, onChangelog, onUpdate }: Props) {
   const [search, setSearch] = useState('')
   const query = search.trim()
   const { settings, statuses, userData } = snapshot
@@ -68,7 +69,7 @@ export function Settings({ api, snapshot, pending, now, run, theme, folds = {}, 
             <input type="search" className="settings-search" aria-label="Search settings" placeholder="Search settings" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape' && search) { event.preventDefault(); setSearch('') } }} />
           </div>
         </div>
-        <PageContext value={{ query, isOpen: (id) => folds[id] === true, onFold }}>
+        <PageContext value={{ area: 'settings', query, isOpen: (id) => folds[id] === true, onFold }}>
           <div className={`categories ${query ? 'searching' : ''}`}>
             <Category id="appearance" title="Appearance" icon="palette" summary={settings.theme === 'system' ? 'Matches Windows' : THEMES[settings.theme ?? 'graphite'].name}>
               <Appearance api={api} settings={settings} shown={theme} run={run} />
@@ -86,6 +87,12 @@ export function Settings({ api, snapshot, pending, now, run, theme, folds = {}, 
             <Category id="play" title="While you play" icon="play" summary={`Focus mode ${settings.focusMode ? 'on' : 'off'} · HDR ${usesHdr ? 'in use' : 'not used'}`}>
               <Focus {...more} />
               <Hdr {...more} />
+              <Part words="performance overlay fps frame rate latency temperature">
+                <div className="switch-row">
+                  <div><h3>Performance overlay</h3><p>Has its own page, also in the sidebar.</p></div>
+                  <button type="button" className="button" onClick={onOverlay}>Open</button>
+                </div>
+              </Part>
             </Category>
             <Category id="time" title="Playtime and length" icon="clock" summary={settings.countPlaytime === false ? 'Not counting' : 'Counting'}>
               <Playtime {...more} />

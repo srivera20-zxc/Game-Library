@@ -527,9 +527,9 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         onDelete={(target) => setDialog({ kind: 'delete', collection: target })}
       />
       {page === 'overlay' ? (
-        <OverlayEditor api={api} snapshot={snapshot} run={run} />
+        <OverlayEditor folds={prefs.folds} onFold={fold} api={api} snapshot={snapshot} run={run} />
       ) : page === 'settings' ? (
-        <Settings folds={prefs.folds} onFold={fold} api={api} snapshot={snapshot} pending={pending} now={now} run={run} theme={theme} onUpdate={() => setDialog({ kind: 'update' })} onChangelog={() => setDialog({ kind: 'changelog' })} />
+        <Settings onOverlay={() => setPage('overlay')} folds={prefs.folds} onFold={fold} api={api} snapshot={snapshot} pending={pending} now={now} run={run} theme={theme} onUpdate={() => setDialog({ kind: 'update' })} onChangelog={() => setDialog({ kind: 'changelog' })} />
       ) : (
         <main className="main">
           <Toolbar

@@ -3,11 +3,13 @@ import { Icon, type IconName } from './Icon'
 
 /** What is searched for, and which parts are open. Shared by every part of the page. */
 export interface SettingsPage {
+  /** Keeps what is open on one page apart from the other. */
+  area: 'settings' | 'overlay'
   query: string
   isOpen(id: string): boolean
   onFold(id: string, open: boolean): void
 }
-export const PageContext = createContext<SettingsPage>({ query: '', isOpen: () => false, onFold: () => undefined })
+export const PageContext = createContext<SettingsPage>({ area: 'settings', query: '', isOpen: () => false, onFold: () => undefined })
 const TitleContext = createContext('')
 
 const plain = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
@@ -16,11 +18,11 @@ export const matches = (query: string, text: string): boolean => plain(query).sp
 /** One category. Closed, it is a single line that says how things stand. While searching, only those with a hit show, opened. */
 export function Category({ id, title, icon, summary, words = '', warn = false, children }: { id: string; title: string; icon: IconName; summary?: string; words?: string; warn?: boolean; children: ReactNode }) {
   const page = useContext(PageContext)
-  const open = page.query !== '' || page.isOpen(`settings:${id}`)
+  const open = page.query !== '' || page.isOpen(`${page.area}:${id}`)
   return (
     <section className="category" aria-labelledby={`${id}-title`}>
       <h2>
-        <button type="button" className="category-head" aria-expanded={open} aria-controls={`${id}-body`} disabled={page.query !== ''} onClick={() => page.onFold(`settings:${id}`, !open)}>
+        <button type="button" className="category-head" aria-expanded={open} aria-controls={`${id}-body`} disabled={page.query !== ''} onClick={() => page.onFold(`${page.area}:${id}`, !open)}>
           <span className="category-icon"><Icon name={icon} /></span>
           <span className="category-title" id={`${id}-title`}>{title}</span>
           {summary && <span className={`category-summary ${warn ? 'warn' : ''}`}>{summary}</span>}

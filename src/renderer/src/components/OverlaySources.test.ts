@@ -8,7 +8,7 @@ import { SourcesCard, WarningLine } from './OverlaySources'
 const good: SourceCheck = { programs: { afterburner: 'running', rivatuner: 'running', hwinfo: 'missing', coretemp: 'missing' }, recording: 'allowed' }
 const closed: SourceCheck = { ...good, programs: { ...good.programs, afterburner: 'closed' } }
 const card = (check?: SourceCheck) => renderToStaticMarkup(createElement(SourcesCard, { report: check && advise(check, undefined), onFix: () => undefined, onCheck: () => undefined }))
-const warning = (check: SourceCheck) => renderToStaticMarkup(createElement(WarningLine, { problems: advise(check, undefined).problems }))
+const warning = (check: SourceCheck) => renderToStaticMarkup(createElement(WarningLine, { problems: advise(check, undefined).problems, onShow: () => undefined }))
 
 it('names each source without steps when all is well', () => {
   expect(card(good)).toMatch(/Frame rate<\/h3><p class="src-from">RivaTuner<\/p>.*Processor temperature<\/h3><p class="src-from">MSI Afterburner<\/p>/s)
@@ -27,4 +27,9 @@ it('offers another try in plain sight when the look failed', () => {
 it('claims nothing before it has looked', () => {
   expect(card()).toContain('Looking at this PC')
   expect(card()).not.toContain('src-row')
+})
+
+it('says in its closed line whether something needs a fix', () => {
+  expect(card(good)).toMatch(/category-summary ">All set</)
+  expect(card(closed)).toMatch(/category-summary warn">1 needs a fix</)
 })

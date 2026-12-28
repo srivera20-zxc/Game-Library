@@ -108,7 +108,7 @@ export function parsePrefs(text: string | null): Prefs {
     recentSort: parseSort(saved.recentSort, DEFAULT_PREFS.recentSort),
     view: parseView(saved.view),
     filters: parseFilters(saved.filters),
-    folds: isRecord(saved.folds) ? Object.fromEntries(Object.entries(saved.folds).filter((one): one is [string, boolean] => /^(side|settings|store):[a-z]+$/.test(one[0]) && typeof one[1] === 'boolean')) : {},
+    folds: isRecord(saved.folds) ? Object.fromEntries(Object.entries(saved.folds).filter((one): one is [string, boolean] => /^(side|settings|store|overlay):[a-z]+$/.test(one[0]) && typeof one[1] === 'boolean')) : {},
     steamHintDismissed: saved.steamHintDismissed === true,
     extrasHintDismissed: saved.extrasHintDismissed === true
   }

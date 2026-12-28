@@ -1,17 +1,15 @@
 .src-warning { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-3) 0; padding: var(--space-3); background: var(--surface); border: 1px solid var(--danger); border-radius: var(--radius); }
 .src-warning > p { flex: 1; min-width: 0; }
 .src-warning > .icon { color: var(--danger); }
-.src-rows { display: grid; gap: var(--space-2); margin: var(--space-4) 0 0; padding: 0; list-style: none; }
-.src-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--space-1) var(--space-3); padding: var(--space-3); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); }
-.src-row[data-state='problem'] { border-color: var(--danger); }
-.src-row[data-state='none'] { border-style: dashed; }
+.src-rows { margin: 0; padding: 0; list-style: none; }
+.src-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--space-1) var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--line); }
 .src-icon { display: grid; place-items: center; width: 40px; height: 40px; color: var(--accent); background: var(--raised); border-radius: var(--radius); }
 .src-row:is([data-state='none'], [data-state='waiting']) .src-icon { color: var(--muted); }
 .src-row[data-state='problem'] :is(.src-icon, .src-state) { color: var(--danger); }
 .src-main { min-width: 0; }
 .src-main h3 { margin: 0; font-size: var(--body); font-weight: 400; color: var(--muted); }
 .src-main p { margin: 0; color: var(--muted); max-width: 68ch; }
-.src-main .src-from { font-weight: 600; font-size: var(--large); color: var(--text); }
+.src-main .src-from { font-weight: 600; color: var(--text); }
 .src-state { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); color: var(--muted); background: var(--raised); border-radius: 999px; white-space: nowrap; }
 .src-state .icon { width: 16px; height: 16px; }
 .src-row[data-state='ok'] .src-state { color: var(--accent); }

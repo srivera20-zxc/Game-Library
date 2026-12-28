@@ -10,6 +10,7 @@ import { Dialog, NameDialog } from './Dialog'
 import { Icon } from './Icon'
 import { OverlayView } from './OverlayView'
 import { Menu } from './Popup'
+import { Category } from './SettingsParts'
 
 interface Props {
   api: LibraryApi
@@ -85,15 +86,14 @@ export function Layouts({ api, layouts, history, run, onApply }: Props) {
 
   const full = layouts.length >= LAYOUT_LIMITS.count
   return (
-    <section className="card" aria-labelledby="ov-layouts">
-      <div className="card-head">
-        <h2 id="ov-layouts">Layouts</h2>
+    <Category id="layouts" title="Saved looks" icon="folder" summary={inUse ? `${inUse.name}${isSame(inUse.config, layoutOf(history.now)) ? '' : ', changed'}` : layouts.length > 0 ? `${layouts.length} saved` : 'None yet'}>
+      <div className="part ov-layouts-head">
+        <p>{full ? FULL : layouts.length === 0 ? 'Save how the overlay looks now, and come back to it with one click.' : 'Select one to use it.'}</p>
         <div className="card-actions">
           <button type="button" className="button" disabled={full} onClick={() => setAsking({ kind: 'import' })}>Import</button>
           <button ref={saveButton} type="button" className="button" disabled={full} onClick={() => setAsking({ kind: 'save' })}><Icon name="plus" />Save this look</button>
         </div>
       </div>
-      <p className="card-text">{full ? FULL : layouts.length === 0 ? 'Save how the overlay looks now, and come back to it with one click.' : 'Select one to use it. Drag by the handle to change the order.'}</p>
       {layouts.length > 0 && (
         <ul ref={order.list} className="ov-layouts">
           {(moved ?? layouts).map((layout, at) => {
@@ -138,7 +138,7 @@ export function Layouts({ api, layouts, history, run, onApply }: Props) {
         <ImportDialog onClose={() => setAsking(undefined)}
           onImport={({ name, config }) => { setAsking(undefined); add(name, config, undefined, `Added “${freeLayoutName(name, layouts)}”.`) }} />
       )}
-    </section>
+    </Category>
   )
 }
 
