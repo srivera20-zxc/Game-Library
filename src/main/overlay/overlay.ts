@@ -3,6 +3,8 @@ import { Measurements } from './measure'
 import { NVIDIA, type Card, type FrontWindow, type Helper, type News, type Source, type Sources } from './sources'
 
 export interface OverlayWindow {
+  /** Windows' number for it. */
+  handle: number
   /** `front`: where the game is. Missing: the main display. */
   configure(config: OverlayConfig, front: FrontWindow | undefined): void
   sample(sample: Sample): void
@@ -23,6 +25,9 @@ export interface OverlayOptions {
 
 /** Looks this often at the processor, at the state of the sources, and at least for the game in front. */
 const LOOK_EVERY_MS = 500
+
+/** Between two tries to go above the game. Each one can disturb the mouse in the game, so they become rarer when they do not last. */
+const RAISE_AGAIN_MS = { first: 500, most: 10_000, calm: 30_000 }
 
 /** They fill the screen or draw all the time, and are never the game. */
 const NOT_GAMES = /^(dwm|explorer|chrome|msedge|msedgewebview2|firefox|opera|brave|vivaldi|wallpaper(32|64)|vlc|obs(32|64)|searchhost|startmenuexperiencehost|shellexperiencehost|applicationframehost|lockapp|claude|discord|steamwebhelper|game library|electron)(\.exe)?$/i
@@ -53,6 +58,8 @@ export class Overlay {
   private held: Sample = { values: {} }
   private due = new Map<Metric, number>()
   private front?: FrontWindow
+  private covered = false
+  private raised = { at: -Infinity, wait: 0 }
   /** The game that is measured, and where it was when last in front. */
   private target?: { pid: number; program: string; place: FrontWindow }
   private taken?: string
@@ -139,7 +146,10 @@ export class Overlay {
     this.due.clear()
     this.orders.clear()
     this.front = this.target = this.card = undefined
+    this.covered = false
+    this.raised = { at: -Infinity, wait: 0 }
     this.openWindow()
+    this.order('window', this.window!.handle)
     this.configure()
     this.beat()
     void this.stopping.then(() => {
@@ -152,6 +162,7 @@ export class Overlay {
         sources.helper(mine((news) => this.hear(news)), mine((end) => {
           measured.helper = end
           this.front = undefined
+          this.covered = false
         }), (helper) => {
           this.helper = helper
           for (const order of this.orders.values()) helper.tell(order)
@@ -167,6 +178,7 @@ export class Overlay {
   private hear(news: News): void {
     this.measured.helper = 'running'
     if (news.kind === 'front') this.front = news.front
+    else if (news.kind === 'covered') this.covered = news.covered
     else if (news.kind === 'card') this.useCard(news.card)
     else this.measured.hear(news)
   }
@@ -234,8 +246,7 @@ export class Overlay {
     if (now - this.lookedAt >= LOOK_EVERY_MS - this.every / 2 || pid !== before) {
       this.lookedAt = now
       this.look()
-      // Many games are always on top too, and go above the overlay when they open or change their display mode.
-      this.window?.raise()
+      if (this.covered) this.raise(now)
     }
     if (pid !== before) {
       this.held = { values: {} }
@@ -244,6 +255,14 @@ export class Overlay {
     if (this.refresh(now) && !this.previewing) this.window?.sample(this.held)
     this.configure()
     this.tell()
+  }
+
+  /** Many games are always on top too, and go above the overlay when they open or change their display mode. */
+  private raise(now: number): void {
+    const { at, wait } = this.raised
+    if (now - at < wait) return
+    this.window?.raise()
+    this.raised = { at: now, wait: now - at > RAISE_AGAIN_MS.calm ? RAISE_AGAIN_MS.first : Math.min(wait * 2, RAISE_AGAIN_MS.most) }
   }
 
   private look(): void {

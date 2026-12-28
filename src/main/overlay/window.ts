@@ -4,7 +4,7 @@ import type { OverlayConfig, Sample } from '../../shared/overlay'
 import { OVERLAY_CHANNELS } from './channels'
 import { isAppUrl, OVERLAY_URL } from '../page'
 import type { OverlayWindow } from './overlay'
-import { placeOverlay } from './place'
+import { placeOverlay, roomFor } from './place'
 import type { FrontWindow } from './sources'
 
 const MAX_SIZE = 4000
@@ -38,6 +38,8 @@ export function openOverlayWindow(): OverlayWindow {
   let latest: Sample | undefined
   let front: FrontWindow | undefined
   let size: { width: number; height: number } | undefined
+  let room: number | undefined
+  let placed = ''
   let wanted = false
   let ready = false
 
@@ -47,7 +49,11 @@ export function openOverlayWindow(): OverlayWindow {
   const place = (): void => {
     if (window.isDestroyed() || !config || !size) return
     const display = front ? screen.getDisplayMatching(screen.screenToDipRect(null, front)) : screen.getPrimaryDisplay()
-    window.setBounds(placeOverlay(config, size, display.bounds))
+    room = roomFor(size.width, display.bounds.width, room)
+    const bounds = placeOverlay(config, { width: room, height: size.height }, display.bounds)
+    const key = JSON.stringify(bounds)
+    if (key !== placed) window.setBounds(bounds)
+    placed = key
     // Not before the page has said how large it is.
     if (wanted && !window.isVisible()) {
       window.showInactive()
@@ -70,16 +76,23 @@ export function openOverlayWindow(): OverlayWindow {
   }
   ipcMain.on(OVERLAY_CHANNELS.ready, onReady)
   ipcMain.on(OVERLAY_CHANNELS.size, onSize)
-  screen.on('display-metrics-changed', place)
+  // Windows itself may have moved it.
+  const placeAgain = (): void => {
+    placed = ''
+    place()
+  }
+  screen.on('display-metrics-changed', placeAgain)
   window.once('closed', () => {
     ipcMain.removeListener(OVERLAY_CHANNELS.ready, onReady)
     ipcMain.removeListener(OVERLAY_CHANNELS.size, onSize)
-    screen.removeListener('display-metrics-changed', place)
+    screen.removeListener('display-metrics-changed', placeAgain)
   })
   // Fails when the overlay is closed before the page is there.
   window.loadURL(OVERLAY_URL).catch(() => undefined)
 
   return {
+    // Windows' handles fit in 32 bits.
+    handle: window.getNativeWindowHandle().readUInt32LE(0),
     configure(next, where) {
       config = next
       front = where
@@ -96,7 +109,7 @@ export function openOverlayWindow(): OverlayWindow {
       place()
     },
     raise() {
-      // Does nothing when it is on top already, and never takes the focus.
+      // Never takes the focus.
       if (!window.isDestroyed() && window.isVisible()) window.moveTop()
     },
     close: () => { if (!window.isDestroyed()) window.destroy() }

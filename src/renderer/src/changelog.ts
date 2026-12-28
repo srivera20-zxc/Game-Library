@@ -6,6 +6,12 @@ export interface Release {
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.7.2',
+    changes: [
+      'The performance overlay leaves its window alone while you play. It moved itself to the front twice a second and changed its size with the numbers, which could interrupt dragging with the mouse.'
+    ]
+  },
+  {
     version: '0.7.1',
     changes: [
       'The performance overlay stays on after you restart the PC or the app, until you turn it off yourself.'

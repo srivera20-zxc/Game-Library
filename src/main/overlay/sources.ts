@@ -190,6 +190,8 @@ export interface ReflexFrame {
 /** What the helper says. Its protocol is in native/overlay-helper/Program.cs. */
 export type News =
   | { kind: 'front'; front?: FrontWindow }
+  /** Whether the window in front is above the overlay. */
+  | { kind: 'covered'; covered: boolean }
   | { kind: 'riva'; frames: RivaFrames }
   | { kind: 'reflex'; frame: ReflexFrame }
   | { kind: 'heat'; source?: SourceName; value?: number }
@@ -211,6 +213,8 @@ export function parseNews(line: string): News | undefined {
       const [pid, full, x, y, width, height] = numbers as [number, number, number, number, number, number]
       return { kind, front: { pid, full: full === 1, x, y, width, height } }
     }
+    case 'covered':
+      return whole(1) ? { kind, covered: numbers[0] === 1 } : undefined
     case 'rt': {
       const [, pid, times, program] = /^rt (\d+)((?: \d+)+)\|(.+)$/.exec(line.trimEnd()) ?? []
       if (!pid || !times || !program) return undefined

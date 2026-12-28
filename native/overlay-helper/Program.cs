@@ -3,6 +3,7 @@
 //
 // It writes one line for each piece of news, in UTF-8:
 //   front <pid> <1 when it fills its display> <x> <y> <width> <height>     or `front -`
+//   covered <0 or 1>                             whether the window in front is above the overlay
 //   rt <pid> <frame time in µs> ...|<program>        frames of a game that RivaTuner is in, the oldest first
 //   reflex <pid> <input> <simulation starts> <present starts> <graphics card ends> <frame time>      a new frame, in µs
 //   heat <source> <°C>     or `heat -`               the processor
@@ -11,6 +12,7 @@
 //
 // It hears, also in lines:
 //   game <pid>       the game that is measured, 0 for none
+//   window <handle>  the overlay's own window
 //   pace <ms>        how often to look
 //   cards <0 or 1>   whether to send `gpu`
 //
@@ -22,7 +24,7 @@ using System.Text;
 using System.Threading;
 
 static class Program {
-  static volatile uint game;
+  static volatile uint game, overlay;
   static volatile int pace = 100;
   static volatile bool cards;
 
@@ -34,12 +36,14 @@ static class Program {
     var windowsCards = new Cards();
     long heatAt = 0, cardAt = 0, gpuAt = 0;
     uint cardOf = 0;
-    string front = null, card = null;
+    string front = null, card = null, covered = null;
     try {
       while (true) {
         long now = Environment.TickCount & int.MaxValue;
         var window = Front.Look();
         if (window != front) output.WriteLine(front = window);
+        var above = Front.Covers(overlay) ? "covered 1" : "covered 0";
+        if (above != covered) output.WriteLine(covered = above);
         Rivatuner.Frames(output);
         if (Due(ref heatAt, now, 1000, false)) output.WriteLine(Heat.Line());
         uint pid = game;
@@ -78,6 +82,7 @@ static class Program {
       uint value;
       if (words.Length != 2 || !uint.TryParse(words[1], out value)) continue;
       if (words[0] == "game") game = value;
+      else if (words[0] == "window") overlay = value;
       else if (words[0] == "pace") pace = (int)Math.Max(50, Math.Min(1000, value));
       else if (words[0] == "cards") cards = value == 1;
     }
@@ -96,6 +101,24 @@ static class Front {
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
   [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
   [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr monitor, ref Info info);
+
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window, uint which);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+
+  public static bool Covers(uint overlay) { return Covers(GetForegroundWindow(), overlay); }
+
+  public static bool Covers(IntPtr window, uint overlay) {
+    // Windows' handles fit in 32 bits, also in 64-bit programs.
+    var wanted = new IntPtr((long)overlay);
+    if (overlay == 0 || window == IntPtr.Zero || window == wanted || !IsWindowVisible(wanted)) return false;
+    // Up from the window in front, usually past a few. The order can change on the way, so there is an end to it.
+    for (int i = 0; i < 1000; i++) {
+      window = GetWindow(window, 3);
+      if (window == wanted) return false;
+      if (window == IntPtr.Zero) return true;
+    }
+    return false;
+  }
 
   public static string Look() {
     var window = GetForegroundWindow();

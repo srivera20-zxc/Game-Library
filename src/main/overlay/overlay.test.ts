@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_OVERLAY, EXAMPLE, showOnly, type GroupId, type Metric, type OverlayConfig, type Sample } from '../../shared/overlay'
 import { HEAD, row } from './fixtures'
 import { Overlay } from './overlay'
-import { placeOverlay } from './place'
+import { offsetIn, placeOverlay, roomFor } from './place'
 import { parseNews, type End, type GpuReading, type Sources } from './sources'
 
 type OnEnd = (end: End) => void
@@ -16,6 +16,21 @@ describe('placeOverlay', () => {
   })
 })
 
+describe('roomFor', () => {
+  it('keeps the width of the window while the numbers change a little', () => {
+    const first = roomFor(400, 1920)
+    expect(first).toBe(448)
+    expect([roomFor(440, 1920, first), roomFor(380, 1920, first)]).toEqual([448, 448])
+    expect([roomFor(460, 1920, first), roomFor(100, 1920, first)]).toEqual([508, 160])
+  })
+  it('stays inside the screen, unless the content does not', () => {
+    expect([roomFor(1900, 1920), roomFor(2000, 1920), roomFor(1000, 1100, 1200)]).toEqual([1920, 2000, 1048])
+  })
+  it('leaves the content at its side', () => {
+    expect([offsetIn('topLeft', 400, 449), offsetIn('top', 400, 449), offsetIn('right', 400, 449), offsetIn('bottomRight', 500, 449)]).toEqual([0, 24, 49, 0])
+  })
+})
+
 describe('Overlay', () => {
   beforeEach(() => void vi.useFakeTimers())
   afterEach(() => void vi.useRealTimers())
@@ -23,7 +38,7 @@ describe('Overlay', () => {
   const NVIDIA_CARD = 'card 10de 1 0 0'
   const setUp = ({ config = DEFAULT_OVERLAY, register = true } = {}) => {
     const current = { config }
-    const window = { configure: vi.fn(), sample: vi.fn<(sample: Sample) => void>(), setVisible: vi.fn(), raise: vi.fn(), close: vi.fn() }
+    const window = { handle: 42, configure: vi.fn(), sample: vi.fn<(sample: Sample) => void>(), setVisible: vi.fn(), raise: vi.fn(), close: vi.fn() }
     const hear = {} as { frame(line: string): void; recorderEnds: OnEnd; helperEnds: OnEnd; gpu(reading: GpuReading): void; line(line: string): void }
     const stop = vi.fn(async () => undefined)
     const tell = vi.fn()
@@ -130,19 +145,31 @@ describe('Overlay', () => {
     await overlay.close()
   })
 
-  it('goes back above a game that puts itself on top, without a change of the game or its place', async () => {
-    const { overlay, window, hear } = setUp()
+  it('goes above a game only when that covers it, and less often when that does not last', async () => {
+    const { overlay, window, hear, tell } = setUp()
     overlay.show(true)
     await vi.advanceTimersByTimeAsync(100)
     draw(hear)
     hear.line(front(7))
     await vi.advanceTimersByTimeAsync(500)
+    expect(tell).toHaveBeenCalledWith('window 42')
+    hear.line('covered 0')
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(window.raise).not.toHaveBeenCalled()
+    hear.line('covered 1')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(window.raise).toHaveBeenCalledTimes(1)
+    hear.line('covered 0')
+    await vi.advanceTimersByTimeAsync(31_000)
+    expect(window.raise).toHaveBeenCalledTimes(1)
     window.raise.mockClear()
-    await vi.advanceTimersByTimeAsync(1000)
-    expect(window.raise).toHaveBeenCalledTimes(2)
+    hear.line('covered 1')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(window.raise.mock.calls.length).toBeGreaterThan(6)
+    expect(window.raise.mock.calls.length).toBeLessThan(12)
+    window.raise.mockClear()
     await overlay.close()
-    window.raise.mockClear()
-    await vi.advanceTimersByTimeAsync(1000)
+    await vi.advanceTimersByTimeAsync(11_000)
     expect(window.raise).not.toHaveBeenCalled()
   })
 
