@@ -271,7 +271,7 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var
 .hero img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; display: block; }
 .hero-clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 400ms; }
 .hero-clip.ready { opacity: 1; }
-.hero-note { position: absolute; left: var(--space-2); bottom: var(--space-2); padding: 2px var(--space-2); border-radius: var(--radius); background: var(--scrim-strong); color: #fff; font-size: var(--small); }
+.hero-note { position: absolute; left: var(--space-2); bottom: var(--space-2); padding: 2px var(--space-2); border-radius: var(--radius); background: var(--scrim-strong); color: var(--text); font-size: var(--small); }
 .details-close { position: absolute; top: var(--space-2); right: var(--space-2); background: var(--scrim); color: var(--text); }
 .details-body { padding: var(--space-4) var(--space-5) var(--space-5); }
 .details h2 { font-size: 20px; margin-bottom: var(--space-2); overflow-wrap: break-word; user-select: text; }
