@@ -8,6 +8,7 @@ import { createSteamAccount, createStoreAccounts } from './auth'
 import { DlssManager } from './dlss-manager'
 import { describeError } from './errors'
 import { FocusMode } from './focus'
+import { Shortcuts } from './shortcuts'
 import { coverMonitor, focusScreen } from './focus-screen'
 import { HdrController } from './hdr/controller'
 import { createProcessSource } from './hdr/processes'
@@ -16,7 +17,7 @@ import { registerIpc } from './ipc'
 import { openOverlayWindow } from './overlay/window'
 import { Overlay } from './overlay/overlay'
 import { OverlaySetup } from './overlay/setup'
-import { listApps, openSources, watchFront } from './overlay/sources'
+import { listApps, openSources, watchFront, watchKeys } from './overlay/sources'
 import { isAppUrl, isDev, PAGE_URL, registerScheme, servePage } from './page'
 import { PlaytimeCounter } from './playtime/counter'
 import { createProviders } from './providers'
@@ -162,15 +163,16 @@ async function start(): Promise<void> {
   })
   const running = new RunningGames({ games: () => library.games, onChange: () => library.refresh() })
   const native = app.isPackaged ? join(process.resourcesPath, 'native') : join(__dirname, '../native')
+  const shortcuts = new Shortcuts(globalShortcut, watchKeys(native))
   const overlay = new Overlay({
     config: () => library.currentSettings.overlay,
     onSwitch: (overlayOn) => void library.updateSettings({ overlayOn }),
     openWindow: openOverlayWindow,
-    shortcuts: globalShortcut,
+    shortcuts,
     // Two copies with one name would keep ending each other's recording.
     sources: openSources({ folder: native, session: app.isPackaged ? 'GameLibraryOverlay' : 'GameLibraryOverlayDev' })
   })
-  const focus = new FocusMode({ watch: watchFront(native), screen: focusScreen, cover: coverMonitor, shortcuts: globalShortcut, onToggle: () => toggleFocus() })
+  const focus = new FocusMode({ watch: watchFront(native), screen: focusScreen, cover: coverMonitor, shortcuts, onToggle: () => toggleFocus() })
   const toggleFocus = (): void => void library.updateSettings({ focusMode: library.currentSettings.focusMode !== true })
   const added = await AddedGames.open({ file: store.added, choose: chooseProgram })
   let installer: string | undefined

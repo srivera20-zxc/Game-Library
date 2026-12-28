@@ -130,7 +130,6 @@ export class Overlay {
     const { enabled, shortcut } = this.config
     const wanted = enabled ? shortcut : undefined
     if (wanted === this.shortcut && !this.taken) return
-    if (this.taken && wanted && this.taken.startsWith(`${wanted} `)) return
     if (this.shortcut) this.options.shortcuts.unregister(this.shortcut)
     this.shortcut = this.taken = undefined
     if (wanted && this.options.shortcuts.register(wanted, () => this.toggle())) this.shortcut = wanted

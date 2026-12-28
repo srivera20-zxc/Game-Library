@@ -10,6 +10,8 @@
 //   heat <source> <°C>     or `heat -`               the processor
 //   card <vendor> <bus> <device> <function>          the graphics card that the game is on, vendor in hexadecimal
 //   windows <0 or 1>;...                         after `keep`: where the apps to keep are. See Windows.cs
+//   key <id>                                     after `keys`: one of those shortcuts was pressed
+//   watching <0 or 1>                            with `--keys`: whether a window fills its display
 //   gpu <source> <use> <°C> <W> <MHz> <fan %> <MB>   with `-` for what the source does not know
 //
 // It hears, also in lines:
@@ -18,8 +20,9 @@
 //   pace <ms>        how often to look
 //   cards <0 or 1>   whether to send `gpu`
 //   keep <pid> <program>|<program>...   the game, and the apps that stay visible in focus mode, in small letters. `keep 0` ends it
+//   keys <id>:<1 Alt, 2 Ctrl, 4 Shift, 8 Windows, added up>:<key> ...   the shortcuts to look for. See Keys.cs
 //
-// Its argument is the name of the recording. With `--front` instead, it says only `program` and `front`, and has no recording. With `--apps`, it lists the open apps and ends.
+// Its argument is the name of the recording. With `--front` instead, it says only `program` and `front`, and has no recording. With `--keys`, it says only `watching` and `key`. With `--apps`, it lists the open apps and ends.
 //
 // It ends when nobody listens, or when its input closes. Then it also ends the recording, which would go on after a crash of the app.
 using System;
@@ -42,6 +45,10 @@ static class Program {
     if (args.Length != 1) return 2;
     var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { NewLine = "\n" };
     if (args[0] == "--front") return OnlyFront(output);
+    if (args[0] == "--keys") {
+      new Thread(() => { Hear(); Environment.Exit(0); }) { IsBackground = true }.Start();
+      return Keys.Watch(output);
+    }
     if (args[0] == "--apps") { OpenWindows.Apps(output); return 0; }
     var trace = new Trace(args[0]);
     new Thread(() => { Hear(); trace.Control(Trace.Stop); Environment.Exit(0); }) { IsBackground = true }.Start();
@@ -123,6 +130,7 @@ static class Program {
     var input = new StreamReader(Console.OpenStandardInput());
     for (string line; (line = input.ReadLine()) != null; ) {
       uint value;
+      if (line.StartsWith("keys")) { Keys.Hear(line.Substring(4)); continue; }
       if (line.StartsWith("keep ")) {
         var parts = line.Split(new[] { ' ' }, 3);
         keep = parts.Length == 3 && uint.TryParse(parts[1], out value) ? Tuple.Create(value, new HashSet<string>(parts[2].Split('|'))) : null;

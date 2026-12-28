@@ -16,7 +16,7 @@ export interface Source {
 
 /** `denied`: Windows does not let this account do it, so another try is of no use. */
 export type End = 'ended' | 'denied'
-type OnEnd = (end: End) => void
+export type OnEnd = (end: End) => void
 
 const SYSTEM = win32.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
 
@@ -199,6 +199,10 @@ export type News =
   | { kind: 'covered'; covered: boolean }
   /** Where the apps to keep are. `playing`: the game is still on the screen. */
   | { kind: 'windows'; playing: boolean; windows: ScreenWindow[] }
+  /** The helper for the shortcuts is alive. */
+  | { kind: 'watching' }
+  /** The user pressed a shortcut. */
+  | { kind: 'key'; id: number }
   | { kind: 'riva'; frames: RivaFrames }
   | { kind: 'reflex'; frame: ReflexFrame }
   | { kind: 'heat'; source?: SourceName; value?: number }
@@ -233,6 +237,10 @@ export function parseNews(line: string): News | undefined {
       })
       return { kind, playing: playing === '1', windows }
     }
+    case 'watching':
+      return { kind }
+    case 'key':
+      return whole(1) ? { kind, id: numbers[0]! } : undefined
     case 'covered':
       return whole(1) ? { kind, covered: numbers[0] === 1 } : undefined
     case 'rt': {
@@ -300,12 +308,17 @@ export function watchHelper(program: string, session: string, onNews: (news: New
   }
 }
 
-/** Only which window is in front. Asks for no recording. */
-export const watchFront = (folder: string) => (onNews: (news: News) => void, onEnd: OnEnd): Helper => {
+const watchWith = (mode: string) => (folder: string) => (onNews: (news: News) => void, onEnd: OnEnd): Helper => {
   let helper: Helper | undefined
-  const source = keepRunning((end) => (helper = watchHelper(win32.join(folder, 'overlay-helper.exe'), '--front', onNews, end)), onEnd)
+  const source = keepRunning((end) => (helper = watchHelper(win32.join(folder, 'overlay-helper.exe'), mode, onNews, end)), onEnd)
   return { tell: (command) => helper?.tell(command), stop: () => source.stop() }
 }
+
+/** Only which window is in front. Asks for no recording. */
+export const watchFront = watchWith('--front')
+
+/** Only the keys of our own shortcuts. */
+export const watchKeys = watchWith('--keys')
 
 /** The apps with an open window. */
 export const listApps = async (folder: string): Promise<FocusApp[]> => {

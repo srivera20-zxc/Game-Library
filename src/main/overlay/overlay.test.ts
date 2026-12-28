@@ -301,12 +301,20 @@ describe('Overlay', () => {
     await overlay.close()
   })
 
-  it('says when another program has the shortcut', () => {
+  it('says when another program has the shortcut, and takes it once it is free', () => {
     const taken = setUp({ register: false })
     taken.overlay.update()
     taken.overlay.update()
     expect(taken.overlay.state.problem).toContain('used by another program')
-    expect(taken.shortcuts.register).toHaveBeenCalledTimes(1)
+    taken.shortcuts.register.mockReturnValue(true)
+    taken.overlay.update()
+    expect(taken.overlay.state.problem).toBeUndefined()
+    const { calls } = taken.shortcuts.register.mock
+    calls.at(-1)![1]()
+    expect(taken.overlay.state.on).toBe(true)
+    taken.overlay.update()
+    expect(calls).toHaveLength(3)
+    void taken.overlay.close()
   })
 
   it('changes and removes the shortcut with the settings', () => {

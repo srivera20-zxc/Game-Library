@@ -10,6 +10,7 @@ describe('parseNews', () => {
   it('reads the window in front', () => {
     expect(parseNews('front 42 1 -1920 0 1920 1080')).toEqual({ kind: 'front', front: { pid: 42, full: true, x: -1920, y: 0, width: 1920, height: 1080 } })
     expect(parseNews('front -')).toEqual({ kind: 'front' })
+    expect(['key 2', 'key', 'watching 1'].map(parseNews)).toEqual([{ kind: 'key', id: 2 }, undefined, { kind: 'watching' }])
   })
 
   it('reads the frames that RivaTuner shares', () => {
