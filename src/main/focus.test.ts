@@ -1,20 +1,24 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FocusMode, type Monitor } from './focus'
+import type { Box } from './overlay/place'
 import type { Game } from '../shared/types'
 import { parseNews, type News } from './overlay/sources'
 
 const GAME = 'D:\\Games\\Fake Game\\bin\\game.exe'
 let monitors: Monitor[]
 let cursor: number
+let at = { x: 0, y: 0 }
+let open: Record<number, Box[]>
 let black: number[]
 let faded: boolean[]
 let hear: (news: News) => void
 let ends: () => void
 const stop = vi.fn(async () => undefined)
+const tell = vi.fn()
 const watch = vi.fn((onNews: (news: News) => void, onEnd: () => void) => {
   hear = onNews
   ends = onEnd
-  return { stop }
+  return { stop, tell }
 })
 const findFiles = vi.fn(async (game: Game) => ({ folders: [`${game.installPath!.toLowerCase()}\\`], programs: ['game.exe'] }))
 const game = (id: string, installPath: string, more: Partial<Game> = {}): Game => ({ id, store: 'steam', storeGameId: '1', title: 'Fake Game', access: 'owned', installed: true, installPath, ...more })
@@ -25,13 +29,17 @@ const onToggle = vi.fn()
 const create = () =>
   new FocusMode({
     watch, findFiles, shortcuts, onToggle,
-    screen: { monitors: () => monitors, monitorOf: ({ x }) => (x < 100 ? 1 : 2), cursorOn: () => cursor },
-    cover: ({ id }, fade) => {
+    screen: { monitors: () => monitors, monitorOf: ({ x }) => (x < 100 ? 1 : 2), cursor: () => ({ on: cursor, ...at }) },
+    cover: ({ id }, holes, fade) => {
       black.push(id)
+      open[id] = holes
       faded.push(fade)
-      return (out) => {
-        black = black.filter((one) => one !== id)
-        faded.push(out)
+      return {
+        open: (next) => void (open[id] = next),
+        remove(out) {
+          black = black.filter((one) => one !== id)
+          faded.push(out)
+        }
       }
     }
   })
@@ -45,7 +53,12 @@ const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
-  monitors = [1, 2, 3].map((id) => ({ id, bounds: { x: id * 100 - 100, y: 0, width: 100, height: 100 } }))
+  monitors = [1, 2, 3].map((id) => {
+    const bounds = { x: id * 100 - 100, y: 0, width: 100, height: 100 }
+    return { id, bounds, real: bounds, scale: 1 }
+  })
+  open = {}
+  at = { x: 0, y: 0 }
   cursor = 1
   black = []
   faded = []
@@ -203,4 +216,72 @@ it('has a shortcut that the user can change or remove, and says when it is taken
   await focus.close()
   use({})
   expect(shortcuts.register).toHaveBeenCalledTimes(3)
+})
+
+describe('with an app that stays visible', () => {
+  const APP = 'C:\\Apps\\app-1.0.5\\Discord.exe'
+  const settings = { ...library(true).settings, focusApps: [{ file: 'discord.exe', name: 'Discord' }] }
+  const begin = async (): Promise<FocusMode> => {
+    const focus = create()
+    focus.update({ ...library(true), settings })
+    front(5, GAME)
+    await wait(0)
+    say('windows 1;o 0 180 40 60 60;k 0 110 10 80 80')
+    await wait(1300)
+    return focus
+  }
+  it('leaves its window open, but not where another one is in front of it', async () => {
+    const focus = await begin()
+    expect(tell).toHaveBeenCalledWith('keep 5 discord.exe')
+    expect(black).toEqual([2, 3])
+    expect(open).toEqual({ 2: [{ x: 10, y: 10, width: 80, height: 30 }, { x: 10, y: 40, width: 70, height: 50 }], 3: [] })
+    say('windows 1;k 0 120 10 80 80')
+    expect(open[2]).toEqual([{ x: 20, y: 10, width: 80, height: 80 }])
+    focus.update({ ...library(true), settings: { ...settings, focusApps: [] } })
+    expect(tell).toHaveBeenLastCalledWith('keep 0')
+    await wait(150)
+    expect(open[2]).toEqual([])
+  })
+  it('stays black while the cursor is on it or only crosses the black, and clears the monitor for one that rests there', async () => {
+    await begin()
+    cursor = 2
+    at = { x: 5, y: 5 }
+    await wait(300)
+    at = { x: 50, y: 50 }
+    await wait(2000)
+    expect(black).toEqual([2, 3])
+    at = { x: 5, y: 5 }
+    await wait(800)
+    expect(black).toEqual([3])
+    at = { x: 50, y: 50 }
+    await wait(1300)
+    expect(black).toEqual([3, 2])
+  })
+  it('stays black while the app is used, until the game is gone or another program is in front', async () => {
+    await begin()
+    front(7, APP, false)
+    await wait(2000)
+    expect(black).toEqual([2, 3])
+    say('windows 0;k 0 110 10 80 80')
+    expect(black).toEqual([])
+    expect(tell).toHaveBeenLastCalledWith('keep 0')
+    front(5, GAME)
+    await wait(1300)
+    expect(black).toEqual([2, 3])
+    front(8, 'C:\\Windows\\notepad.exe', false)
+    await wait(0)
+    expect(black).toEqual([])
+    // The game can also be gone just before the app comes to the front.
+    front(5, GAME)
+    await wait(1300)
+    say('windows 0;k 0 110 10 80 80')
+    expect(black).toEqual([2, 3])
+    front(7, APP, false)
+    await wait(0)
+    expect(black).toEqual([])
+    // Without a game before it, the app starts nothing.
+    front(7, APP, false)
+    await wait(1300)
+    expect(black).toEqual([])
+  })
 })

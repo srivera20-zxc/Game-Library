@@ -3,6 +3,7 @@
  * Owned by the orchestrator: workers propose changes instead of editing it.
  */
 
+import type { FocusApp } from './focus'
 import type { OverlayConfig, OverlayLayout, OverlayState } from './overlay'
 import type { SourceCheck, SourceFix } from './sources'
 import type { Accent, ThemeChoice } from './themes'
@@ -205,6 +206,8 @@ export interface Settings {
   focusMode?: boolean
   /** Turns focus mode on and off. Empty means none. Missing means FOCUS_SHORTCUT. */
   focusShortcut?: string
+  /** Apps that stay visible on the black monitors. */
+  focusApps?: FocusApp[]
   /** The black fades in and out. Missing means yes. */
   focusFade?: boolean
   /** Look on GitHub for a new version of this app. Missing means yes. */
@@ -353,6 +356,8 @@ export interface LibraryApi {
   showOverlay(on: boolean): Promise<Result>
   /** Shows the overlay on the screen with example numbers, without a game. */
   previewOverlay(on: boolean): Promise<Result>
+  /** The apps with an open window, to choose the ones that stay visible in focus mode. Undefined when that failed. */
+  listOpenApps(): Promise<FocusApp[] | undefined>
   /** Looks at what this PC has for the overlay. Undefined when that failed. */
   checkOverlaySources(): Promise<SourceCheck | undefined>
   fixOverlaySource(fix: SourceFix): Promise<Result>

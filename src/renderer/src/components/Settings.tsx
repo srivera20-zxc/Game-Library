@@ -5,6 +5,7 @@ import { MARKETS } from '../../../shared/markets'
 import { THEMES, type Theme } from '../../../shared/themes'
 import { capitalise, formatSince, STORES } from '../format'
 import type { Run } from '../useLibrary'
+import { FocusApps } from './FocusApps'
 import { Playtime } from './Playtime'
 import { Appearance } from './Appearance'
 import { Dialog } from './Dialog'
@@ -257,6 +258,7 @@ function Focus({ api, snapshot: { settings, focusProblem }, pending, run }: Part
         <div className="switch-row"><Shortcut value={settings.focusShortcut ?? FOCUS_SHORTCUT} onChange={change} onRemove={() => change('')} /></div>
         {focusProblem && <p className="card-error" role="alert">{focusProblem}</p>}
       </Part>
+      <FocusApps api={api} apps={settings.focusApps ?? []} run={run} />
       <Switch id="focusFade" label="Fade in and out" help="Without it, the black comes and goes at once." words="focus mode animation smooth" under checked={settings.focusFade !== false} disabled={settings.focusMode !== true || pending.has('focusFade')} onChange={(focusFade) => run('focusFade', () => api.updateSettings({ focusFade }))} />
     </>
   )

@@ -8,11 +8,14 @@ export const CHANGELOG: Release[] = [
   {
     version: '0.10.0',
     changes: [
-      'Focus mode, in Settings, blacks out your other monitors while a game from your library fills one. Switch to another window and the black goes away. Move the cursor onto a black monitor and that one comes back. Ctrl + Shift + F10 turns it on and off, also during a game, and you can choose other keys. The black fades in and out unless you turn the fade off.',
-      'Settings has a search box and categories that open and close. Each store is one line until you open it.',
-      'The Performance overlay page is shorter too. Each group is one line with its own switch: open it to choose its numbers, and use the sliders icon for decimals, refresh rate and more. Look, place, saved looks and the rest fold away.',
+      'Focus mode, in Settings: your other monitors go black while a game from your library fills one. Alt + Tab out of the game, or move the cursor onto a black monitor, to see them again.',
+      'Ctrl + Shift + F10 turns focus mode on and off, also during a game. You can choose other keys, and turn off the fade.',
+      'Apps can stay visible in focus mode, for example a chat. Only their windows show, and the rest of the monitor is black.',
+      'Settings has a search box, and categories that open and close.',
+      'The Performance overlay page has one line for each group. Open a group to choose its numbers. The sliders icon has decimals, refresh rate and more.',
       'The sidebar is shorter. Game Pass and Collections fold away, and Hidden and Tools and extras are under Put away.',
-      'Performance overlay: Session playtime, under Time, shows how long the game has been open.'
+      'Performance overlay: Session playtime, under Time, shows how long the game has been open.',
+      'After an update, the app shows once what is new.'
     ]
   },
   {
@@ -191,3 +194,14 @@ export const CHANGELOG: Release[] = [
   },
   { version: '0.1.4 and earlier', changes: ['Steam, Epic and PC Game Pass games in one place.', 'Filters, and collections that fill themselves by rules.', 'HDR for the games you choose.'] }
 ]
+
+/** Counts the lines too, because a version that is not published yet can grow. */
+export const newsKey = ({ version, changes }: Release): string => `${version}:${changes.length}`
+
+/** What the user has not read yet, the newest first. `seen`: the last `newsKey` they read, empty for a copy from before this was kept, and missing for a new one. */
+export function newsSince(seen: string | undefined, version: string | undefined, log = CHANGELOG): Release[] {
+  const [newest] = log
+  if (seen === undefined || !newest || newest.version !== version || newsKey(newest) === seen) return []
+  const last = log.findIndex((release) => release.version === seen.split(':')[0])
+  return log.slice(0, Math.max(1, last))
+}

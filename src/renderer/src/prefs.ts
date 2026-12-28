@@ -18,6 +18,8 @@ export interface Prefs {
   steamHintDismissed: boolean
   /** Whether the user has seen that things were moved to Tools and extras. */
   extrasHintDismissed: boolean
+  /** The last news that the user has read. See changelog.ts. */
+  seenNews?: string
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -110,7 +112,8 @@ export function parsePrefs(text: string | null): Prefs {
     filters: parseFilters(saved.filters),
     folds: isRecord(saved.folds) ? Object.fromEntries(Object.entries(saved.folds).filter((one): one is [string, boolean] => /^(side|settings|store|overlay):[a-z]+$/.test(one[0]) && typeof one[1] === 'boolean')) : {},
     steamHintDismissed: saved.steamHintDismissed === true,
-    extrasHintDismissed: saved.extrasHintDismissed === true
+    extrasHintDismissed: saved.extrasHintDismissed === true,
+    seenNews: typeof saved.seenNews === 'string' ? saved.seenNews : ''
   }
 }
 

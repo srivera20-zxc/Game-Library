@@ -43,13 +43,16 @@ static class Programs {
     return null;
   }
 
-  static string File(uint pid) {
+  public static string File(uint pid) { return WithDrive(Image(pid)); }
+
+  /// As Windows knows it, without a drive letter. Empty when it does not tell.
+  public static string Image(uint pid) {
     const int Room = 65534;
     var buffer = Marshal.AllocHGlobal(Room);
     try {
       var image = new ImageOf { Id = new IntPtr((long)pid), Name = new Text { Room = Room, Buffer = buffer } };
       if (NtQuerySystemInformation(88, ref image, Marshal.SizeOf(typeof(ImageOf)), IntPtr.Zero) != 0) return "";
-      return WithDrive(Marshal.PtrToStringUni(image.Name.Buffer, image.Name.Length / 2));
+      return Marshal.PtrToStringUni(image.Name.Buffer, image.Name.Length / 2);
     } finally { Marshal.FreeHGlobal(buffer); }
   }
 

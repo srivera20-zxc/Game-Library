@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { parseFocusApps } from '../shared/focus'
 import { isShortcut, parseLayouts, upgradeOverlay } from '../shared/overlay'
 import { isAccent, isThemeChoice } from '../shared/themes'
 import type { Access, InstalledGame, LibraryGame, Settings, StoreId, SyncedStore } from '../shared/types'
@@ -294,6 +295,7 @@ function parseSettings(raw: unknown): Settings | undefined {
   const overlay = upgradeOverlay(raw.overlay)
   const overlayLayouts = parseLayouts(raw.overlayLayouts)
   const hiddenStores = Array.isArray(raw.hiddenStores) ? [...new Set(raw.hiddenStores.filter(isStoreId))] : []
+  const focusApps = parseFocusApps(raw.focusApps)
   // Files from earlier versions do not have the rest.
   return {
     market,
@@ -310,6 +312,7 @@ function parseSettings(raw: unknown): Settings | undefined {
     ...(raw.animatedArt === false && { animatedArt: false }),
     ...(raw.focusMode === true && { focusMode: true }),
     ...((raw.focusShortcut === '' || isShortcut(raw.focusShortcut)) && { focusShortcut: raw.focusShortcut }),
+    ...(focusApps.length > 0 && { focusApps }),
     ...(raw.focusFade === false && { focusFade: false }),
     ...(isThemeChoice(raw.theme) && { theme: raw.theme }),
     ...(isAccent(raw.accent) && { accent: raw.accent }),

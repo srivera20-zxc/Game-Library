@@ -190,7 +190,7 @@ export function createMock(): LibraryApi {
           status('battlenet', { launcherInstalled: false, lastSyncAt: ago(4) })
         ],
     settings: { market: 'US', language: 'en-us', hdrOffAfter: true, gameLengths: true, animatedArt: query.has('clips') },
-    version: '0.0.0',
+    version: query.get('version') ?? '0.0.0',
     startsWithWindows: false,
     dlssManager: true,
     running: fresh || query.get('clips') === '' ? [] : games.filter((game) => game.installed).slice(1, 2).map(({ id }) => id),
@@ -290,6 +290,10 @@ export function createMock(): LibraryApi {
     async previewOverlay(on) {
       update({ overlay: { on: snapshot.overlay?.on ?? false, ...(on && { preview: true as const }) } })
       return OK
+    },
+    async listOpenApps() {
+      await wait(300)
+      return query.get('apps') === 'none' ? [] : [['discord.exe', 'Discord'], ['firefox.exe', 'Firefox'], ['spotify.exe', 'Spotify'], ['notepad.exe', 'Notepad']].map(([file, name]) => ({ file: file!, name: name! }))
     },
     async checkOverlaySources() {
       await wait(200)

@@ -1,3 +1,4 @@
+import type { FocusApp } from '../shared/focus'
 import { sameName, startOfDay, wantsHdr } from '../shared/collections'
 import { isExtra } from '../shared/extras'
 import type { SourceCheck, SourceFix } from '../shared/sources'
@@ -61,6 +62,7 @@ export interface AppLibraryOptions {
   running?: Pick<RunningGames, 'ids'>
   overlay?: Pick<Overlay, 'state' | 'show' | 'preview' | 'close'>
   focus?: { readonly problem?: string }
+  listOpenApps?(): Promise<FocusApp[]>
   /** Finds what the overlay can read on this PC, and repairs it. */
   overlaySetup?: Pick<OverlaySetup, 'check' | 'fix'>
   /** Whether Windows starts the app at sign-in. Read each time, because Task Manager can change it too. */
@@ -286,6 +288,10 @@ export class AppLibrary implements LibraryApi {
   async previewOverlay(on: boolean): Promise<Result> {
     this.options.overlay?.preview(on)
     return { ok: true }
+  }
+
+  async listOpenApps(): Promise<FocusApp[] | undefined> {
+    return this.options.listOpenApps?.()
   }
 
   async checkOverlaySources(): Promise<SourceCheck | undefined> {

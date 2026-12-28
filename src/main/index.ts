@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { app, BrowserWindow, globalShortcut, Menu, nativeImage, nativeTheme, screen, session, Tray, dialog, type Rectangle } from 'electron'
 import trayIcon from '../../build/icon.ico?asset'
 import { AddedGames } from './added/added-games'
@@ -16,7 +16,7 @@ import { registerIpc } from './ipc'
 import { openOverlayWindow } from './overlay/window'
 import { Overlay } from './overlay/overlay'
 import { OverlaySetup } from './overlay/setup'
-import { openSources, watchFront } from './overlay/sources'
+import { listApps, openSources, watchFront } from './overlay/sources'
 import { isAppUrl, isDev, PAGE_URL, registerScheme, servePage } from './page'
 import { PlaytimeCounter } from './playtime/counter'
 import { createProviders } from './providers'
@@ -211,6 +211,8 @@ async function start(): Promise<void> {
     running,
     overlay,
     focus,
+    // This app shows itself no black.
+    listOpenApps: async () => (await listApps(native)).filter(({ file }) => file !== basename(process.execPath).toLowerCase()),
     overlaySetup: new OverlaySetup({ run: realSystem.run, start: windowsSystem.openFolder, open: windowsSystem.openUri }),
     ...(app.isPackaged && { startup }),
     updater,

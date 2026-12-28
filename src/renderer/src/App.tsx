@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { collectionMembers, createMatcher, isExcluded, isGamePass, reasons, rulesOf, sameName, startOfDay, type Automatic } from '../../shared/collections'
 import { isExtra } from '../../shared/extras'
 import type { Collection, Game, GameAction, LibraryApi, LibrarySnapshot, PickedGame, Result } from '../../shared/types'
+import { CHANGELOG, newsKey, newsSince, type Release } from './changelog'
 import { CollectionEditor } from './components/CollectionEditor'
 import { AddGame } from './components/AddGame'
 import { Changelog } from './components/Changelog'
@@ -65,6 +66,8 @@ type OpenDialog =
   | { kind: 'changeAdded'; game: Game }
   | { kind: 'removeAdded'; game: Game }
   | { kind: 'changelog' }
+  /** Once after an update. */
+  | { kind: 'news'; releases: Release[] }
   | { kind: 'update' }
   /** `games`: as they were when it opened, so that a sync does not change them during the spin. */
   | { kind: 'random'; games: Game[] }
@@ -106,7 +109,10 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const [menu, setMenu] = useState<GameMenu>()
   /** Shown in place of the games. */
   const [page, setPage] = useState<'settings' | 'overlay'>()
-  const [dialog, setDialog] = useState<OpenDialog>()
+  const [dialog, setDialog] = useState<OpenDialog | undefined>(() => {
+    const releases = newsSince(prefs.seenNews, snapshot.version)
+    return releases.length > 0 ? { kind: 'news', releases } : undefined
+  })
   const [dismissed, setDismissed] = useState<string[]>([])
   const searchRef = useRef<HTMLInputElement>(null)
   const now = useNow()
@@ -116,6 +122,9 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
 
   const patchPrefs = (patch: Partial<Prefs>) => setPrefs((old) => ({ ...old, ...patch }))
   useEffect(() => savePrefs(prefs), [prefs])
+  const readNews = () => patchPrefs({ seenNews: newsKey(CHANGELOG[0]!) })
+  // A new copy has no news, only what comes after it.
+  useEffect(() => { if (prefs.seenNews === undefined) readNews() }, [])
   const fold = (id: string, open: boolean) => setPrefs((old) => ({ ...old, folds: { ...old.folds, [id]: open } }))
 
   const collections = useMemo(() => [...snapshot.collections].sort((a, b) => compareNames(a.name, b.name)), [snapshot.collections])
@@ -684,6 +693,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
           onClose={closeDialog}
         />
       )}
+      {dialog?.kind === 'news' && <Changelog version={snapshot.version} news={dialog.releases} onAll={() => { readNews(); setDialog({ kind: 'changelog' }) }} onClose={() => { readNews(); closeDialog() }} />}
       {dialog?.kind === 'changelog' && <Changelog version={snapshot.version} onClose={closeDialog} />}
       {dialog?.kind === 'update' && snapshot.update && <UpdateDialog update={snapshot.update} version={snapshot.version} playing={(snapshot.running?.length ?? 0) > 0} onUpdate={() => void run('installUpdate', () => api.installUpdate())} onClose={closeDialog} />}
       {dialog?.kind === 'random' && <RandomGame games={dialog.games} from={viewTitle(view)} now={now} onPlay={(game) => { closeDialog(); act(game, 'play') }} onClose={closeDialog} />}

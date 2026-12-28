@@ -1,4 +1,5 @@
 import { parseCollection, parseCollectionName } from '../shared/collections'
+import { MAX_FOCUS_APPS, parseFocusApps } from '../shared/focus'
 import { isShortcut, parseLayouts, parseOverlay } from '../shared/overlay'
 import { isAccent, isThemeChoice } from '../shared/themes'
 import type { AccountStore, Collection, GameAction, Settings, SyncedStore, UserDataChange } from '../shared/types'
@@ -86,7 +87,7 @@ export function readAccountStore(value: unknown): AccountStore {
 const SWITCHES = ['startInTray', 'closeToTray', 'minimiseToTray', 'checkUpdates', 'gamePassCatalogue', 'animatedArt', 'focusMode', 'focusFade'] as const
 
 export function readSettingsPatch(value: unknown): Partial<Settings> {
-  const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, overlay, overlayLayouts, hiddenStores, focusShortcut, ...switches } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', 'overlay', 'overlayLayouts', 'hiddenStores', 'focusShortcut', ...SWITCHES])
+  const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, overlay, overlayLayouts, hiddenStores, focusShortcut, focusApps, ...switches } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', 'overlay', 'overlayLayouts', 'hiddenStores', 'focusShortcut', 'focusApps', ...SWITCHES])
   const patch: Partial<Settings> = {}
   if (hdrOffAfter !== undefined) patch.hdrOffAfter = readBoolean(hdrOffAfter)
   if (gameLengths !== undefined) patch.gameLengths = readBoolean(gameLengths)
@@ -99,6 +100,10 @@ export function readSettingsPatch(value: unknown): Partial<Settings> {
   if (focusShortcut !== undefined) {
     if (focusShortcut !== '' && !isShortcut(focusShortcut)) throw new InvalidInput('That shortcut is not valid.')
     patch.focusShortcut = focusShortcut
+  }
+  if (focusApps !== undefined) {
+    patch.focusApps = parseFocusApps(focusApps)
+    if (!Array.isArray(focusApps) || patch.focusApps.length !== focusApps.length) throw new InvalidInput(`Choose up to ${MAX_FOCUS_APPS} different apps.`)
   }
   if (market !== undefined) {
     const upper = typeof market === 'string' ? market.toUpperCase() : market

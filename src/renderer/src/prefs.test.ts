@@ -3,14 +3,14 @@ import { NO_FILTERS } from './library'
 import { DEFAULT_PREFS, loadPrefs, moveEmptyCollections, moveFilters, parsePrefs, savePrefs, withFilters } from './prefs'
 
 it('restores what was saved', () => {
-  const saved = { ...DEFAULT_PREFS, layout: 'list' as const, coverSize: 0, extrasHintDismissed: true, sort: { key: 'size' as const, descending: true }, view: { kind: 'collection' as const, name: 'RPG' } }
+  const saved = { ...DEFAULT_PREFS, seenNews: '1.0.0:2', layout: 'list' as const, coverSize: 0, extrasHintDismissed: true, sort: { key: 'size' as const, descending: true }, view: { kind: 'collection' as const, name: 'RPG' } }
   expect(parsePrefs(JSON.stringify(saved))).toEqual(saved)
   expect(parsePrefs('{"view":{"kind":"finished"},"sort":{"key":"added","descending":true}}')).toMatchObject({ view: { kind: 'finished' }, sort: { key: 'added' } })
 })
 it('keeps the filters of each view, but not the search', () => {
   const chosen = { ...NO_FILTERS, search: 'dark', store: 'epic' as const, playtime: 'none' as const, vr: 'none' as const, hdr: 'on' as const, genres: ['RPG', 'Action'], genreMatch: 'all' as const }
   const { search: _, ...kept } = chosen
-  const prefs = withFilters(withFilters(DEFAULT_PREFS, 'installed', chosen), 'collection:Horror', { ...NO_FILTERS, players: 'coop' })
+  const prefs = withFilters(withFilters({ ...DEFAULT_PREFS, seenNews: '1.0.0:2' }, 'installed', chosen), 'collection:Horror', { ...NO_FILTERS, players: 'coop' })
   const restored = parsePrefs(JSON.stringify(prefs))
   expect(restored).toEqual(prefs)
   expect(restored.filters.installed).toEqual(kept)
@@ -33,7 +33,7 @@ it('leaves out filters that it does not know', () => {
 it('falls back per field when the saved data is damaged', () => {
   expect(parsePrefs('{oops')).toEqual(DEFAULT_PREFS)
   expect(parsePrefs(null)).toEqual(DEFAULT_PREFS)
-  expect(parsePrefs('{"layout":"list","coverSize":9,"sort":{"key":"colour"},"view":{"kind":"x"}}')).toEqual({ ...DEFAULT_PREFS, layout: 'list' })
+  expect(parsePrefs('{"layout":"list","coverSize":9,"sort":{"key":"colour"},"view":{"kind":"x"}}')).toEqual({ ...DEFAULT_PREFS, layout: 'list', seenNews: '' })
 })
 
 describe('collections that older versions kept in the browser storage', () => {

@@ -33,12 +33,12 @@ describe('saved data', () => {
     await store.library.steam.save(steamData)
     const mine = { games: { 'steam:570': { favourite: true, collections: ['MOBA'] } }, collections: [{ name: 'MOBA' }, { name: 'Empty' }] }
     await store.userData.save(mine)
-    await store.settings.save({ market: 'SE', language: 'sv-se', hdrOffAfter: false, gameLengths: false, animatedArt: false, focusMode: true, focusShortcut: 'F8', focusFade: false, theme: 'plum', accent: 'blue' })
+    await store.settings.save({ market: 'SE', language: 'sv-se', hdrOffAfter: false, gameLengths: false, animatedArt: false, focusMode: true, focusShortcut: 'F8', focusApps: [{ file: 'discord.exe', name: 'Discord' }], focusFade: false, theme: 'plum', accent: 'blue' })
 
     const reopened = openStore(join(directory, 'new', 'folder'))
     expect(await reopened.library.steam.load()).toEqual(steamData)
     expect(await reopened.userData.load()).toEqual(mine)
-    expect(await reopened.settings.load()).toEqual({ market: 'SE', language: 'sv-se', hdrOffAfter: false, gameLengths: false, animatedArt: false, focusMode: true, focusShortcut: 'F8', focusFade: false, theme: 'plum', accent: 'blue' })
+    expect(await reopened.settings.load()).toEqual({ market: 'SE', language: 'sv-se', hdrOffAfter: false, gameLengths: false, animatedArt: false, focusMode: true, focusShortcut: 'F8', focusApps: [{ file: 'discord.exe', name: 'Discord' }], focusFade: false, theme: 'plum', accent: 'blue' })
   })
 
   it('keeps the tray switches', async () => {

@@ -72,6 +72,13 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
   handle('runAction', async (id, action) => library.runAction(readGameId(id), readAction(action)))
   handle('showOverlay', async (on) => library.showOverlay(readBoolean(on)))
   handle('previewOverlay', async (on) => library.previewOverlay(readBoolean(on)))
+  ipcMain.handle(callChannel('listOpenApps'), async (event) => {
+    assertTrusted(event)
+    return library.listOpenApps().catch((error: unknown) => {
+      console.error(`listOpenApps failed: ${describeError(error)}`)
+      return undefined
+    })
+  })
   ipcMain.handle(callChannel('checkOverlaySources'), async (event) => {
     assertTrusted(event)
     return library.checkOverlaySources().catch((error: unknown) => {

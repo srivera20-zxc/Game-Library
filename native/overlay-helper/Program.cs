@@ -9,6 +9,7 @@
 //   reflex <pid> <input> <simulation starts> <present starts> <graphics card ends> <frame time>      a new frame, in µs
 //   heat <source> <°C>     or `heat -`               the processor
 //   card <vendor> <bus> <device> <function>          the graphics card that the game is on, vendor in hexadecimal
+//   windows <0 or 1>;...                         after `keep`: where the apps to keep are. See Windows.cs
 //   gpu <source> <use> <°C> <W> <MHz> <fan %> <MB>   with `-` for what the source does not know
 //
 // It hears, also in lines:
@@ -16,11 +17,13 @@
 //   window <handle>  the overlay's own window
 //   pace <ms>        how often to look
 //   cards <0 or 1>   whether to send `gpu`
+//   keep <pid> <program>|<program>...   the game, and the apps that stay visible in focus mode, in small letters. `keep 0` ends it
 //
-// Its argument is the name of the recording. With `--front` instead, it says only `program` and `front`, and has no recording.
+// Its argument is the name of the recording. With `--front` instead, it says only `program` and `front`, and has no recording. With `--apps`, it lists the open apps and ends.
 //
 // It ends when nobody listens, or when its input closes. Then it also ends the recording, which would go on after a crash of the app.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -32,11 +35,14 @@ static class Program {
   static string front;
   static uint frontOf;
   static volatile bool cards;
+  /// The game and the names, replaced together.
+  static volatile Tuple<uint, HashSet<string>> keep;
 
   static int Main(string[] args) {
     if (args.Length != 1) return 2;
     var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { NewLine = "\n" };
     if (args[0] == "--front") return OnlyFront(output);
+    if (args[0] == "--apps") { OpenWindows.Apps(output); return 0; }
     var trace = new Trace(args[0]);
     new Thread(() => { Hear(); trace.Control(Trace.Stop); Environment.Exit(0); }) { IsBackground = true }.Start();
     var windowsCards = new Cards();
@@ -73,11 +79,19 @@ static class Program {
 
   static int OnlyFront(TextWriter output) {
     new Thread(() => { Hear(); Environment.Exit(0); }) { IsBackground = true }.Start();
+    string windows = null;
     try {
       while (true) {
         TellFront(output);
+        var kept = keep;
+        if (kept == null) windows = null;
+        else {
+          var line = OpenWindows.Line(kept.Item1, kept.Item2);
+          if (line != windows) output.WriteLine(windows = line);
+        }
         output.Flush();
-        Thread.Sleep(200);
+        // The hole in the black has to follow a window that is dragged.
+        Thread.Sleep(kept == null ? 200 : 40);
       }
     } catch (IOException) {
       return 0;
@@ -105,8 +119,13 @@ static class Program {
   static void Hear() {
     var input = new StreamReader(Console.OpenStandardInput());
     for (string line; (line = input.ReadLine()) != null; ) {
-      var words = line.Split(' ');
       uint value;
+      if (line.StartsWith("keep ")) {
+        var parts = line.Split(new[] { ' ' }, 3);
+        keep = parts.Length == 3 && uint.TryParse(parts[1], out value) ? Tuple.Create(value, new HashSet<string>(parts[2].Split('|'))) : null;
+        continue;
+      }
+      var words = line.Split(' ');
       if (words.Length != 2 || !uint.TryParse(words[1], out value)) continue;
       if (words[0] == "game") game = value;
       else if (words[0] == "window") overlay = value;
@@ -147,6 +166,18 @@ static class Front {
     return false;
   }
 
+  /// Windows puts Store apps in a window of its own. The app is inside it.
+  public static uint Owner(IntPtr window) {
+    uint pid, owner;
+    GetWindowThreadProcessId(window, out pid);
+    var name = new StringBuilder(64);
+    if (GetClassNameW(window, name, name.Capacity) > 0 && name.ToString() == "ApplicationFrameWindow") {
+      var inside = FindWindowExW(window, IntPtr.Zero, "Windows.UI.Core.CoreWindow", null);
+      if (inside != IntPtr.Zero && GetWindowThreadProcessId(inside, out owner) != 0) return owner;
+    }
+    return pid;
+  }
+
   public static string Look(out uint pid) {
     var window = GetForegroundWindow();
     pid = 0;
@@ -156,13 +187,7 @@ static class Front {
       pid = 0;
       return "front -";
     }
-    // Windows puts Store apps in a window of its own. The game is inside it.
-    var name = new StringBuilder(64);
-    if (GetClassNameW(window, name, name.Capacity) > 0 && name.ToString() == "ApplicationFrameWindow") {
-      var inside = FindWindowExW(window, IntPtr.Zero, "Windows.UI.Core.CoreWindow", null);
-      uint owner;
-      if (inside != IntPtr.Zero && GetWindowThreadProcessId(inside, out owner) != 0) pid = owner;
-    }
+    pid = Owner(window);
     var s = info.Screen;
     // Without a taskbar, a maximised window also fills the display. One with a title bar is no game in full screen.
     bool titled = IsZoomed(window) && (GetWindowLongW(window, -16) & 0xC00000) == 0xC00000;

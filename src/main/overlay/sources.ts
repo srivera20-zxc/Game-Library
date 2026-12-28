@@ -3,6 +3,9 @@ import { readdir } from 'node:fs/promises'
 import { cpus, freemem, totalmem } from 'node:os'
 import { win32 } from 'node:path'
 import { createInterface } from 'node:readline'
+import { promisify } from 'node:util'
+import { parseFocusApps, type FocusApp } from '../../shared/focus'
+import type { ScreenWindow } from '../focus-holes'
 import type { SourceName } from '../../shared/sources'
 
 /** Each source is a separate program that runs only while the overlay is on. None of them opens the game or loads anything into it. */
@@ -194,6 +197,8 @@ export type News =
   | { kind: 'program'; pid: number; startedAt?: number; path: string }
   /** Whether the window in front is above the overlay. */
   | { kind: 'covered'; covered: boolean }
+  /** Where the apps to keep are. `playing`: the game is still on the screen. */
+  | { kind: 'windows'; playing: boolean; windows: ScreenWindow[] }
   | { kind: 'riva'; frames: RivaFrames }
   | { kind: 'reflex'; frame: ReflexFrame }
   | { kind: 'heat'; source?: SourceName; value?: number }
@@ -218,6 +223,15 @@ export function parseNews(line: string): News | undefined {
     case 'program': {
       const [, pid, startedAt, path] = /^program (\d+) (\d+|-)\|(.*)$/.exec(line.trimEnd()) ?? []
       return pid === undefined ? undefined : { kind, pid: Number(pid), ...(startedAt !== '-' && { startedAt: Number(startedAt) }), path: path! }
+    }
+    case 'windows': {
+      const [playing, ...rest] = line.trimEnd().slice('windows '.length).split(';')
+      const windows = rest.flatMap((one): ScreenWindow[] => {
+        const [, keep, round, ...box] = /^([ko]) ([01]) (-?\d+) (-?\d+) (\d+) (\d+)$/.exec(one) ?? []
+        const [x, y, width, height] = box.map(Number)
+        return keep ? [{ keep: keep === 'k', round: round === '1', x: x!, y: y!, width: width!, height: height! }] : []
+      })
+      return { kind, playing: playing === '1', windows }
     }
     case 'covered':
       return whole(1) ? { kind, covered: numbers[0] === 1 } : undefined
@@ -287,8 +301,20 @@ export function watchHelper(program: string, session: string, onNews: (news: New
 }
 
 /** Only which window is in front. Asks for no recording. */
-export const watchFront = (folder: string) => (onNews: (news: News) => void, onEnd: OnEnd): Source =>
-  keepRunning((end) => watchHelper(win32.join(folder, 'overlay-helper.exe'), '--front', onNews, end), onEnd)
+export const watchFront = (folder: string) => (onNews: (news: News) => void, onEnd: OnEnd): Helper => {
+  let helper: Helper | undefined
+  const source = keepRunning((end) => (helper = watchHelper(win32.join(folder, 'overlay-helper.exe'), '--front', onNews, end)), onEnd)
+  return { tell: (command) => helper?.tell(command), stop: () => source.stop() }
+}
+
+/** The apps with an open window. */
+export const listApps = async (folder: string): Promise<FocusApp[]> => {
+  const { stdout } = await promisify(execFile)(win32.join(folder, 'overlay-helper.exe'), ['--apps'], { windowsHide: true, timeout: 5000, encoding: 'utf8' })
+  return parseFocusApps(stdout.split('\n').map((line) => {
+    const [file, name] = line.trimEnd().split('|')
+    return { file, name }
+  }), Infinity)
+}
 
 /** The programs that the overlay starts. Each `onEnd` can come more than once, because a program that ended is started again. */
 export interface Sources {
