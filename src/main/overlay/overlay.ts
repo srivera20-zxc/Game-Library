@@ -14,6 +14,8 @@ export interface OverlayWindow {
 
 export interface OverlayOptions {
   config(): OverlayConfig | undefined
+  /** The user turned it on or off. Not called when the app closes. */
+  onSwitch?(on: boolean): void
   openWindow(): OverlayWindow
   shortcuts: { register(accelerator: string, run: () => void): boolean; unregister(accelerator: string): void }
   sources: Sources
@@ -91,6 +93,7 @@ export class Overlay {
     this.previewing = false
     if (on) this.start()
     else this.stop()
+    this.options.onSwitch?.(on)
     this.tell()
   }
 

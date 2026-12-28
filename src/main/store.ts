@@ -295,6 +295,7 @@ function parseSettings(raw: unknown): Settings | undefined {
     ...(isThemeChoice(raw.theme) && { theme: raw.theme }),
     ...(isAccent(raw.accent) && { accent: raw.accent }),
     ...(overlay && { overlay }),
+    ...(raw.overlayOn === true && { overlayOn: true }),
     ...(overlayLayouts.length > 0 && { overlayLayouts })
   }
 }

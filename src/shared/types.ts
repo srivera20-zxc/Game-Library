@@ -182,6 +182,8 @@ export interface Settings {
   accent?: Accent
   /** Missing until the user has changed something. */
   overlay?: OverlayConfig
+  /** The overlay was on when last used, and comes back on with the app. Missing means no. */
+  overlayOn?: boolean
   /** Missing means none. */
   overlayLayouts?: OverlayLayout[]
 }

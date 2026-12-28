@@ -29,15 +29,16 @@ describe('Overlay', () => {
     const tell = vi.fn()
     const nvidia = vi.fn<Sources['nvidia']>((_card, onReading) => { hear.gpu = onReading; return { stop } })
     const shortcuts = { register: vi.fn((_key: string, _run: () => void) => register), unregister: vi.fn() }
+    const onSwitch = vi.fn()
     const overlay = new Overlay({
-      config: () => current.config, openWindow: () => window, shortcuts,
+      onSwitch, config: () => current.config, openWindow: () => window, shortcuts,
       sources: {
         helper: (onNews, onEnd, onStart) => { hear.line = (line) => { const news = parseNews(line); if (news) onNews(news) }; hear.helperEnds = onEnd; onStart({ tell }); return { stop } },
         presentmon: (onLine, onEnd) => { hear.frame = onLine; hear.recorderEnds = onEnd; return { stop } },
         nvidia
       }
     })
-    return { overlay, window, hear, stop, tell, nvidia, shortcuts, current }
+    return { overlay, onSwitch, window, hear, stop, tell, nvidia, shortcuts, current }
   }
   const front = (pid: number, full = true): string => `front ${pid} ${full ? 1 : 0} 0 0 100 100`
   const draw = (hear: { frame(line: string): void }, options?: Parameters<typeof row>[2], between = 10) => { if (!options?.pid) hear.frame(HEAD); for (let i = 0; i < 200; i++) hear.frame(row(i * between, between, options)) }
@@ -56,6 +57,21 @@ describe('Overlay', () => {
     expect(overlay.state).toEqual({ on: false })
     expect(window.close).toHaveBeenCalledTimes(1)
     expect(stop).not.toHaveBeenCalled()
+  })
+
+  it('says when the user turns it on or off, but not when the app closes', async () => {
+    const { overlay, onSwitch, shortcuts } = setUp()
+    overlay.update()
+    overlay.preview(true)
+    overlay.preview(false)
+    expect(onSwitch).not.toHaveBeenCalled()
+    const press = shortcuts.register.mock.calls[0]![1]
+    press()
+    press()
+    overlay.show(true)
+    overlay.show(true)
+    await overlay.close()
+    expect(onSwitch.mock.calls).toEqual([[true], [false], [true]])
   })
 
   it('goes back to the real overlay after a preview', async () => {

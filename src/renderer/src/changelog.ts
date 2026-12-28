@@ -6,6 +6,12 @@ export interface Release {
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.7.1',
+    changes: [
+      'The performance overlay stays on after you restart the PC or the app, until you turn it off yourself.'
+    ]
+  },
+  {
     version: '0.7.0',
     changes: [
       'Each view and collection keeps its own filters, also after you close the app. Clear all takes them away. The search box still starts empty.',

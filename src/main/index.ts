@@ -132,6 +132,7 @@ async function start(): Promise<void> {
   const running = new RunningGames({ games: () => library.games, onChange: () => library.refresh() })
   const overlay = new Overlay({
     config: () => library.currentSettings.overlay,
+    onSwitch: (overlayOn) => void library.updateSettings({ overlayOn }),
     openWindow: openOverlayWindow,
     shortcuts: globalShortcut,
     // Two copies with one name would keep ending each other's recording.
@@ -169,6 +170,7 @@ async function start(): Promise<void> {
   overlay.onChange = () => library.refresh()
   library.onSnapshot(() => overlay.update())
   overlay.update()
+  if (library.currentSettings.overlayOn) overlay.show(true)
   hdr.onChange = () => library.refresh()
   void hdr.start().catch(() => undefined)
   playtime.onChange = () => library.refresh()
