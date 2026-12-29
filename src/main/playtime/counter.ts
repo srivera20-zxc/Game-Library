@@ -90,6 +90,17 @@ export class PlaytimeCounter {
     return Object.keys(this.times).length
   }
 
+  /** Puts what was counted for a game under another id. Waits while that game is open. */
+  move(from: string, to: string): void {
+    const old = this.times[from]
+    if (!old || from === to || this.games.some(({ id }) => id === from)) return
+    const { [from]: _, ...times } = this.times
+    const now = times[to]
+    const since = [old.since, now?.since].filter((time) => time !== undefined).sort()[0]
+    this.times = { ...times, [to]: { ms: old.ms + (now?.ms ?? 0), lastPlayedAt: latest(old.lastPlayedAt, now?.lastPlayedAt)!, ...(since && { since }) } }
+    void this.save()
+  }
+
   /** Adds the counted numbers where the store gives none. Never adds the two up. */
   fill(games: Game[]): Game[] {
     return games.map((game) => {

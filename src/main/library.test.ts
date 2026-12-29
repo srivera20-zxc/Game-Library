@@ -225,6 +225,23 @@ describe('syncing', () => {
     expect((await app.getSnapshot()).games.map(({ id }) => id).sort()).toEqual(['steam:1', 'ubisoft:anno', 'ubisoft:trials'])
   })
 
+  it('keeps what the user chose when a game of the EA app turns out to be from Epic', async () => {
+    const folder = 'C:\\EA Games\\Survivor'
+    const ea = fakeProvider('ea')
+    const jedi = { store: 'ea' as const, title: 'Survivor' }
+    ea.scanInstalled.mockResolvedValue([{ ...jedi, id: 'ea:A', storeGameId: 'A', installPath: folder, sizeBytes: 7 }])
+    ea.fetchLibrary.mockResolvedValue([{ ...jedi, id: 'ea:B', storeGameId: 'B', access: 'owned' }])
+    extra = [ea]
+    const app = await open()
+    await app.sync()
+    await app.updateGames(['ea:B'], { hdr: true, favourite: true })
+    epic.scanInstalled.mockResolvedValue([{ store: 'epic', id: 'epic:aves', storeGameId: 'aves', title: 'Survivor', installPath: `${folder}\\` }])
+    await app.sync('epic')
+    const { games, userData } = await app.getSnapshot()
+    expect(games.filter(({ title }) => title === 'Survivor')).toMatchObject([{ id: 'epic:aves', installed: true, sizeBytes: 7 }])
+    expect(userData).toEqual({ 'epic:aves': { hdr: true, favourite: true } })
+  })
+
   it('puts an EA game together with another offer of it in the account', () => {
     const base = { store: 'ea', title: 'Jedi™ Survivor' } as const
     expect(mergeGames([{ ...base, id: 'ea:B', storeGameId: 'B', access: 'owned' }], [{ ...base, title: 'Jedi Survivor', id: 'ea:A', storeGameId: 'A' }])).toMatchObject([{ id: 'ea:B', installed: true, access: 'owned' }])

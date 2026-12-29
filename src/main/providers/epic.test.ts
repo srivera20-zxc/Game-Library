@@ -48,7 +48,7 @@ const SETTINGS = { market: 'US', language: 'en-us' }
 
 async function provider(files: Record<string, string>) {
   const root = await makeFiles(files)
-  const paths = { manifestsPath: join(root, 'Manifests'), dataPath: join(root, 'data') }
+  const paths = { manifestsPath: join(root, 'Manifests'), dataPath: join(root, 'data'), eaRecords: join(root, 'EA') }
   return { root, epic: createEpicProvider({ system: fakeSystem(), launcherPaths: [join(root, 'launcher.exe')], ...paths }) }
 }
 
@@ -249,4 +249,33 @@ test("finds a store page in the launcher's own list", async () => {
   expect(await epic.pageName!('constructor')).toBeUndefined()
   const { epic: empty } = await provider({})
   expect(await empty.pageName!('ns')).toBeUndefined()
+})
+
+test('finds games that Epic sells and another launcher installs', async () => {
+  const attributes = (values: Record<string, string>) => ({ customAttributes: Object.fromEntries(Object.entries(values).map(([name, value]) => [name, { type: 'STRING', value }])) })
+  const root = await makeFiles({ 'Survivor/game.exe': '' })
+  const place = { ThirdPartyManagedApp: 'Origin', RegistryPath: 'SOFTWARE\\Studio\\Survivor', RegistryKey: 'Install Dir' }
+  const games = {
+    Survivor: { title: 'Survivor', ...attributes(place) },
+    Whole: { title: 'Whole', ...attributes({ ThirdPartyManagedApp: 'The EA App', RegistryLocation: 'SOFTWARE\\Studio\\Whole\\Install Dir' }) },
+    Gone: { title: 'Gone', ...attributes({ ...place, RegistryPath: 'SOFTWARE\\Studio\\Gone' }) },
+    Odd: { title: 'Odd', ...attributes({ ...place, RegistryPath: 'SYSTEM\\Studio' }) },
+    Own: { title: 'Own', ...attributes({ RegistryPath: 'SOFTWARE\\Studio\\Survivor', RegistryKey: 'Install Dir' }) }
+  }
+  const asked: string[] = []
+  const files = await makeFiles({
+    'data/cache/prod/account/me/library-cache.json': JSON.stringify({ items: Object.keys(games).map((appName) => ({ owned: true, appId: { appName, namespaceId: 'ns', itemId: `item-${appName}` } })) }),
+    [CATALOGUE]: catalogue(games)
+  })
+  const epic = createEpicProvider({
+    launcherPaths: [], manifestsPath: join(files, 'Manifests'), dataPath: join(files, 'data'),
+    system: fakeSystem({ run: async (_file, [, key]) => {
+      asked.push(key!)
+      return `\r\nHKEY_LOCAL_MACHINE\\x\r\n    Install Dir    REG_SZ    ${key!.endsWith('Gone') ? join(root, 'Gone') : join(root, 'Survivor')}\\\r\n`
+    } })
+  })
+  expect((await epic.scanInstalled()).map(({ id, installPath, launch }) => ({ id, installPath, launch }))).toEqual(['Survivor', 'Whole'].map((name) => ({
+    id: `epic:${name}`, installPath: join(root, 'Survivor'), launch: { epicNamespace: 'ns', epicCatalogItemId: `item-${name}` }
+  })))
+  expect(asked.sort()).toEqual(['Gone', 'Survivor', 'Whole'].map((name) => `HKLM\\SOFTWARE\\Studio\\${name}`))
 })

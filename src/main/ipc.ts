@@ -73,6 +73,7 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
   handle('clearPlaytime', async () => library.clearPlaytime())
   handle('setStartWithWindows', async (on) => library.setStartWithWindows(readBoolean(on)))
   handle('runAction', async (id, action) => library.runAction(readGameId(id), readAction(action)))
+  handle('closeGame', async (id, force) => library.closeGame(readGameId(id), readBoolean(force)))
   handle('showOverlay', async (on) => library.showOverlay(readBoolean(on)))
   handle('previewOverlay', async (look) => library.previewOverlay(look === undefined ? undefined : readOverlayLook(look)))
   handle('changeOverlayPreview', async (look) => library.changeOverlayPreview(readOverlayLook(look)))

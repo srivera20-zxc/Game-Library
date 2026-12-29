@@ -366,6 +366,8 @@ export interface LibraryApi {
   clearPlaytime(): Promise<Result>
   setStartWithWindows(on: boolean): Promise<Result>
   runAction(gameId: string, action: GameAction): Promise<Result>
+  /** Asks an open game to close, and waits up to 8 seconds for it. `force`: ends it without asking, so that what is not saved is lost. */
+  closeGame(gameId: string, force: boolean): Promise<Result>
   /** Turns the performance overlay on or off, as its shortcut does. */
   showOverlay(on: boolean): Promise<Result>
   /** Shows this look on the screen with example numbers, without a game and without saving it. Without a look, it goes away. */

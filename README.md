@@ -86,6 +86,7 @@ To move to another PC, copy `user-data.json`, `settings.json`, `playtime.json` a
 - **Epic.** Epic has no official way to read a library. The app reads the list that the Epic Games Launcher keeps on this PC, for the account that used the launcher last. It does not sign in to Epic or read the launcher's sign-in files. Open the launcher to update the list.
 - **PC Game Pass.** The app shows the public PC Game Pass catalogue for your region, and Xbox games installed on this PC. It does not sign in to Microsoft.
 - **GOG, Ubisoft, EA and Battle.net.** Installed games show by themselves. **Connect** in Settings adds the ones that are not installed.
+- **EA games bought on Epic.** They show as Epic games and start through Epic, which tells the EA app who you are. Epic's own list says which games these are. Games that Steam, Epic or another store installed are never listed twice.
 
 Each store has a switch in Settings. Off hides its games, and the app stops asking that store for anything. Nothing is deleted.
 
@@ -172,6 +173,8 @@ The top of a game's details plays a few silent seconds of its trailer. The clips
 ## Running games
 
 A game that is open is marked **Running**, whoever started it. The app checks every 5 seconds while its window shows, using Steam's own answer and Windows' list of programs. A program name that is very common, or that two of your games share, does not count, so an Epic or Game Pass game can lack the mark. Games outside your library are never marked.
+
+An open game cannot be started again. Click **Running** to close it: the app asks the game's window to close, as its X does. If the game is still open after 8 seconds, **Force close** ends it as Task Manager does, and what it has not saved is lost. The app closes only programs in the game's own folder.
 
 ## HDR
 

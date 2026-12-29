@@ -54,14 +54,24 @@ export class RunningGames {
     if (on) void this.go(this.round)
   }
 
+  /** Looks now, without waiting for the next round. */
+  async check(): Promise<string[]> {
+    const ids = await this.look().catch(() => this.ids)
+    this.learn(ids)
+    return ids
+  }
+
+  private learn(ids: string[]): void {
+    if (ids.join() === this.ids.join()) return
+    this.ids = ids
+    this.options.onChange()
+  }
+
   private async go(round: number): Promise<void> {
     // No answer says nothing about the games, so keep what was known.
     const ids = await this.look().catch(() => this.ids)
     if (round !== this.round) return
-    if (ids.join() !== this.ids.join()) {
-      this.ids = ids
-      this.options.onChange()
-    }
+    this.learn(ids)
     this.timer = setTimeout(() => void this.go(round), LOOK_EVERY_MS)
     this.timer.unref?.()
   }

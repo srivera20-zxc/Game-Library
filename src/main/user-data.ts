@@ -71,6 +71,16 @@ export function changeGames(data: UserData, ids: string[], change: UserDataChang
   return { ok: true, data: { ...data, games } }
 }
 
+/** Gives a game what the user chose for it under another id. What was chosen under the new one counts more. */
+export function moveGame(data: UserData, from: string, to: string): UserData {
+  const { [from]: old, ...games } = data.games
+  if (!old || from === to) return data
+  const now = games[to] ?? {}
+  const both = (a: string[] = [], b: string[] = []): string[] => [...new Set([...a, ...b])]
+  const next = compact({ ...old, ...now, collections: both(now.collections, old.collections), excludedFrom: both(now.excludedFrom, old.excludedFrom) })
+  return { ...data, games: next ? { ...games, [to]: next } : games }
+}
+
 export function createCollection(data: UserData, collection: Collection): Change {
   if (find(data, collection.name)) return { ok: false, error: `“${collection.name}” already exists.` }
   if (data.collections.length >= MAX_COLLECTIONS) return { ok: false, error: `You can have up to ${MAX_COLLECTIONS} collections.` }

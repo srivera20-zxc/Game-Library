@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { UserDataChange } from '../shared/types'
 import { openStore } from './store'
-import { changeGames, createCollection, deleteCollection, emptyUserData, parseUserData, updateCollection, type Change, type UserData } from './user-data'
+import { changeGames, createCollection, deleteCollection, emptyUserData, moveGame, parseUserData, updateCollection, type Change, type UserData } from './user-data'
 
 const must = (change: Change): UserData => {
   if (!change.ok) throw new Error(change.error)
@@ -139,4 +139,10 @@ describe('the saved file', () => {
     expect(parseUserData({ games: {} })).toBeUndefined()
     expect(parseUserData({})).toEqual(emptyUserData())
   })
+})
+
+it('moves choices to another id, where newer ones count more', () => {
+  const data: UserData = { games: { 'ea:1': { favourite: true, hdr: true, collections: ['A'] }, 'epic:1': { hdr: false, collections: ['B'] } }, collections: [{ name: 'A' }, { name: 'B' }] }
+  expect(moveGame(data, 'ea:1', 'epic:1').games).toEqual({ 'epic:1': { favourite: true, hdr: false, collections: ['B', 'A'] } })
+  expect(moveGame(data, 'ea:2', 'epic:1')).toBe(data)
 })

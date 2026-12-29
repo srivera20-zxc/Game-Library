@@ -39,7 +39,7 @@ import type { OverlayGames } from './overlay/games'
 import type { OverlaySetup } from './overlay/setup'
 import type { SteamLookup } from './providers/steam-lookup'
 import type { AppStore, StoreData } from './store'
-import { changeGames, createCollection, deleteCollection, updateCollection, type Change, type UserData } from './user-data'
+import { changeGames, createCollection, deleteCollection, moveGame, updateCollection, type Change, type UserData } from './user-data'
 import type { Updater } from './updater'
 import { LauncherWatcher } from './watcher'
 
@@ -60,9 +60,10 @@ export interface AppLibraryOptions {
   /** Turns HDR on before a game opens, and off after it closes. */
   hdr?: Pick<HdrController, 'beforeLaunch' | 'canTurnOn' | 'getState' | 'close'>
   /** Counts the hours of games whose store gives none. */
-  playtime?: Pick<PlaytimeCounter, 'beforeLaunch' | 'fill' | 'count' | 'clear' | 'close'>
+  playtime?: Pick<PlaytimeCounter, 'beforeLaunch' | 'move' | 'fill' | 'count' | 'clear' | 'close'>
   /** Knows which games are open, whoever started them. */
-  running?: Pick<RunningGames, 'ids'>
+  running?: Pick<RunningGames, 'ids' | 'check'>
+  closeGame?(game: Game, force: boolean): Promise<Result>
   pads?: Pick<Pads, 'connected'>
   overlay?: Pick<Overlay, 'state' | 'show' | 'preview' | 'changePreview' | 'close'>
   overlayGames?: Pick<OverlayGames, 'answer'>
@@ -134,7 +135,7 @@ export class AppLibrary implements LibraryApi {
         initial,
         save: (id, data) => store.library[id].save(data),
         settings: () => settings.current,
-        onChange: () => app.publish(),
+        onChange: () => app.changed(),
         now: options.now
       }),
       userData,
@@ -260,6 +261,10 @@ export class AppLibrary implements LibraryApi {
   async runAction(gameId: string, action: GameAction): Promise<Result> {
     const game = this.games.find(({ id }) => id === gameId)
     if (!game) return { ok: false, error: 'This game is no longer in your library.' }
+    // A tool such as Wallpaper Engine shows its window when it is started again.
+    if (action === 'play' && !isExtra(game, this.userData.games[gameId]) && this.options.running?.ids.includes(gameId) && (await this.options.running.check()).includes(gameId)) {
+      return { ok: false, error: `${game.title} is already open.` }
+    }
     return runAction(game, action, {
       ...this.options.system,
       beforePlay: (played) => this.beforePlay(played),
@@ -270,6 +275,14 @@ export class AppLibrary implements LibraryApi {
         return provider ? provider.isLauncherInstalled() : false
       }
     })
+  }
+
+  async closeGame(gameId: string, force: boolean): Promise<Result> {
+    const game = this.games.find(({ id }) => id === gameId)
+    if (!game) return { ok: false, error: 'This game is no longer in your library.' }
+    const result = (await this.options.closeGame?.(game, force)) ?? { ok: false, error: 'This is not available on this PC.' }
+    if (result.ok) await this.options.running?.check()
+    return result
   }
 
   async clearPlaytime(): Promise<Result> {
@@ -443,6 +456,22 @@ export class AppLibrary implements LibraryApi {
       ...(lastSyncAt && { lastSyncAt }),
       ...(lastError && { lastError })
     }
+  }
+
+  private changed(): void {
+    // A game that turns out to belong to another store keeps what the user chose, and its hours.
+    let data = this.userData
+    for (const { from, to } of this.coordinator.doubles()) {
+      for (const id of from) {
+        data = moveGame(data, id, to)
+        this.options.playtime?.move(id, to)
+      }
+    }
+    if (data !== this.userData) {
+      this.userData = data
+      void this.options.store.userData.save(data).catch(() => undefined)
+    }
+    this.publish()
   }
 
   private publish(): void {

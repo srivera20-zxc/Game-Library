@@ -1,5 +1,5 @@
 import { readFile, readdir, stat } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, join, win32 } from 'node:path'
 import type { InstalledGame, LibraryGame, Provider } from '../../shared/types'
 import {
   asArray,
@@ -119,6 +119,17 @@ export function parseEpicInstallations(text: string): Installation[] {
   })
 }
 
+/** Where Windows keeps the folder of a game that Epic sells and another launcher installs, such as the EA app. Undefined for any other game. */
+export function parseManaged(catalogItem: unknown): { key: string; value: string } | undefined {
+  const attributes = asObject(asObject(catalogItem).customAttributes)
+  const read = (name: string): string | undefined => asText(asObject(attributes[name]).value)
+  if (!read('ThirdPartyManagedApp')) return undefined
+  const whole = read('RegistryLocation') ?? ''
+  const key = read('RegistryPath') ?? win32.dirname(whole)
+  const value = read('RegistryKey') ?? win32.basename(whole)
+  return /^SOFTWARE\\[^"%/\r\n]{1,200}$/i.test(key) && /^[^"%/\\\r\n]{1,80}$/.test(value) ? { key: `HKLM\\${key}`, value } : undefined
+}
+
 /** Reads the launcher's playtime list, in minutes by app name. */
 export function parseEpicPlaytime(items: unknown): Map<string, number> {
   return new Map(
@@ -190,6 +201,8 @@ export interface EpicOptions {
   system?: System
   /** Folder of *.item files written by launcher versions up to 20. */
   manifestsPath?: string
+  /** Where the EA app keeps a folder for each game that it installed. */
+  eaRecords?: string
   /** Data folder of the newer launcher. Skips the registry lookup. */
   dataPath?: string
   /** Launcher programs to look for besides the registered ones. */
@@ -201,6 +214,7 @@ export function createEpicProvider(options: EpicOptions = {}): Provider {
   const programData = process.env.ProgramData ?? 'C:\\ProgramData'
   const localAppData = process.env.LOCALAPPDATA ?? ''
   const programFiles = process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)'
+  const eaRecords = options.eaRecords ?? join(programData, 'EA Desktop', 'InstallData')
   const manifestsPath = options.manifestsPath ?? join(programData, 'Epic', 'EpicGamesLauncher', 'Data', 'Manifests')
   const launcherPaths = options.launcherPaths ?? [
     join(localAppData, 'Epic Games', 'Launcher', 'EpicGamesLauncher.exe'),
@@ -256,6 +270,27 @@ export function createEpicProvider(options: EpicOptions = {}): Provider {
     return { playtime: parseEpicPlaytime(playtime.items), lastPlayed: asObject(played[basename(account)]) }
   }
 
+  /** Epic does not list these as installed, but only it can start them without another sign-in. */
+  const readManaged = async (account: string | undefined, catalog: Json): Promise<Installation[]> => {
+    if (!account) return []
+    const { items } = await optionalJson(join(account, LIBRARY_CACHE))
+    const found = await Promise.all(
+      asArray(items).map(async (raw): Promise<Installation[]> => {
+        const { appId, owned } = asObject(raw)
+        const { appName, namespaceId, itemId } = asObject(appId)
+        const name = asText(appName)
+        const catalogItemId = asText(itemId)
+        const place = name && catalogItemId && owned !== false ? parseManaged(asObject(catalog[catalogItemId]).item) : undefined
+        if (!place) return []
+        const folder = await readRegistry(system.run, place.key, place.value).catch(() => undefined)
+        const installPath = folder && win32.normalize(folder).replace(/\\+$/, '')
+        if (!installPath || !win32.isAbsolute(installPath) || !(await exists(installPath))) return []
+        return [{ appName: name!, namespace: asText(namespaceId), catalogItemId, installPath }]
+      })
+    )
+    return found.flat()
+  }
+
   return {
     store: 'epic',
 
@@ -269,15 +304,16 @@ export function createEpicProvider(options: EpicOptions = {}): Provider {
     async scanInstalled() {
       const dataPath = await findDataPath()
       // The newer launcher takes over the old manifests, so its own list replaces them.
-      const installations = (await readInstallations(dataPath)) ?? (await readManifests())
-      if (installations.length === 0) return []
-
+      const own = (await readInstallations(dataPath)) ?? (await readManifests())
+      const account = await findAccount(dataPath)
       const [catalogCache, sizeCache, { playtime, lastPlayed }] = await Promise.all([
         optionalJson(join(dataPath, 'cache', 'prod', 'catalog-cache.json')),
         optionalJson(join(dataPath, 'cache', 'disk-size-cache.json')),
-        findAccount(dataPath).then((account) => readAccount(dataPath, account))
+        readAccount(dataPath, account)
       ])
       const catalog = asObject(catalogCache.items)
+      const managed = await readManaged(account, catalog)
+      const installations = [...own, ...managed.filter(({ appName }) => !own.some((other) => other.appName === appName))]
       const sizes = new Map(
         asArray(sizeCache.entries).map((raw) => {
           const entry = asObject(raw)
@@ -351,6 +387,8 @@ export function createEpicProvider(options: EpicOptions = {}): Provider {
         join(prod, 'catalog-cache.json'),
         // Shows when another account signs in.
         join(prod, 'account'),
+        // The EA app notes each game that it installs here.
+        eaRecords,
         ...(account ? [join(account, LIBRARY_CACHE), join(account, 'playtime-cache.json')] : [])
       ])
     }

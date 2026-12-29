@@ -354,6 +354,12 @@ export function createMock(): LibraryApi {
       update({ overlay: overlayNow(snapshot.overlay?.on ?? false) })
       return OK
     },
+    async closeGame(_id, force) {
+      await wait(1500)
+      if (!force && query.get('close') === 'stuck') return { ok: false, error: 'The game is still open. It may be saving, or asking you something.' }
+      update({ running: [] })
+      return OK
+    },
     async runAction(id, action) {
       await wait(400)
       if (id.startsWith('epic:')) return { ok: false, error: 'The Epic Games Launcher is not installed on this PC.' }

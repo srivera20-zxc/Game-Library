@@ -391,3 +391,12 @@ it('refuses saved numbers of another shape', () => {
     expect(parsePlaytime(bad)).toBeUndefined()
   }
 })
+
+it('moves counted hours to another id', async () => {
+  const time = (ms: number, day: string) => ({ ms, lastPlayedAt: `2026-01-0${day}T00:00:00.000Z`, since: `2026-01-0${day}T00:00:00.000Z` })
+  let saved: unknown
+  const counter = await PlaytimeCounter.open({ file: { load: async () => ({ times: { 'ea:1': time(5, '3'), 'epic:1': time(2, '1') }, games: [] }), save: async (record) => void (saved = record) }, settings: () => ({}) })
+  counter.move('ea:1', 'epic:1')
+  counter.move('ea:1', 'epic:1')
+  expect(saved).toEqual({ times: { 'epic:1': { ms: 7, lastPlayedAt: time(5, '3').lastPlayedAt, since: time(2, '1').since } }, games: [] })
+})

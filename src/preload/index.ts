@@ -28,6 +28,7 @@ const api: LibraryApi = {
   clearPlaytime: call('clearPlaytime'),
   setStartWithWindows: call('setStartWithWindows'),
   runAction: call('runAction'),
+  closeGame: call('closeGame'),
   showOverlay: call('showOverlay'),
   previewOverlay: call('previewOverlay'),
   changeOverlayPreview: call('changeOverlayPreview'),

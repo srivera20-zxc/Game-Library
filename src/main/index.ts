@@ -10,6 +10,7 @@ import { describeError } from './errors'
 import { FocusMode } from './focus'
 import { Shortcuts } from './shortcuts'
 import { coverMonitor, focusScreen } from './focus-screen'
+import { closeGame, sendClose } from './close-game'
 import { HdrController } from './hdr/controller'
 import { openHelper } from './hdr/helper'
 import { createProcessSource } from './hdr/processes'
@@ -229,6 +230,7 @@ async function start(): Promise<void> {
     hdr,
     playtime,
     running,
+    closeGame: (game, force) => closeGame(game, force, { openHelper: () => openHelper(native), send: sendClose(native) }),
     pads,
     overlay,
     overlayGames,

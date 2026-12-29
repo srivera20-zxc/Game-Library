@@ -90,6 +90,11 @@ static class OpenWindows {
     output.Flush();
   }
 
+  /// Those that belong to no other window.
+  public static IEnumerable<IntPtr> Unowned() {
+    foreach (var window in new List<IntPtr>(All())) if (GetWindow(window, 4) == IntPtr.Zero) yield return window;
+  }
+
   static IEnumerable<IntPtr> All() {
     var window = GetTopWindow(IntPtr.Zero);
     // The order can change on the way, so there is an end to it.

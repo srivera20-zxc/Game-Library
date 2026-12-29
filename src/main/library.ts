@@ -14,6 +14,12 @@ import { eachStore, isAccountStore, STORES } from './ids'
 import { NotNow } from './providers/system'
 import { emptyStoreData, type StoreData } from './store'
 
+/** One game on this PC that two launchers know. `from`: the ids that its own launcher gives it. `to`: the store that it was bought in. */
+export interface Double {
+  from: string[]
+  to: string
+}
+
 /** When each game was first seen, by id. Kept even for games that are gone, in case they return. */
 export type FirstSeen = Record<string, string>
 
@@ -126,7 +132,7 @@ export class SyncCoordinator {
   private readonly providers: Map<SyncedStore, Provider>
   private readonly states: Record<SyncedStore, StoreState>
   /** Asked for many times a second, and the same until some data or setting changes. */
-  private known?: { from: unknown[]; games: Game[] }
+  private known?: { from: unknown[]; games: Game[]; doubles: Double[] }
 
   constructor(private readonly options: SyncOptions) {
     this.providers = new Map(options.providers.map((provider) => [provider.store, provider]))
@@ -147,27 +153,53 @@ export class SyncCoordinator {
   }
 
   games(): Game[] {
-    const settings = this.options.settings()
-    const from = [...STORES.map((store) => this.data(store)), settings.gamePassCatalogue, settings.hiddenStores]
-    if (!this.known || from.some((value, index) => value !== this.known!.from[index])) this.known = { from, games: this.merge(settings) }
-    return this.known.games
+    return this.look().games
   }
 
-  private merge({ gamePassCatalogue, hiddenStores = [] }: Settings): Game[] {
+  /** For what was saved under the other id. */
+  doubles(): Double[] {
+    return this.look().doubles
+  }
+
+  private look(): { games: Game[]; doubles: Double[] } {
+    const settings = this.options.settings()
+    const from = [...STORES.map((store) => this.data(store)), settings.gamePassCatalogue, settings.hiddenStores]
+    if (!this.known || from.some((value, index) => value !== this.known!.from[index])) this.known = { from, ...this.merge(settings) }
+    return this.known
+  }
+
+  private merge({ gamePassCatalogue, hiddenStores = [] }: Settings): { games: Game[]; doubles: Double[] } {
     const shops = STORES.filter((store) => !isAccountStore(store))
     // EA and Ubisoft games bought elsewhere are installed by that store, and also known to their own launcher.
     const taken = shops.flatMap((store) => this.data(store).installed.flatMap(({ installPath }) => (installPath ? [folderOf(installPath)] : [])))
     const isTaken = ({ installPath }: InstalledGame): boolean => installPath !== undefined && taken.some((folder) => folderOf(installPath).startsWith(folder))
+    const byFolder = new Map(shops.filter((store) => !hiddenStores.includes(store)).flatMap((store) => this.data(store).installed.flatMap((game) => (game.installPath ? [[folderOf(game.installPath), game] as const] : []))))
+    const doubles: Double[] = []
+    /** Of the game that a store installed, where only its own launcher knows it. */
+    const sizes = new Map<string, number>()
+    for (const store of STORES.filter(isAccountStore)) {
+      const { library, installed } = this.data(store)
+      for (const { id, title, installPath, sizeBytes } of installed) {
+        const shop = installPath && byFolder.get(folderOf(installPath))
+        if (!shop) continue
+        doubles.push({ from: [...new Set([id, ...(library ?? []).filter((game) => normalise(game.title) === normalise(title)).map((game) => game.id)])], to: shop.id })
+        if (sizeBytes !== undefined) sizes.set(shop.id, sizeBytes)
+      }
+    }
+    const replaced = new Set(doubles.flatMap(({ from }) => from))
     let owned: Set<string> | undefined
     const isOwned = (title: string): boolean =>
       (owned ??= new Set([...(this.data('steam').library ?? []), ...(this.data('epic').library ?? [])].map((game) => normalise(game.title)))).has(normalise(title))
-    return STORES.flatMap((store) => {
+    const games = STORES.flatMap((store) => {
       if (hiddenStores.includes(store)) return []
       const { library, installed, firstSeen } = this.data(store)
       const games = mergeGames(library ?? [], isAccountStore(store) ? installed.filter((game) => !isTaken(game)) : installed, firstSeen)
+        .filter((game) => game.installed || !replaced.has(game.id))
+        .map((game) => (game.sizeBytes === undefined && sizes.has(game.id) ? { ...game, sizeBytes: sizes.get(game.id) } : game))
       if (store === 'xbox' && gamePassCatalogue === false) return games.filter((game) => !isCatalogueOnly(game))
       return store === 'ubisoft' ? games.filter((game) => game.installed || !isOwned(game.title)) : games
     })
+    return { games, doubles }
   }
 
   /** Joins a full sync that is already running. */

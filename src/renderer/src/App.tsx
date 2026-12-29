@@ -3,6 +3,7 @@ import { collectionMembers, createMatcher, isExcluded, isGamePass, reasons, rule
 import { isExtra } from '../../shared/extras'
 import type { Collection, Game, GameAction, LibraryApi, LibrarySnapshot, PickedGame, Result } from '../../shared/types'
 import { CHANGELOG, newsKey, newsSince, type Release } from './changelog'
+import { CloseGame } from './components/CloseGame'
 import { CollectionEditor } from './components/CollectionEditor'
 import { AddGame } from './components/AddGame'
 import { Changelog } from './components/Changelog'
@@ -65,6 +66,7 @@ type OpenDialog =
   | { kind: 'rename'; collection: Collection }
   | { kind: 'delete'; collection: Collection }
   | { kind: 'uninstall'; game: Game }
+  | { kind: 'close'; game: Game }
   | { kind: 'addGame'; picked: PickedGame }
   | { kind: 'changeAdded'; game: Game }
   | { kind: 'removeAdded'; game: Game }
@@ -331,7 +333,10 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     ...offered.map(({ name, automatic }): MenuItem => ({ label: name, icon: automatic ? 'automatic' : 'folder', onSelect: () => void addToCollection(ids, name) }))
   ]
 
+  /** A tool such as Wallpaper Engine shows its window when it is started again. */
+  const isOpen = (game: Game) => running.has(game.id) && !isExtra(game, userData[game.id])
   const act = (game: Game, action: GameAction) => {
+    if (action === 'play' && isOpen(game)) return setDialog({ kind: 'close', game })
     const { installs, uninstalls } = STORES[game.store]
     const messages: Partial<Record<GameAction, string>> = {
       play: `Starting ${game.title}.`,
@@ -505,7 +510,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     const added = addedActions(game)
     const forOne: MenuItem[] = [
       game.installed
-        ? { label: view.kind === 'extras' ? 'Open' : 'Play', icon: 'play', onSelect: () => act(game, 'play') }
+        ? { label: isOpen(game) ? 'Close game' : view.kind === 'extras' ? 'Open' : 'Play', icon: isOpen(game) ? 'close' : 'play', onSelect: () => act(game, 'play') }
         : added ? { label: 'Find the program', icon: 'search', onSelect: added.onLocate } : { label: 'Install', icon: 'installed', onSelect: () => act(game, 'install') },
       { label: 'Show details', icon: 'list', onSelect: () => { setSelected(undefined); setOpenId(game.id) } }
     ]
@@ -788,6 +793,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
           <p>The game stays on your PC. If you add the same program again, its hours, collections and other choices come back.</p>
         </Dialog>
       )}
+      {dialog?.kind === 'close' && <CloseGame game={dialog.game} running={running.has(dialog.game.id)} api={api} onClose={closeDialog} />}
       {dialog?.kind === 'uninstall' && (
         <Dialog title={`Uninstall ${dialog.game.title}?`} confirm={`Open ${STORES[dialog.game.store].uninstalls.replace('the ', '')}`} onClose={closeDialog} onConfirm={() => { act(dialog.game, 'uninstall'); closeDialog() }}>
           <p>This opens {STORES[dialog.game.store].uninstalls}, where you finish the uninstall. Game Library does not delete game files itself.</p>

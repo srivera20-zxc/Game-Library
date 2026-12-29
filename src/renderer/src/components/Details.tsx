@@ -56,7 +56,7 @@ export function Details(props: Props) {
         </p>
 
         <div className="details-actions">
-          <button type="button" className="button primary details-main" disabled={props.busy} title={running ? `This game is open. Click to ${added ? 'start it' : 'ask the store to open it'} again.` : undefined} onClick={() => (added && !game.installed ? added.onLocate() : onAction(game.installed ? 'play' : 'install'))}>
+          <button type="button" className="button primary details-main" disabled={props.busy} title={running ? 'This game is open. Click to close it.' : undefined} onClick={() => (added && !game.installed ? added.onLocate() : onAction(game.installed ? 'play' : 'install'))}>
             <Icon name={game.installed ? 'play' : added ? 'search' : 'installed'} />
             {running ? 'Running' : game.installed ? 'Play' : added ? 'Find the program' : 'Install'}
           </button>
