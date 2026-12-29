@@ -186,12 +186,12 @@ describe('running an action', () => {
 
     const never = new Promise<never>(() => undefined)
     const answers = {
-      'PowerShell never answers': () => never,
-      'PowerShell cannot start': () => Promise.reject(new Error('blocked'))
+      'the helper never answers': () => never,
+      'the helper cannot start': () => Promise.reject(new Error('blocked'))
     }
     it.each([
-      ['PowerShell never answers', NOTES.slow, 3_000],
-      ['PowerShell cannot start', NOTES.failed, 0]
+      ['the helper never answers', NOTES.slow, 3_000],
+      ['the helper cannot start', NOTES.failed, 0]
     ] as const)('opens the game when %s', async (problem, note, afterMs) => {
       vi.useFakeTimers()
       try {

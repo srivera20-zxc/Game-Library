@@ -1,6 +1,6 @@
 import type { Game, HdrState, Settings } from '../../shared/types'
 import { belongsTo, findGameFiles, type GameFiles } from './game-files'
-import { openHelper, Refused, type Display, type Helper } from './helper'
+import { Refused, type Display, type Helper } from './helper'
 import { createProcessSource, type ProcessSource } from './processes'
 import type { HdrRecord, HeldDisplay } from './record'
 import type { HdrScreen } from './screen'
@@ -21,7 +21,7 @@ export interface HdrOptions {
   settings(): Pick<Settings, 'hdrOffAfter'>
   /** The saved record. Fits JsonFile<HdrRecord | null>. */
   file: { load(): Promise<HdrRecord | null>; save(record: HdrRecord | null): Promise<void> }
-  openHelper?(): Helper
+  openHelper(): Helper
   processes?: ProcessSource
   /** Tells which game Steam counts as open, 0 for none, at the start and at every change. Runs only while a Steam game holds HDR on. */
   watchSteam?(onApp: (app: number) => void): { stop(): Promise<void> }
@@ -29,7 +29,6 @@ export interface HdrOptions {
 }
 
 export const NOTES = {
-  otherGame: 'HDR was left off, because Steam says that a game is already open.',
   slow: 'Windows took too long to turn on HDR, so the game started without waiting.',
   failed: 'HDR could not be turned on.',
   unsupported: 'Your main monitor does not support HDR, so the game started without it.',
@@ -74,7 +73,7 @@ export class HdrController {
   private savedAt = 0
   /** Held displays that the screen itself has reported as HDR. Before that, "not HDR" is only old news. */
   private readonly shown = new Set<string>()
-  /** PowerShell did not answer the last time it was needed. */
+  /** The helper did not answer the last time it was needed. */
   private unavailable = false
   private problem?: string
   private published = ''
@@ -132,8 +131,7 @@ export class HdrController {
     }
     return known() ?? this.inTurn(async () => {
       const answer = known()
-      // Anti-cheat software may refuse to run beside PowerShell.
-      if (answer !== undefined || this.closed || (await this.processes.steamGameOpen())) return answer ?? true
+      if (answer !== undefined || this.closed) return answer ?? true
       const screenId = this.options.screen.main().id
       const helper = this.open()
       const timer = setTimeout(() => helper.close(), HELPER_LIMIT_MS)
@@ -202,7 +200,6 @@ export class HdrController {
 
   /** Returns a note for the user when something is worth saying. */
   private async turnOn(gameId: string, files: GameFiles, limit: AbortSignal): Promise<string | undefined> {
-    if (await this.processes.steamGameOpen()) return this.games.some(({ id }) => id === gameId) ? undefined : NOTES.otherGame
     if (limit.aborted) return NOTES.slow
     const screenId = this.options.screen.main().id
     const helper = this.open()
@@ -250,14 +247,13 @@ export class HdrController {
       }
       if (limit.aborted) return NOTES.slow
       if (error instanceof Refused) return NOTES.failed
-      // Scripts may be blocked on this PC. Say so once, and leave the rest to Settings.
+      // Security software may block the helper. Say so once, and leave the rest to Settings.
       const knownAlready = this.unavailable
       this.unavailable = true
       this.publish()
       return knownAlready ? undefined : NOTES.failed
     } finally {
       limit.removeEventListener('abort', stop)
-      // Before the launcher opens: anti-cheat software may refuse to run beside PowerShell.
       helper.close()
       if (this.displays.length > 0) this.pollIn(STARTING_POLL_MS)
     }
@@ -339,8 +335,6 @@ export class HdrController {
     const mine = this.displays.filter(({ state }) => state === 'on')
     const allowed = undo || (this.options.settings().hdrOffAfter && Date.now() - this.activeAt < FORGET_AFTER_MS)
     if (mine.length === 0 || !allowed) return this.release([])
-    // Started outside this app, perhaps. PowerShell can wait until it has closed.
-    if (await this.processes.steamGameOpen()) return this.pollIn(RUNNING_POLL_MS)
 
     const helper = this.open()
     const timer = setTimeout(() => helper.close(), HELPER_LIMIT_MS)
@@ -429,7 +423,7 @@ export class HdrController {
   }
 
   private open(): Helper {
-    return (this.options.openHelper ?? openHelper)()
+    return this.options.openHelper()
   }
 
   /** One change at a time, in the order they were asked for. */

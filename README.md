@@ -189,15 +189,15 @@ When you press Play on one of them, the app turns on HDR on your main monitor, w
 HDR stays on, or is not turned on, in these cases:
 
 - **The app does not know a game's install folder or program files.** HDR turns on and stays on, and the app says so. This can happen with some Xbox games.
-- **Steam says that a game is already open when you press Play.** HDR stays as it is.
+- **The game was already open when you pressed Play.** HDR stays as it is, because switching blanks the screen.
 - **The game takes more than 5 minutes to start.** HDR is turned off before it opens.
 - **The game was started outside this app.** The app does not follow it.
 - **Another program with the same file name starts at the same time as the game.** HDR stays on until that program closes.
 - **Wallpaper Engine or a similar program is started with Play.** HDR stays on until it closes, so do not choose HDR for it.
 
-Windows offers HDR only through functions that this app cannot call directly, so it runs Windows PowerShell for about a second to change it. [Steam asks players to close PowerShell](https://help.steampowered.com/en/faqs/view/22C0-03D0-AE4B-04E8) while they play games with Valve Anti-Cheat. The app therefore ends PowerShell before it opens a game, and does not start it while Steam has a game open. It cannot tell when a game from another store, started outside this app, is open. While a game runs, the app only checks Windows' list of programs, every 10 seconds. If your PC blocks PowerShell scripts, HDR does not change.
+The app's own helper switches HDR, in a fraction of a second, and ends before the game opens. It does not matter what Steam counts as an open game, so a launcher or tool that you started from Steam does not get in the way. While a game runs, the app only checks Windows' list of programs, every few seconds. The helper opens no game and needs no rights.
 
-Syncing uses PowerShell too, apart from HDR: the app asks it for the list of installed Xbox games at every start, at every sync, and when an Xbox game folder changes. While Steam has a game open, or a game that the app counts the time of, the app keeps the last list instead and asks again after that game closes.
+Syncing uses Windows PowerShell: the app asks it for the list of installed Xbox games at every start, at every sync, and when an Xbox game folder changes. [Steam asks players to close PowerShell](https://help.steampowered.com/en/faqs/view/22C0-03D0-AE4B-04E8) while they play games with Valve Anti-Cheat. While Steam has a game open, or a game that the app counts the time of, the app keeps the last list instead and asks again after that game closes.
 
 ## Performance overlay
 

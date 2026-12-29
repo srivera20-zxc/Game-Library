@@ -1,6 +1,6 @@
 import type { Screen } from 'electron'
 
-/** What the app itself knows about the displays, without asking PowerShell. */
+/** What the app itself knows about the displays, without asking the helper. */
 export interface HdrScreen {
   main(): { id: number; hdr: boolean }
   /** undefined when that display is not connected. */

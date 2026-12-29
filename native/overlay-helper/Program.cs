@@ -24,7 +24,7 @@
 //   keep <pid> <program>|<program>...   the game, and the apps that stay visible in focus mode, in small letters. `keep 0` ends it
 //   keys <id>:<1 Alt, 2 Ctrl, 4 Shift, 8 Windows, added up>:<key> ...   the shortcuts to look for. See Keys.cs
 //
-// Its argument is the name of the recording. With `--front` instead, it says only `program` and `front`, and has no recording. With `--keys`, it says only `watching` and `key`. With `--steam`, it says only `steam`. With `--apps`, it lists the open apps and ends. With `--pads`, it says `pads <0 or 1>`, whether a game controller is connected, and ends. With `--profile`, it changes RivaTuner's settings for one game, and ends. See Profile.cs
+// Its argument is the name of the recording. With `--front` instead, it says only `program` and `front`, and has no recording. With `--keys`, it says only `watching` and `key`. With `--steam`, it says only `steam`. With `--apps`, it lists the open apps and ends. With `--pads`, it says `pads <0 or 1>`, whether a game controller is connected, and ends. With `--hdr`, it answers about HDR. See Hdr.cs. With `--profile`, it changes RivaTuner's settings for one game, and ends. See Profile.cs
 //
 // It ends when nobody listens, or when its input closes. Then it also ends the recording, which would go on after a crash of the app.
 using System;
@@ -59,6 +59,7 @@ static class Program {
       new Thread(() => { Hear(); Environment.Exit(0); }) { IsBackground = true }.Start();
       return Steam.Watch(output);
     }
+    if (args[0] == "--hdr") return Hdr.Run(output);
     if (args[0] == "--apps") { OpenWindows.Apps(output); return 0; }
     if (args[0] == "--pads") { output.WriteLine("pads " + (Pads.Any() ? 1 : 0)); output.Flush(); return 0; }
     var trace = new Trace(args[0]);

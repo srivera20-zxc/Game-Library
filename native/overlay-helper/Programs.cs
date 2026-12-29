@@ -51,7 +51,7 @@ static class Programs {
     var buffer = Marshal.AllocHGlobal(Room);
     try {
       var image = new ImageOf { Id = new IntPtr((long)pid), Name = new Text { Room = Room, Buffer = buffer } };
-      if (NtQuerySystemInformation(88, ref image, Marshal.SizeOf(typeof(ImageOf)), IntPtr.Zero) != 0) return "";
+      if (NtQuerySystemInformation(88, ref image, Marshal.SizeOf(typeof(ImageOf)), IntPtr.Zero) != 0 || image.Name.Length == 0) return ""; // Parts of Windows itself have no name.
       return Marshal.PtrToStringUni(image.Name.Buffer, image.Name.Length / 2);
     } finally { Marshal.FreeHGlobal(buffer); }
   }

@@ -1,22 +1,15 @@
-/**
- * A fixed Windows PowerShell 5.1 script: Node cannot call the DisplayConfig functions itself.
- * It answers one line of input at a time and ends when its input closes, so it cannot outlive the app.
- * Struct layouts and bits follow wingdi.h in the Windows SDK.
- *
- * Commands: `displays`, `processes`, `hdr on <display id>`, `hdr off <display id>`.
- * Every answer ends with a line that is `.` or, on failure, `!` and a reason.
- */
-export const HELPER_SCRIPT = String.raw`
-$ErrorActionPreference = 'Stop'
-$ProgressPreference = 'SilentlyContinue'
-Add-Type -TypeDefinition @'
+// Turns HDR on and off, for `--hdr`. It answers one line of input at a time and ends when its input closes, so it cannot outlive the app.
+// Struct layouts and bits follow wingdi.h in the Windows SDK.
+//
+// Commands: `displays`, `processes`, `hdr on <display id>`, `hdr off <display id>`.
+// Every answer ends with a line that is `.` or, on failure, `!` and a reason.
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 
-public static class HdrHelper {
+static class Hdr {
   [StructLayout(LayoutKind.Sequential)] struct Luid { public uint Low; public int High; }
   [StructLayout(LayoutKind.Sequential)] struct Source { public Luid Adapter; public uint Id, Mode, Status; }
   [StructLayout(LayoutKind.Sequential)] struct Target { public Luid Adapter; public uint Id, Mode, Technology, Rotation, Scaling, RateTop, RateBottom, ScanLine; public int Available; public uint Status; }
@@ -31,7 +24,6 @@ public static class HdrHelper {
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string Friendly;
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Path;
   }
-  [StructLayout(LayoutKind.Sequential)] struct ImageName { public IntPtr ProcessId; public ushort Length, MaximumLength; public IntPtr Buffer; }
 
   [DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(uint flags, out uint routes, out uint modes);
   [DllImport("user32.dll")] static extern int QueryDisplayConfig(uint flags, ref uint routeCount, [Out] Route[] routes, ref uint modeCount, [Out] Mode[] modes, IntPtr topology);
@@ -40,11 +32,17 @@ public static class HdrHelper {
   [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref Name info);
   [DllImport("user32.dll")] static extern int DisplayConfigSetDeviceInfo(ref Switch info);
   [DllImport("kernel32.dll")] static extern bool K32EnumProcesses([Out] uint[] ids, uint size, out uint used);
-  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern uint QueryDosDevice(string drive, StringBuilder device, uint size);
-  [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int kind, ref ImageName info, int size, IntPtr used);
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Version { public int Size, Major, Minor, Build, Platform; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Pack; }
+  [DllImport("ntdll.dll")] static extern int RtlGetVersion(ref Version version);
 
   // Windows 11 24H2 tells HDR and wide colour apart. Before that, one switch covers both.
-  static readonly bool Separate = Environment.OSVersion.Version.Build >= 26100;
+  static readonly bool Separate = Build() >= 26100;
+
+  /// Environment.OSVersion says Windows 8 to a program whose manifest does not name newer ones.
+  static int Build() {
+    var version = new Version { Size = Marshal.SizeOf(typeof(Version)) };
+    return RtlGetVersion(ref version) == 0 ? version.Build : 0;
+  }
 
   class Display { public Target Target; public bool Main; public string Hdr, Id, Name; public uint Width, Height; }
 
@@ -97,31 +95,21 @@ public static class HdrHelper {
     Check(DisplayConfigSetDeviceInfo(ref change), "set");
   }
 
-  // Asks Windows for each path by number. No process is opened, which anti-cheat software could object to.
   static void Processes(TextWriter output) {
-    var drives = new Dictionary<string, string>();
-    var device = new StringBuilder(1024);
-    for (char letter = 'A'; letter <= 'Z'; letter++) if (QueryDosDevice(letter + ":", device, 1024) != 0) drives[device.ToString() + "\\"] = letter + ":\\";
     var ids = new uint[16384]; uint used;
     if (!K32EnumProcesses(ids, (uint)ids.Length * 4, out used)) throw new Exception("processes");
-    IntPtr buffer = Marshal.AllocHGlobal(65534);
-    try {
-      int read = 0;
-      for (int i = 0; i < used / 4; i++) {
-        var info = new ImageName { ProcessId = (IntPtr)(long)ids[i], MaximumLength = 65534, Buffer = buffer };
-        if (NtQuerySystemInformation(88, ref info, Marshal.SizeOf(typeof(ImageName)), IntPtr.Zero) != 0 || info.Length == 0) continue;
-        string path = Marshal.PtrToStringUni(buffer, info.Length / 2);
-        foreach (var drive in drives) if (path.StartsWith(drive.Key, StringComparison.OrdinalIgnoreCase)) { path = drive.Value + path.Substring(drive.Key.Length); break; }
-        output.WriteLine(ids[i] + "\t" + path);
-        read++;
-      }
-      if (read == 0) throw new Exception("processes");
-    } finally { Marshal.FreeHGlobal(buffer); }
+    int read = 0;
+    for (int i = 0; i < used / 4; i++) {
+      var file = Programs.File(ids[i]);
+      if (file == "") continue;
+      output.WriteLine(ids[i] + "\t" + file);
+      read++;
+    }
+    if (read == 0) throw new Exception("processes");
   }
 
-  public static void Run() {
+  public static int Run(TextWriter output) {
     var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
-    var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
     string line;
     while ((line = input.ReadLine()) != null) {
       try {
@@ -134,8 +122,6 @@ public static class HdrHelper {
       } catch (Exception error) { output.WriteLine("!" + error.Message.Replace("\r", " ").Replace("\n", " ")); }
       output.Flush();
     }
+    return 0;
   }
 }
-'@
-[HdrHelper]::Run()
-`

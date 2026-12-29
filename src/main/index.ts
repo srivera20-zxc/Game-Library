@@ -11,6 +11,7 @@ import { FocusMode } from './focus'
 import { Shortcuts } from './shortcuts'
 import { coverMonitor, focusScreen } from './focus-screen'
 import { HdrController } from './hdr/controller'
+import { openHelper } from './hdr/helper'
 import { createProcessSource } from './hdr/processes'
 import { electronScreen } from './hdr/screen'
 import { registerIpc } from './ipc'
@@ -160,6 +161,7 @@ async function start(): Promise<void> {
   const playtime = await PlaytimeCounter.open({ file: store.playtime, settings: () => library.currentSettings })
   const native = app.isPackaged ? join(process.resourcesPath, 'native') : join(__dirname, '../native')
   const hdr = new HdrController({
+    openHelper: () => openHelper(native),
     watchSteam: watchSteam(native),
     screen: electronScreen(screen),
     settings: () => library.currentSettings,

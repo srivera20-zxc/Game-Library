@@ -6,6 +6,12 @@ export interface Release {
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.11.1',
+    changes: [
+      'Fix: HDR stayed off when Steam counted a launcher or tool as an open game, such as the EA app started from Steam. The app now follows the game itself.'
+    ]
+  },
+  {
     version: '0.11.0',
     changes: [
       'Use the app with an Xbox or PlayStation controller. Move with the D-pad or the left stick, open a game with A or Cross, and press it again to play. The bottom of the window shows what the buttons do, with the icons of your controller, and so do the search box, Play and other places.',

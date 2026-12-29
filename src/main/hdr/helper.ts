@@ -1,7 +1,6 @@
 import { execFile } from 'node:child_process'
 import { win32 } from 'node:path'
 import { createInterface } from 'node:readline'
-import { HELPER_SCRIPT } from './script'
 
 /** `waiting`: switched on, but Windows is not showing it, for example to save battery. */
 export type HdrMode = 'unsupported' | 'off' | 'waiting' | 'on'
@@ -43,10 +42,9 @@ export class HelperGone extends Error {
 
 const HDR_MODES: readonly string[] = ['unsupported', 'off', 'waiting', 'on'] satisfies HdrMode[]
 
-/** Never throws. If PowerShell cannot start, calls reject. */
-export function openHelper(): Helper {
-  const powershell = win32.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32\\WindowsPowerShell\\v1.0\\powershell.exe')
-  const child = execFile(powershell, ['-NoProfile', '-NonInteractive', '-Command', HELPER_SCRIPT], { windowsHide: true, maxBuffer: Infinity })
+/** `folder`: where the helper is. See native/overlay-helper/Hdr.cs. Never throws. If it cannot start, calls reject. */
+export function openHelper(folder: string): Helper {
+  const child = execFile(win32.join(folder, 'overlay-helper.exe'), ['--hdr'], { windowsHide: true, maxBuffer: Infinity })
   const waiting: { lines: string[]; resolve(lines: string[]): void; reject(error: Error): void }[] = []
   let gone = false
 
