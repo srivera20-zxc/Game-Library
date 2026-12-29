@@ -101,6 +101,9 @@ export function Settings({ api, snapshot, pending, now, run, theme, folds = {}, 
               <Playtime {...more} />
               <Switch id="gameLengths" label="Look up how long games take" help="Works it out from public Steam reviews." words="hours to beat duration" more="It uses the playtimes in the reviews of your games and of the Game Pass catalogue. Steam gets only its own number for each game, without your name or key. When this is off, the app asks for no reviews, and keeps the lengths it already has." checked={settings.gameLengths} disabled={pending.has('gameLengths')} onChange={(gameLengths) => run('gameLengths', () => api.updateSettings({ gameLengths }))} />
             </Category>
+            <Category id="controller" title="Controller" icon="controller" summary={settings.controller === false ? 'Off' : 'On'}>
+              <Switch id="controllerSupport" label="Use the app with a game controller" help="Works with Xbox and PlayStation controllers while this window is in front." words="gamepad joystick xbox playstation dualsense dualshock steam input" more="Move with the D-pad or the left stick, and scroll with the right one. The bottom of the window says what the buttons do. If one press counts twice, Steam also turns the controller into a keyboard and mouse: you can change that in Steam’s settings, under Controller, in the desktop layout." checked={settings.controller !== false} disabled={pending.has('controller')} onChange={(controller) => run('controller', () => api.updateSettings({ controller }))} />
+            </Category>
             <Category id="startup" title="Startup and tray" icon="power" summary={[snapshot.startsWithWindows && 'Starts with Windows', settings.closeToTray !== false ? 'Stays in the tray' : 'Closes fully'].filter(Boolean).join(' · ')}>
               <Startup {...more} />
             </Category>

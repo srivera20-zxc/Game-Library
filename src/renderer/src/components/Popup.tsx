@@ -47,6 +47,8 @@ function usePopup(panel: RefObject<HTMLElement | null>, anchor: Anchor, alignEnd
 export interface MenuItem {
   label: string
   icon?: IconName
+  /** Of several choices, the one in use. The menu starts there. */
+  current?: boolean
   onSelect: () => void
 }
 
@@ -63,7 +65,7 @@ interface MenuListProps {
 export function MenuList({ label, items, anchor, alignEnd = false, opener, onClose }: MenuListProps) {
   const list = useRef<HTMLDivElement>(null)
   usePopup(list, anchor, alignEnd, opener, () => onClose(false))
-  useEffect(() => list.current!.querySelector('button')?.focus({ preventScroll: true }), [items])
+  useEffect(() => (list.current!.querySelector<HTMLElement>('[aria-current]') ?? list.current!.querySelector('button'))?.focus({ preventScroll: true }), [items])
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape' || event.key === 'Tab') {
@@ -82,7 +84,7 @@ export function MenuList({ label, items, anchor, alignEnd = false, opener, onClo
   return (
     <div ref={list} className="menu" role="menu" aria-label={label} onKeyDown={onKeyDown}>
       {items.map((item) => (
-        <button key={item.label} type="button" role="menuitem" title={item.label} onClick={() => { onClose(true); item.onSelect() }}>
+        <button key={item.label} type="button" role="menuitem" aria-current={item.current || undefined} title={item.label} onClick={() => { onClose(true); item.onSelect() }}>
           {item.icon && <Icon name={item.icon} />}
           <span>{item.label}</span>
         </button>

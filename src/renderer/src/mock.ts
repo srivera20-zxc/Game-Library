@@ -194,6 +194,7 @@ export function createMock(): LibraryApi {
     version: query.get('version') ?? '0.0.0',
     startsWithWindows: false,
     dlssManager: true,
+    gamepad: true,
     running: fresh || query.get('clips') === '' ? [] : games.filter((game) => game.installed).slice(1, 2).map(({ id }) => id),
     hdr: mockHdr(query.get('hdr')),
     notices: state === 'notice' ? ['Your saved settings were damaged, so the defaults are in use.'] : undefined

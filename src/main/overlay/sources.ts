@@ -337,9 +337,15 @@ const watchSteamNews = watchWith('--steam')
 export const watchSteam = (folder: string) => (onApp: (app: number) => void): Source =>
   watchSteamNews(folder)((news) => news.kind === 'steam' && onApp(news.app), () => undefined)
 
+const ask = async (folder: string, question: string): Promise<string> =>
+  (await promisify(execFile)(win32.join(folder, 'overlay-helper.exe'), [question], { windowsHide: true, timeout: 5000, encoding: 'utf8' })).stdout
+
+/** Whether a game controller is connected. */
+export const anyPad = async (folder: string): Promise<boolean> => (await ask(folder, '--pads')).trim() !== 'pads 0'
+
 /** The apps with an open window. */
 export const listApps = async (folder: string): Promise<FocusApp[]> => {
-  const { stdout } = await promisify(execFile)(win32.join(folder, 'overlay-helper.exe'), ['--apps'], { windowsHide: true, timeout: 5000, encoding: 'utf8' })
+  const stdout = await ask(folder, '--apps')
   return parseFocusApps(stdout.split('\n').map((line) => {
     const [file, name] = line.trimEnd().split('|')
     return { file, name }

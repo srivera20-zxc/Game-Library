@@ -260,6 +260,12 @@ When [DLSS 5 Manager](https://github.com/NODIX-TECH/DLSS-5-MANAGER) is on this P
 
 Use the slider above the grid, or hold Ctrl and scroll over the games. One notch of the wheel is one step, and the game under the pointer stays in view.
 
+## Controller
+
+An Xbox or PlayStation controller can use the app while its window is in front. The D-pad or the left stick moves, A (Cross) presses, B (Circle) goes back, X (Square) marks a favourite, Y (Triangle) searches, Menu (Options) opens the right-click menu, LB and RB (L1 and R1) change the view, and the right stick scrolls. A row at the bottom says what works right now. Typing, choosing a colour, dragging and signing in to a store still need the keyboard and mouse. The code is in `controller.ts`, `controller-focus.ts` and `components/Controller.tsx`. Chromium looks for controllers all the time while a page listens for one, so the page only listens in front, and only when Windows has a controller connected.
+
+Steam can also turn a controller into a keyboard and mouse on the desktop. The app then drops the key that comes with a press, but Steam’s mouse movement and clicks stay. Its desktop layout can be changed in Steam’s settings.
+
 ## Known limits
 
 - The app cannot tell whether you have a Game Pass subscription, and does not list Xbox games that you bought but have not installed.

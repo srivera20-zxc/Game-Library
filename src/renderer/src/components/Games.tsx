@@ -247,6 +247,8 @@ export function Games({ label, resetKey, games, userData, withHdr, running, layo
         onOpen(game.id)
       }
     },
+    // A controller can go to any game on screen after a scroll.
+    onFocus: () => { if (document.documentElement.dataset.controller !== undefined) setActiveId(game.id) },
     onMouseDown: (event: React.MouseEvent) => {
       if (event.button !== 1 || !onMiddleClick) return
       // The browser's own scrolling would start here, and take the click.

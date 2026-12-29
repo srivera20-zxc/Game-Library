@@ -17,7 +17,8 @@ import { registerIpc } from './ipc'
 import { openPreview } from './overlay/window'
 import { Overlay } from './overlay/overlay'
 import { OverlaySetup } from './overlay/setup'
-import { listApps, openSources, watchFront, watchKeys, watchSteam } from './overlay/sources'
+import { anyPad, listApps, openSources, watchFront, watchKeys, watchSteam } from './overlay/sources'
+import { Pads } from './pads'
 import { isAppUrl, isDev, PAGE_URL, registerScheme, servePage } from './page'
 import { PlaytimeCounter } from './playtime/counter'
 import { createProviders } from './providers'
@@ -38,6 +39,8 @@ let window: TrayWindow | undefined
 let tray: Tray | undefined
 
 const WINDOW_SAVE_MS = 500
+/** Windows sends it to every window when a device comes or goes. */
+const WM_DEVICECHANGE = 0x219
 
 /** Must match appId in package.json, so that Windows groups the window with its Start menu shortcut. */
 const APP_ID = 'com.gamelibrary.desktop'
@@ -191,6 +194,7 @@ async function start(): Promise<void> {
         }
       })
     : undefined
+  const pads = new Pads({ any: () => anyPad(native), isFront: () => BrowserWindow.getFocusedWindow() !== null, onChange: () => library.refresh() })
   const library: AppLibrary = await AppLibrary.open({
     store,
     providers: createProviders({
@@ -214,6 +218,7 @@ async function start(): Promise<void> {
     hdr,
     playtime,
     running,
+    pads,
     overlay,
     focus,
     // This app shows itself no black.
@@ -276,6 +281,8 @@ async function start(): Promise<void> {
   // Without the window, nothing would say that the numbers are not real.
   created.on('hide', () => overlay.preview())
   created.on('minimize', watchGames)
+  created.on('focus', () => void pads.look())
+  created.hookWindowMessage(WM_DEVICECHANGE, () => pads.devicesChanged())
   created.on('closed', () => {
     running.watch(false)
     // An open overlay would keep the app from ending, and so would a black window.

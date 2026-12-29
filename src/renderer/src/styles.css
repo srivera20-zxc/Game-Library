@@ -415,6 +415,21 @@ input[role='switch']:disabled { opacity: 0.45; }
 .cover-effects .tile:has(:checked):not([data-lit]) .tile-cover::after { box-shadow: 0 0 0 2px var(--accent); }
 .cover-effects .tile:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 6px; }
 
+.menu:has([aria-current]) button:not([aria-current]) { padding-left: calc(16px + 2 * var(--space-3)); }
+
+/* With a game controller. The row is there only while it is in use. */
+.app:has(> .pad-hints) { grid-template-rows: minmax(0, 1fr) auto; }
+.app:has(> .pad-hints) .toasts { bottom: 52px; }
+.app:has(> .pad-hints):has(.selection-bar) .toasts { bottom: 108px; }
+.pad-hints { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: var(--space-5); height: 32px; padding: 0 var(--space-5); overflow: hidden; background: var(--surface); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--small); line-height: 31px; white-space: nowrap; }
+.pad-hints kbd { display: inline-block; min-width: 20px; margin-right: 6px; padding: 0 5px; border-radius: 10px; background: var(--raised); color: var(--text); font: inherit; font-weight: 600; line-height: 20px; text-align: center; }
+[data-controller] :focus-visible { outline-width: 3px; scroll-margin-block: 72px; }
+[data-controller] .tile:focus-visible { scroll-margin-block: 20px; }
+[data-controller] .row.list-row:focus-visible { scroll-margin-block: 40px 0; }
+/* The preview and the row with Save lie over the top of that page. */
+[data-controller] .overlay-editor :focus-visible { scroll-margin-top: 170px; }
+[data-controller] :is(.menu button, .category-head):focus-visible { outline-offset: -3px; }
+
 /* States */
 .state { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-5); text-align: center; overflow-y: auto; }
 .state p { max-width: 52ch; text-wrap: balance; color: var(--muted); }

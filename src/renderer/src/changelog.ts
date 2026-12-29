@@ -6,6 +6,13 @@ export interface Release {
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.11.0',
+    changes: [
+      'Use the app with an Xbox or PlayStation controller. Move with the D-pad or the left stick, open a game with A or Cross, and press it again to play. The bottom of the window shows what the buttons do.',
+      'It only listens while the app is in front, so never during a game. You can turn it off in Settings, under Controller.'
+    ]
+  },
+  {
     version: '0.10.1',
     changes: [
       'Performance overlay: your changes wait until you press Save, or Ctrl + S. Until then, games and your saved looks stay as they were. Save as new keeps the old look, and leaving with unsaved changes asks first.',

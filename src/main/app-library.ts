@@ -32,6 +32,7 @@ import { ACCOUNT_STORES, eachStore, isAccountStore, STORES } from './ids'
 import { SyncCoordinator, toResult } from './library'
 import type { SteamLength } from './providers/steam-length'
 import type { PlaytimeCounter } from './playtime/counter'
+import type { Pads } from './pads'
 import type { RunningGames } from './running'
 import type { Overlay } from './overlay/overlay'
 import type { OverlaySetup } from './overlay/setup'
@@ -61,6 +62,7 @@ export interface AppLibraryOptions {
   playtime?: Pick<PlaytimeCounter, 'beforeLaunch' | 'fill' | 'count' | 'clear' | 'close'>
   /** Knows which games are open, whoever started them. */
   running?: Pick<RunningGames, 'ids'>
+  pads?: Pick<Pads, 'connected'>
   overlay?: Pick<Overlay, 'state' | 'show' | 'preview' | 'changePreview' | 'close'>
   focus?: { readonly problem?: string }
   listOpenApps?(): Promise<FocusApp[]>
@@ -414,6 +416,7 @@ export class AppLibrary implements LibraryApi {
       ...(this.options.updater && { updates: true, update: this.options.updater.state }),
       ...(hdr && { hdr }),
       ...(running.length > 0 && { running }),
+      ...(this.options.pads?.connected && { gamepad: true }),
       ...(this.options.playtime && { countedGames: this.options.playtime.count }),
       ...(this.options.overlay && { overlay: this.options.overlay.state }),
       ...(this.options.focus?.problem && { focusProblem: this.options.focus.problem }),

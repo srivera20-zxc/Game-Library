@@ -85,7 +85,7 @@ export function readAccountStore(value: unknown): AccountStore {
   return value
 }
 
-const SWITCHES = ['startInTray', 'closeToTray', 'minimiseToTray', 'checkUpdates', 'gamePassCatalogue', 'animatedArt', 'focusMode', 'focusFade'] as const
+const SWITCHES = ['startInTray', 'closeToTray', 'minimiseToTray', 'checkUpdates', 'gamePassCatalogue', 'animatedArt', 'focusMode', 'focusFade', 'controller'] as const
 
 export function readSettingsPatch(value: unknown): Partial<Settings> {
   const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, coverEffect, overlay, overlayLayouts, overlayLayout, hiddenStores, focusShortcut, focusApps, ...switches } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', 'coverEffect', 'overlay', 'overlayLayouts', 'overlayLayout', 'hiddenStores', 'focusShortcut', 'focusApps', ...SWITCHES])

@@ -24,6 +24,7 @@ describe('input from the interface', () => {
     expect(readCollection({ name: 'Short', automatic: { match: 'all', rules: [{ field: 'length', is: 'short' }] } }).automatic?.rules).toEqual([{ field: 'length', is: 'short' }])
     expect(readSettingsPatch({ startInTray: false, closeToTray: false, minimiseToTray: true })).toEqual({ startInTray: false, closeToTray: false, minimiseToTray: true })
     expect(readSettingsPatch({ gamePassCatalogue: false })).toEqual({ gamePassCatalogue: false })
+    expect(readSettingsPatch({ controller: false })).toEqual({ controller: false })
     expect(readSettingsPatch({ countPlaytime: false })).toEqual({ countPlaytime: false })
     expect(readSettingsPatch({ overlayLayout: 'a-1' })).toEqual({ overlayLayout: 'a-1' })
     expect(readOverlayLook(DEFAULT_OVERLAY)).toEqual(layoutOf(DEFAULT_OVERLAY))

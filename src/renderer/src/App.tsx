@@ -6,6 +6,7 @@ import { CHANGELOG, newsKey, newsSince, type Release } from './changelog'
 import { CollectionEditor } from './components/CollectionEditor'
 import { AddGame } from './components/AddGame'
 import { Changelog } from './components/Changelog'
+import { Controller } from './components/Controller'
 import { UpdateDialog } from './components/Update'
 import { ExcludedGames } from './components/ExcludedGames'
 import { Details } from './components/Details'
@@ -778,6 +779,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         </Dialog>
       )}
       <Toasts toasts={toasts} onDismiss={dismiss} />
+      {snapshot.gamepad && snapshot.settings.controller !== false && <Controller />}
     </div>
   )
 }

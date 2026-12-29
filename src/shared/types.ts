@@ -216,6 +216,8 @@ export interface Settings {
   focusApps?: FocusApp[]
   /** The black fades in and out. Missing means yes. */
   focusFade?: boolean
+  /** Use the app with a game controller. Missing means yes. */
+  controller?: boolean
   /** Look on GitHub for a new version of this app. Missing means yes. */
   checkUpdates?: boolean
   /** Missing until the user has chosen: Graphite, with its own accent. */
@@ -313,6 +315,8 @@ export interface LibrarySnapshot {
   hdr?: HdrState
   /** The ids of the games that are open now. Only kept up to date while the window shows. */
   running?: string[]
+  /** A game controller is connected. */
+  gamepad?: boolean
   overlay?: OverlayState
   /** Why the shortcut of focus mode does not work. */
   focusProblem?: string

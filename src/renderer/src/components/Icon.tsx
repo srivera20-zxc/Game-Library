@@ -32,6 +32,7 @@ const PATHS = {
   play: <path d="M7.5 5v14l11-7z" fill="currentColor" />,
   open: <path d="M13.5 4.5h6v6M19.5 4.5l-9 9M10 6H5v13h13v-5" />,
   dice: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" strokeWidth="2.4" /></>,
+  controller: <><path d="M8 7h8a5 5 0 0 1 4.9 4l1 4.7a2.3 2.3 0 0 1-4 2L15.5 15h-7l-2.4 2.7a2.3 2.3 0 0 1-4-2l1-4.7A5 5 0 0 1 8 7z" /><path d="M8.5 9.7v3M7 11.2h3M15 12.2h.01M17 10.2h.01" /></>,
   gauge: <path d="M4.5 18a9 9 0 1 1 15 0M12 13.5l4-5M12 13.5h.01" />,
   card: <><rect x="3" y="6.5" width="18" height="10" rx="1.5" /><circle cx="14.5" cy="11.5" r="2.7" /><path d="M6.5 9.5v4M6 16.5V19m4-2.5V19" /></>,
   heat: <path d="M14 14.2V5.5a2 2 0 0 0-4 0v8.700a4 4 0 1 0 4 0zM12 9v8" />,

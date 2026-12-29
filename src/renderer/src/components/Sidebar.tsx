@@ -72,7 +72,7 @@ export function Sidebar({ view, counts, collections, catalogue, members, statuse
   const item = (target: View, label: string, icon: IconName, count: number, hint = label) => {
     const current = typeof view !== 'string' && view.kind === target.kind && (view.kind !== 'collection' || view.name === label)
     return (
-      <button type="button" className="nav-item" aria-current={current ? 'page' : undefined} onClick={() => onView(target)}>
+      <button type="button" className="nav-item" data-view aria-current={current ? 'page' : undefined} onClick={() => onView(target)}>
         <Icon name={icon} />
         <span className="nav-label" title={hint}>{label}</span>
         {/* A row of zeros says nothing. */}
@@ -136,12 +136,12 @@ export function Sidebar({ view, counts, collections, catalogue, members, statuse
             <span className="nav-label">DLSS 5 Manager</span>
           </button>
         )}
-        <button type="button" className="nav-item" aria-current={view === 'overlay' ? 'page' : undefined} onClick={onOverlay}>
+        <button type="button" className="nav-item" data-view aria-current={view === 'overlay' ? 'page' : undefined} onClick={onOverlay}>
           <Icon name="gauge" />
           <span className="nav-label">Performance overlay</span>
         </button>
         <div className="nav-settings">
-        <button type="button" className="nav-item" aria-current={view === 'settings' ? 'page' : undefined} onClick={onSettings}>
+        <button type="button" className="nav-item" data-view aria-current={view === 'settings' ? 'page' : undefined} onClick={onSettings}>
           <Icon name="settings" />
           <span className="nav-label">Settings</span>
         </button>

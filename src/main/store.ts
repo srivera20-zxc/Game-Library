@@ -315,6 +315,7 @@ function parseSettings(raw: unknown): Settings | undefined {
     ...((raw.focusShortcut === '' || isShortcut(raw.focusShortcut)) && { focusShortcut: raw.focusShortcut }),
     ...(focusApps.length > 0 && { focusApps }),
     ...(raw.focusFade === false && { focusFade: false }),
+    ...(raw.controller === false && { controller: false }),
     ...(isThemeChoice(raw.theme) && { theme: raw.theme }),
     ...(isAccent(raw.accent) && { accent: raw.accent }),
     ...(isCoverEffect(raw.coverEffect) && { coverEffect: raw.coverEffect }),
