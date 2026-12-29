@@ -10,7 +10,7 @@ export const CHANGELOG: Release[] = [
     changes: [
       'Performance overlay: your changes wait until you press Save, or Ctrl + S. Until then, games and your saved looks stay as they were. Save as new keeps the old look, and leaving with unsaved changes asks first.',
       'Performance overlay page: click a number in the preview to go straight to its setting. Pointing at a number also marks its setting, and the other way round.',
-      'Light moves over a game’s cover when you point at it.',
+      'Covers light up when you point at them. Settings, under Appearance, has four animations to try and choose from: Colour glow, Light sweep, Tilt and Edge light. You can also turn it off.',
       'Fix: the performance overlay made games stutter a little, about four times a second. It now uses the font that you choose in RivaTuner, so Bold text is gone.',
       'Fix: turning the performance overlay on during a game made the game stop for a moment. That happens much less often now, unless you show the graphics card’s time per frame.',
       'Performance overlay: Look is tidier. Style and Colours show small pictures, with the one in use marked, and everything else stands in one list below them.',

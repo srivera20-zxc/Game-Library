@@ -47,6 +47,13 @@ describe('saved data', () => {
     expect(await openStore(directory).settings.load()).toEqual(chosen)
   })
 
+  it('keeps the cover animation, and goes back to the default for one it does not know', async () => {
+    await openStore(directory).settings.save({ ...DEFAULT_SETTINGS, coverEffect: 'tilt' })
+    expect(await openStore(directory).settings.load()).toEqual({ ...DEFAULT_SETTINGS, coverEffect: 'tilt' })
+    await writeFile(join(directory, 'settings.json'), JSON.stringify({ ...DEFAULT_SETTINGS, coverEffect: 'foil' }))
+    expect(await openStore(directory).settings.load()).toEqual(DEFAULT_SETTINGS)
+  })
+
   it('keeps the good layouts and the other settings when one layout is broken', async () => {
     const good = { id: 'a', name: 'A', config: layoutOf(DEFAULT_OVERLAY) }
     await mkdir(directory, { recursive: true })

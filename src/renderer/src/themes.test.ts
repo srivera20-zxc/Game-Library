@@ -120,7 +120,7 @@ describe('the rest of the app', () => {
   })
   it('uses only variables that exist', () => {
     const css = read('styles.css') + read('shine.css')
-    const known = new Set([...Object.keys(blocks.get(':root')!), ...[...css.matchAll(/^ {2}(--[\w-]+):/gm)].map(([, name]) => name!), '--hue', '--room'])
+    const known = new Set([...Object.keys(blocks.get(':root')!), ...[...css.matchAll(/^ {2}(--[\w-]+):/gm)].map(([, name]) => name!), '--hue', '--room', '--x', '--y'])
     const used = new Set([...css.matchAll(/var\((--[\w-]+)/g)].map(([, name]) => name!))
     expect([...used].filter((name) => !known.has(name))).toEqual([])
   })

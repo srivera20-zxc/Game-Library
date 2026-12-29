@@ -1,25 +1,55 @@
-/* Light on the cover under the pointer: a band crosses it once, and a soft glow follows the pointer. The other covers have no layers for it. */
+/*
+ * What a cover does under the pointer. Only the cover that is lit has layers for it, and only opacity and transform change.
+ * It is drawn after the others in its row, and never outside its own place. Otherwise the browser gives the covers after it another layer too,
+ * and the letters on them change a little.
+ */
+[data-effect] .tile[data-lit] { z-index: 1; overflow: clip; overflow-clip-margin: 8px; }
+[data-effect] .tile-cover { transition: transform 0.25s; }
+[data-effect] .tile[data-lit='on'] .tile-cover { transform: translateY(-4px); }
 .shine { display: none; position: absolute; inset: 0; overflow: hidden; border-radius: var(--radius); pointer-events: none; opacity: 0; transition: opacity 0.25s; }
-.shine::before { content: ''; position: absolute; inset: 0 -50%; background: linear-gradient(112deg, transparent 38%, var(--shine-soft) 46%, var(--shine) 50%, var(--shine-soft) 53%, transparent 59%); transform: translateX(-56%); animation: shine 0.9s 0.05s cubic-bezier(0.35, 0.1, 0.4, 1); }
+.shine > span { position: absolute; will-change: transform; }
+.tile:is([data-lit], :focus-visible) .shine { display: block; }
+.tile:is([data-lit='on'], :focus-visible) .shine { opacity: 1; }
+@starting-style { .tile .shine { opacity: 0; } }
+/* Many covers pass by while an arrow key is held. */
+.tile:focus-visible:not([data-lit]) .shine::before, .tile:focus-visible:not([data-lit]) .shine > span { animation: none; }
+
+/* A band of light crosses once, and a soft light follows. The tilt has the same light. */
+[data-effect='sweep'] .shine::before { content: ''; position: absolute; inset: 0 -50%; background: linear-gradient(112deg, transparent 38%, var(--shine-soft) 46%, var(--shine) 50%, var(--shine-soft) 53%, transparent 59%); transform: translateX(-56%); animation: shine 0.9s 0.05s cubic-bezier(0.35, 0.1, 0.4, 1); }
 @keyframes shine { to { transform: translateX(56%); } }
 /*
  * Its middle is at the pointer, or at the top of the cover for the keyboard.
  * The transition is also what makes a move cheap: without one, the browser sorts all its layers again each time.
  */
-.shine > span { position: absolute; left: -100%; width: 200%; aspect-ratio: 1; margin-top: -100%; background: radial-gradient(closest-side, var(--shine-soft), transparent); transform: translateX(25%); transition: transform 0.12s ease-out; will-change: transform; }
-.tile:is([data-lit], :focus-visible) .shine { display: block; }
-.tile:is([data-lit='on'], :focus-visible) .shine { opacity: 1; }
-@starting-style { .tile .shine { opacity: 0; } }
-/* Many covers pass by while an arrow key is held. */
-.tile:focus-visible:not([data-lit]) .shine::before { animation: none; }
-/*
- * Drawn after the others in its row, and never outside its own place. Otherwise the browser gives the covers after it another layer too,
- * and the letters on them change a little.
- */
-.tile[data-lit] { z-index: 1; overflow: clip; overflow-clip-margin: 8px; }
-.tile-cover { transition: transform 0.25s; }
-.tile[data-lit='on'] .tile-cover { transform: translateY(-4px); }
+:is([data-effect='sweep'], [data-effect='tilt']) .shine > span { left: -100%; width: 200%; aspect-ratio: 1; margin-top: -100%; background: radial-gradient(closest-side, var(--shine-soft), transparent); transform: translateX(25%); transition: transform 0.12s ease-out; }
+
+/* The cover turns towards the pointer. --x and --y go from -1 to 1. The outline keeps the slanted edges smooth. */
+[data-effect='tilt'] .tile[data-lit] { overflow-clip-margin: 12px; }
+[data-effect='tilt'] .tile[data-lit] .tile-cover { will-change: transform; outline: 1px solid transparent; }
+[data-effect='tilt'] .tile[data-lit='on'] .tile-cover { transform: perspective(800px) translateY(-4px) rotateX(calc(var(--y, 0) * -7deg)) rotateY(calc(var(--x, 0) * 9deg)); transition: transform 0.15s ease-out; }
+[data-effect='tilt'] .shine > span { background: radial-gradient(closest-side, var(--shine-tilt), transparent 80%); }
+[data-effect='tilt'] .tile[data-lit] .shine > span { transform: translate(calc(25% * (var(--x, 0) + 1)), calc(37.5% * (var(--y, 0) + 1))); }
+
+/* A light turns behind the cover, so that only its rim shows. */
+[data-effect='edge'] .shine { inset: -3px; z-index: -1; border-radius: 9px; background: var(--art-line); }
+[data-effect='edge'] .shine > span { left: 50%; top: 50%; width: 190%; aspect-ratio: 1; margin: -95%; background: conic-gradient(transparent 0 35deg, var(--accent) 70deg, var(--shine-edge) 90deg, var(--accent) 110deg, transparent 145deg); transform: rotate(-90deg); transition: transform 0.2s ease-out; animation: lap 0.9s cubic-bezier(0.3, 0.1, 0.2, 1); }
+@keyframes lap { from { rotate: -360deg; } }
+[data-effect='edge'] .tile:hover:not([aria-selected='true']) .tile-cover::after { box-shadow: none; }
+
+/* The cover once more, blurred, behind itself. It is painted once, and then only its opacity changes. */
+[data-effect='glow'] .tile[data-lit] { overflow-clip-margin: 18px; }
+/* Room for the glow above the first row. */
+.games[data-effect='glow'] { padding-top: var(--space-4); }
+[data-effect='glow'] .shine { inset: 2px; z-index: -1; overflow: visible; will-change: opacity; transition-duration: 0.35s; }
+[data-effect='glow'] .shine > span { inset: 0; will-change: auto; filter: blur(10px) contrast(0.75) brightness(1.5) saturate(2); }
+.shine .cover { height: 100%; background: hsl(var(--hue) 35% 50%); }
+.shine .cover-title { display: none; }
+/* So that a black cover has a little light too. */
+[data-effect='glow'] .shine::after { content: ''; position: absolute; inset: 0; border-radius: var(--radius); box-shadow: 0 0 12px var(--shine-halo); }
+[data-effect='glow'] .tile:hover:not([aria-selected='true']) .tile-cover::after { box-shadow: inset 0 0 0 1px var(--art-line); }
+
 @media (prefers-reduced-motion: reduce) {
-  .shine > span { transform: translateX(25%) !important; }
-  .tile[data-lit='on'] .tile-cover { transform: none; }
+  [data-effect] .tile[data-lit='on'] .tile-cover { transform: none; }
+  :is([data-effect='sweep'], [data-effect='tilt']) .shine > span { transform: translateX(25%) !important; }
+  [data-effect='edge'] .shine > span { transform: rotate(-90deg) !important; }
 }

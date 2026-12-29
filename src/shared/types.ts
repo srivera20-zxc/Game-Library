@@ -6,6 +6,7 @@
 import type { FocusApp } from './focus'
 import type { LayoutConfig, OverlayConfig, OverlayLayout, OverlayState } from './overlay'
 import type { SourceCheck, SourceFix } from './sources'
+import type { CoverEffect } from './covers'
 import type { Accent, ThemeChoice } from './themes'
 
 /** `other`: added by the user from a program on this PC. */
@@ -220,6 +221,8 @@ export interface Settings {
   /** Missing until the user has chosen: Graphite, with its own accent. */
   theme?: ThemeChoice
   accent?: Accent
+  /** Missing means glow. */
+  coverEffect?: CoverEffect
   /** Missing until the user has changed something. */
   overlay?: OverlayConfig
   /** The overlay was on when last used, and comes back on with the app. Missing means no. */

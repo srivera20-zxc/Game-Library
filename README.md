@@ -246,6 +246,8 @@ Some games have no hours from a store: Game Pass games, games you added yourself
 
 **Appearance**, at the top of Settings, has six themes: Graphite, Black for OLED screens, Midnight, Plum, Ember and Light. **Match Windows** uses Graphite or Light, and changes when Windows does. Each theme has its own accent colour, and you can choose another. The colours are in `src/renderer/src/themes.css`. A test checks that text is easy to read in every combination.
 
+**Cover animation**, also there, is what a cover does when you point at it: Colour glow, Light sweep, Tilt, Edge light or nothing. Only the cover under the pointer is animated.
+
 ## Startup and tray
 
 Closing the window leaves the app running in the tray, the icons near the clock. Click its icon to open the window again, or right-click it for **Quit**. In Settings, under **Startup and tray**, you can turn that off, start the app with Windows, start it in the tray, and minimise to the tray. `"Game Library.exe" --quit` ends a running copy.

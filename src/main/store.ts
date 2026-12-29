@@ -3,6 +3,7 @@ import { mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parseFocusApps } from '../shared/focus'
 import { isLayoutId, isShortcut, parseLayouts, upgradeOverlay } from '../shared/overlay'
+import { isCoverEffect } from '../shared/covers'
 import { isAccent, isThemeChoice } from '../shared/themes'
 import type { Access, InstalledGame, LibraryGame, Settings, StoreId, SyncedStore } from '../shared/types'
 import type { AddedGame } from './added/added-games'
@@ -316,6 +317,7 @@ function parseSettings(raw: unknown): Settings | undefined {
     ...(raw.focusFade === false && { focusFade: false }),
     ...(isThemeChoice(raw.theme) && { theme: raw.theme }),
     ...(isAccent(raw.accent) && { accent: raw.accent }),
+    ...(isCoverEffect(raw.coverEffect) && { coverEffect: raw.coverEffect }),
     ...(overlay && { overlay }),
     ...(raw.overlayOn === true && { overlayOn: true }),
     ...(overlayLayouts.length > 0 && { overlayLayouts }),

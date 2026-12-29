@@ -28,6 +28,7 @@ describe('input from the interface', () => {
     expect(readSettingsPatch({ overlayLayout: 'a-1' })).toEqual({ overlayLayout: 'a-1' })
     expect(readOverlayLook(DEFAULT_OVERLAY)).toEqual(layoutOf(DEFAULT_OVERLAY))
     expect(readSettingsPatch({ theme: 'system', accent: 'own' })).toEqual({ theme: 'system', accent: 'own' })
+    expect(readSettingsPatch({ coverEffect: 'off' })).toEqual({ coverEffect: 'off' })
     expect(readUserDataChange({ hdr: true })).toEqual({ hdr: true })
     expect(readUserDataChange({ hdr: null, excludeFrom: [' RPG '], includeIn: ['Next'] })).toEqual({ hdr: null, excludeFrom: ['RPG'], includeIn: ['Next'] })
     expect([true, false, null].map((isGame) => readUserDataChange({ isGame }))).toEqual([{ isGame: true }, { isGame: false }, { isGame: null }])
@@ -64,6 +65,7 @@ describe('input from the interface', () => {
     ['theme', () => readSettingsPatch({ theme: 'sepia' })],
     ['inherited name as a theme', () => readSettingsPatch({ theme: 'constructor' })],
     ['accent', () => readSettingsPatch({ accent: '#ff0000' })],
+    ['cover animation', () => readSettingsPatch({ coverEffect: 'constructor' })],
     ['setting that is gone', () => readSettingsPatch({ hdrOnPlay: true })],
     ['HDR choice', () => readUserDataChange({ hdr: 'sometimes' })],
     ['word on whether it is a game', () => readUserDataChange({ isGame: 'yes' })],

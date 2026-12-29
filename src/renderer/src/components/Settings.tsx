@@ -8,6 +8,7 @@ import type { Run } from '../useLibrary'
 import { FocusApps } from './FocusApps'
 import { Playtime } from './Playtime'
 import { Appearance } from './Appearance'
+import { CoverEffects } from './CoverEffects'
 import { Dialog } from './Dialog'
 import { Icon } from './Icon'
 import { Category, More, PageContext, Part, Switch } from './SettingsParts'
@@ -74,6 +75,7 @@ export function Settings({ api, snapshot, pending, now, run, theme, folds = {}, 
           <div className={`categories ${query ? 'searching' : ''}`}>
             <Category id="appearance" title="Appearance" icon="palette" summary={settings.theme === 'system' ? 'Matches Windows' : THEMES[settings.theme ?? 'graphite'].name}>
               <Appearance api={api} settings={settings} shown={theme} run={run} />
+              <CoverEffects api={api} snapshot={snapshot} run={run} />
               <Switch id="animatedArt" label="Moving pictures in game details" help="Plays a few silent seconds of the trailer at the top." words="animation video clip trailer" more="They come from Steam, also for games from other stores that Steam has. Each one downloads 1 to 3 MB. Games without a clip keep their picture." checked={settings.animatedArt !== false} disabled={pending.has('animatedArt')} onChange={(animatedArt) => run('animatedArt', () => api.updateSettings({ animatedArt }))} />
             </Category>
             <Category id="stores" title="Stores" icon="store" words="library sources accounts" warn={troubled.length > 0} summary={troubled.length > 0 ? `${troubled.join(', ')} ${troubled.length > 1 ? 'need' : 'needs'} attention` : `${shown.length} of ${statuses.length} on`}>

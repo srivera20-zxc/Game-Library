@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { CoverEffect } from '../../../shared/covers'
 import type { Game } from '../../../shared/types'
 import { formatLastPlayed, formatPlaytime, formatSize, gameCount, NOT_AVAILABLE, storeLabel } from '../format'
 import { naturalSort, NOTHING_SELECTED, selectRange, toggleGame, type Selection, type Sort, type SortKey, type UserData } from '../library'
 import { followMiddleButton } from '../middle-button'
+import { coverLight } from '../shine'
 import { GAP, gridLayout, listLayout, followPlace, moveIndex, placeAt, TILE_SCALES, visibleRows, type Place } from '../windowing'
 import { gameAt, placeUnder, wheelSteps, type Held, type WheelInput } from '../zoom'
 import { Cover } from './Cover'
@@ -16,10 +18,6 @@ const COLUMNS: { key: SortKey; label: string }[] = [
   { key: 'size', label: 'Size' }
 ]
 
-const AFTER_SCROLL_MS = 150
-/** At least as long as in shine.css. */
-const FADE_MS = 300
-
 interface Props {
   label: string
   /** A change here scrolls back to the top. */
@@ -32,6 +30,7 @@ interface Props {
   running: ReadonlySet<string>
   layout: 'grid' | 'list'
   coverSize: number
+  effect: CoverEffect
   onCoverSize: (size: number) => void
   sort: Sort
   now: number
@@ -54,7 +53,7 @@ export function Installed({ game, running }: { game: Game; running: boolean }) {
   return game.installed && <span className="installed"><Icon name="check" /><span>Installed</span></span>
 }
 
-export function Games({ label, resetKey, games, userData, withHdr, running, layout, coverSize, onCoverSize, sort, now, openId, selection, onSelection, onMenu, onSort, onOpen, onPlay, onFavourite, onMiddleClick }: Props) {
+export function Games({ label, resetKey, games, userData, withHdr, running, layout, coverSize, effect, onCoverSize, sort, now, openId, selection, onSelection, onMenu, onSort, onOpen, onPlay, onFavourite, onMiddleClick }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState({ width: 0, height: 0 })
@@ -65,6 +64,7 @@ export function Games({ label, resetKey, games, userData, withHdr, running, layo
   useEffect(() => () => stopMiddle.current?.(), [])
 
   const list = layout === 'list'
+  const shines = !list && effect !== 'off'
   const tiles = list ? listLayout(box.width) : gridLayout(box.width, coverSize)
   const { columns, tileWidth, rowHeight } = tiles
   const rowCount = Math.ceil(games.length / columns)
@@ -118,44 +118,11 @@ export function Games({ label, resetKey, games, userData, withHdr, running, layo
     scrollToPlace(mark && followPlace(mark, idsBefore, games.map((game) => game.id), rowHeight, columns))
   })
 
-  // The cover that shines, and the pointer on it. Kept out of the state, so that moving the pointer draws no games again.
-  const lit = useRef<{ tile: HTMLElement; box?: DOMRect; x: number; y: number }>(undefined)
-  const glowFrame = useRef(0)
-  const scrolledAt = useRef(-AFTER_SCROLL_MS)
-  const unlight = () => {
-    const tile = lit.current?.tile
-    if (!tile) return
-    lit.current = undefined
-    tile.dataset.lit = 'fading'
-    setTimeout(() => { if (tile.dataset.lit === 'fading') delete tile.dataset.lit }, FADE_MS)
-  }
-  const moveGlow = () => {
-    glowFrame.current = 0
-    if (!lit.current) return
-    const { tile, x, y } = lit.current
-    const { left, top } = (lit.current.box ??= tile.getBoundingClientRect())
-    tile.querySelector<HTMLElement>('.shine > span')!.style.transform = `translate(${x - left}px, ${y - top}px)`
-  }
-  // The covers may have moved.
-  useLayoutEffect(() => { if (lit.current) lit.current.box = undefined })
-  const onMouseMove = ({ target, clientX: x, clientY: y }: React.MouseEvent) => {
-    // Covers that pass under the pointer stay dark, so that scrolling costs nothing more.
-    if (performance.now() - scrolledAt.current < AFTER_SCROLL_MS) return
-    const tile = (target as Element).closest<HTMLElement>('.tile')
-    // Nothing moves here while a game is in front.
-    if (!tile || (running.size > 0 && !document.hasFocus())) return unlight()
-    if (lit.current?.tile !== tile) {
-      unlight()
-      tile.dataset.lit = 'on'
-    }
-    lit.current = { ...lit.current, tile, x, y }
-    // A fast mouse moves several times in one frame.
-    glowFrame.current ||= requestAnimationFrame(moveGlow)
-  }
+  const [shine] = useState(coverLight)
+  useLayoutEffect(shine.moved)
 
   const onScroll = () => {
-    unlight()
-    scrolledAt.current = performance.now()
+    shine.scrolled()
     const top = scroller.current!.scrollTop
     if (Math.abs(top - ownScroll.current) > 1) {
       place.current = undefined
@@ -322,7 +289,7 @@ export function Games({ label, resetKey, games, userData, withHdr, running, layo
     <div key={game.id} role="gridcell" className="tile" style={{ width: tileWidth }} aria-label={`${game.title}, ${storeLabel(game)}${running.has(game.id) ? ', running' : game.installed ? ', installed' : ''}${finished(game) ? ', finished' : ''}${withHdr.has(game.id) ? ', starts with HDR' : ''}`} {...cellProps(game, index)}>
       <div className="tile-cover">
         <Cover game={game} />
-        <span className="shine"><span /></span>
+        {shines && <span className="shine"><span /></span>}
         {tick}
         {favourite(game, index)}
         {finished(game) && <span className="finished"><Icon name="flag" />Finished</span>}
@@ -368,8 +335,14 @@ export function Games({ label, resetKey, games, userData, withHdr, running, layo
       data-selecting={selection !== undefined || undefined}
       aria-rowcount={rowCount + (list ? 1 : 0)}
       onScroll={onScroll}
-      onMouseMove={list ? undefined : onMouseMove}
-      onMouseLeave={unlight}
+      {...(shines && {
+        'data-effect': effect,
+        // Nothing moves here while a game is in front.
+        onMouseMove: (event) => (running.size > 0 && !document.hasFocus() ? shine.leave() : shine.move(event)),
+        onMouseLeave: shine.leave,
+        onFocus: shine.focus,
+        onBlur: shine.blur
+      })}
       onKeyDown={onKeyDown}
     >
       {list && (

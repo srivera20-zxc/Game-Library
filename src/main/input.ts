@@ -1,6 +1,7 @@
 import { parseCollection, parseCollectionName } from '../shared/collections'
 import { MAX_FOCUS_APPS, parseFocusApps } from '../shared/focus'
 import { isLayoutId, isShortcut, parseLayoutConfig, parseLayouts, parseOverlay, type LayoutConfig } from '../shared/overlay'
+import { isCoverEffect } from '../shared/covers'
 import { isAccent, isThemeChoice } from '../shared/themes'
 import type { AccountStore, Collection, GameAction, Settings, SyncedStore, UserDataChange } from '../shared/types'
 import { isAccountStore, isGameId, isStoreId } from './ids'
@@ -87,7 +88,7 @@ export function readAccountStore(value: unknown): AccountStore {
 const SWITCHES = ['startInTray', 'closeToTray', 'minimiseToTray', 'checkUpdates', 'gamePassCatalogue', 'animatedArt', 'focusMode', 'focusFade'] as const
 
 export function readSettingsPatch(value: unknown): Partial<Settings> {
-  const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, overlay, overlayLayouts, overlayLayout, hiddenStores, focusShortcut, focusApps, ...switches } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', 'overlay', 'overlayLayouts', 'overlayLayout', 'hiddenStores', 'focusShortcut', 'focusApps', ...SWITCHES])
+  const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, coverEffect, overlay, overlayLayouts, overlayLayout, hiddenStores, focusShortcut, focusApps, ...switches } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', 'coverEffect', 'overlay', 'overlayLayouts', 'overlayLayout', 'hiddenStores', 'focusShortcut', 'focusApps', ...SWITCHES])
   const patch: Partial<Settings> = {}
   if (hdrOffAfter !== undefined) patch.hdrOffAfter = readBoolean(hdrOffAfter)
   if (gameLengths !== undefined) patch.gameLengths = readBoolean(gameLengths)
@@ -122,6 +123,10 @@ export function readSettingsPatch(value: unknown): Partial<Settings> {
   if (accent !== undefined) {
     if (!isAccent(accent)) throw new InvalidInput('Unknown accent colour.')
     patch.accent = accent
+  }
+  if (coverEffect !== undefined) {
+    if (!isCoverEffect(coverEffect)) throw new InvalidInput('Unknown cover animation.')
+    patch.coverEffect = coverEffect
   }
   if (overlay !== undefined) {
     patch.overlay = parseOverlay(overlay)

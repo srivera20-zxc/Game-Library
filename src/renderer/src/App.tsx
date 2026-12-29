@@ -618,6 +618,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
                 onMiddleClick={collection && ((game) => removeFromCollection([game.id], collection))}
                 layout={prefs.layout}
                 coverSize={prefs.coverSize}
+                effect={snapshot.settings.coverEffect ?? 'glow'}
                 onCoverSize={(coverSize) => patchPrefs({ coverSize })}
                 sort={sort}
                 now={now}
