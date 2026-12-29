@@ -30,6 +30,13 @@ describe('FrameReader', () => {
     expect([average(reader.recent(7, 'estimated', 500)), average(reader.recent(7, 'gpu', 500)), average(reader.recent(7, 'cpu', 500))]).toEqual([19, 6, 4])
   })
 
+  it('reads a recording that leaves out the graphics card', () => {
+    const without = (line: string) => line.split(',').filter((_, i) => HEAD.split(',')[i] !== 'MsGPUBusy').join(',')
+    const reader = read([HEAD, row(10, 10), row(20, 10, { type: 'AMD_AFMF' })].map(without))
+    expect([rateOf(reader.recent(7, 'between', 500)), average(reader.recent(7, 'estimated', 500)), average(reader.recent(7, 'cpu', 500)), reader.generatedRatio(7, 500)]).toEqual([100, 19, 4, 2])
+    expect(average(reader.recent(7, 'gpu', 500))).toBeUndefined()
+  })
+
   it('keeps programs and their drawing surfaces apart, and copes with a comma in a name', () => {
     const reader = read([HEAD, row(10, 10, { name: 'A, B.exe' }), row(20, 10, { name: 'A, B.exe' }), row(20, 100, { name: 'A, B.exe', chain: '0x2' }), row(20, 40, { pid: 8 })])
     expect(reader.programOf(7)).toBe('A, B.exe')

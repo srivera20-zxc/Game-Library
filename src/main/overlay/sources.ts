@@ -92,10 +92,17 @@ export const knowsPcLatency = (program: string): boolean => {
   return Number(major) > 2 || (Number(major) === 2 && Number(minor) >= 4)
 }
 
-/** `session`: Windows keeps one recording for each name. A copy that crashed leaves its own behind, and this name finds it again. */
-export function watchFrames(program: string, session: string, onLine: (line: string) => void, onEnd: OnEnd): Source {
-  const args = ['--output_stdout', '--no_console_stats', '--exclude_dropped', '--track_frame_type', '--track_app_timing', ...(knowsPcLatency(program) ? ['--track_pc_latency'] : []), '--session_name', session, '--stop_existing_session']
-  const child = spawn(program, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+/**
+ * On its own, PresentMon also follows every key and move of the mouse, and all work of the graphics card. 2.3.0, the oldest one checked, can leave both out too.
+ * `session`: Windows keeps one recording for each name. A copy that crashed leaves its own behind, and this name finds it again.
+ */
+export const presentMonArgs = (program: string, session: string, gpuTime: boolean): string[] => [
+  '--output_stdout', '--no_console_stats', '--exclude_dropped', '--no_track_input', ...(gpuTime ? [] : ['--no_track_gpu']),
+  '--track_frame_type', '--track_app_timing', ...(knowsPcLatency(program) ? ['--track_pc_latency'] : []), '--session_name', session, '--stop_existing_session'
+]
+
+export function watchFrames(program: string, session: string, gpuTime: boolean, onLine: (line: string) => void, onEnd: OnEnd): Source {
+  const child = spawn(program, presentMonArgs(program, session, gpuTime), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
   // It writes plain or wide text, depending on where the text goes.
   const plain = (text: string): string => text.replace(/[\0\xFE\xFF]/g, '')
   let message = ''
@@ -342,7 +349,8 @@ export const listApps = async (folder: string): Promise<FocusApp[]> => {
 /** The programs that the overlay starts. Each `onEnd` can come more than once, because a program that ended is started again. */
 export interface Sources {
   helper(onNews: (news: News) => void, onEnd: OnEnd, onStart: (helper: Pick<Helper, 'tell'>) => void): Source
-  presentmon(onLine: (line: string) => void, onEnd: OnEnd): Source
+  /** `gpuTime`: also how long the graphics card works on each frame. */
+  presentmon(onLine: (line: string) => void, onEnd: OnEnd, gpuTime: boolean): Source
   nvidia(card: Card, onReading: (reading: GpuReading) => void): Source
 }
 
@@ -356,13 +364,13 @@ export function openSources({ folder, session }: { folder: string; session: stri
       onStart(helper)
       return helper
     }, onEnd),
-    presentmon: (onLine, onEnd) => {
+    presentmon: (onLine, onEnd, gpuTime) => {
       let stopped = false
       let source: Source | undefined
       const ready = inFolder.then((programs) => {
         if (stopped) return
         if (programs.length === 0) return onEnd('ended')
-        source = keepRunning((end, attempt) => watchFrames(programs[attempt % programs.length]!, session, onLine, end), onEnd)
+        source = keepRunning((end, attempt) => watchFrames(programs[attempt % programs.length]!, session, gpuTime, onLine, end), onEnd)
       })
       return {
         async stop() {

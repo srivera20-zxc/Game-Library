@@ -27,11 +27,18 @@ const LOOK_EVERY_MS = 500
 /** RivaTuner waits up to 15 seconds before it goes into a program that has just opened. */
 const UNSEEN_AFTER_MS = 20_000
 
+/** A program this young can be a game that RivaTuner is not in yet. */
+const LOADING_MS = UNSEEN_AFTER_MS
+
 /** They fill the screen or draw all the time, and are never the game. */
 const NOT_GAMES = /^(dwm|explorer|chrome|msedge|msedgewebview2|firefox|opera|brave|vivaldi|wallpaper(32|64)|vlc|obs(32|64)|searchhost|startmenuexperiencehost|shellexperiencehost|applicationframehost|lockapp|claude|discord|steamwebhelper|game library|electron)(\.exe)?$/i
 
 /** How often the helper looks. The slow pace is enough to notice a game, and for numbers that change slowly. */
 const PACE_MS = { fast: 100, slow: 250 }
+
+/** `recording`: PresentMon's, and whether it also follows the graphics card. */
+interface Wants { recording?: 'frames' | 'withGpu'; gpu: boolean }
+const NOTHING: Wants = { gpu: false }
 
 const divisor = (a: number, b: number): number => (b === 0 ? a : divisor(b, a % b))
 
@@ -46,7 +53,7 @@ export class Overlay {
   private presentmon?: Source
   private nvidia?: Source
   /** Whether the numbers need them now. */
-  private wants = { recording: false, gpu: false }
+  private wants: Wants = NOTHING
   /** Changes with every start and stop of PresentMon. */
   private take = 0
   private card?: Card
@@ -63,7 +70,7 @@ export class Overlay {
   private due = new Map<Metric, number>()
   private front?: FrontWindow
   private frontSince = 0
-  private names = new Map<number, string>()
+  private programs = new Map<number, { name: string; startedAt?: number }>()
   private unseen = false
   /** RivaTuner does not take the line. */
   private refused = false
@@ -155,8 +162,8 @@ export class Overlay {
     this.orders.clear()
     this.front = this.target = this.card = undefined
     this.unseen = this.refused = false
-    this.wants = { recording: false, gpu: false }
-    this.names.clear()
+    this.wants = NOTHING
+    this.programs.clear()
     this.beat()
     void this.stopping.then(() => {
       if (round !== this.round) return
@@ -174,24 +181,34 @@ export class Overlay {
     })
   }
 
+  /** The program in front, when it fills the screen and is not known to be anything but a game. */
+  private get candidate(): { name: string; startedAt?: number } | undefined {
+    const program = this.front?.full ? this.programs.get(this.front.pid) : undefined
+    return program?.name && !NOT_GAMES.test(program.name) ? program : undefined
+  }
+
   /** Each of these programs costs the game a little, so it runs only during a game, and only for numbers that show. */
-  private runSources(): void {
+  private runSources(now: number): void {
     const { shown, target, measured, wants } = this
-    const need = (metrics: readonly Metric[]): boolean => target !== undefined && metrics.some((metric) => shown.has(metric))
-    this.wants = { recording: need(RECORDED_METRICS), gpu: need(GPU_METRICS) }
+    const need = (metrics: readonly Metric[]): boolean => metrics.some((metric) => shown.has(metric))
+    // Windows holds every game up for a moment when a recording starts. Nobody sees that while the game loads.
+    const { startedAt } = this.candidate ?? {}
+    const loading = startedAt !== undefined && now - startedAt < LOADING_MS
+    const recording = (target || loading) && need(RECORDED_METRICS) ? (shown.has('gpuTime') ? 'withGpu' : 'frames') : undefined
+    this.wants = { recording, gpu: target !== undefined && need(GPU_METRICS) }
     if (this.wants.recording !== wants.recording) {
       const take = ++this.take
       this.end(this.presentmon)
       this.presentmon = undefined
       measured.presentmon = 'starting'
       // Two recordings with one name would end each other.
-      if (this.wants.recording) void this.stopping.then(() => {
+      if (recording) void this.stopping.then(() => {
         if (take !== this.take) return
         this.presentmon = this.options.sources.presentmon((line) => {
           if (take !== this.take) return
           measured.presentmon = 'running'
           measured.hearFrame(line)
-        }, (end) => { if (take === this.take) measured.presentmon = end })
+        }, (end) => { if (take === this.take) measured.presentmon = end }, recording === 'withGpu')
       })
     }
     if (this.wants.gpu !== wants.gpu) {
@@ -216,7 +233,7 @@ export class Overlay {
     } else if (news.kind === 'drawn') this.refused = !news.drawn
     else if (news.kind === 'card') this.useCard(news.card)
     else {
-      if (news.kind === 'program') this.names.set(news.pid, win32.basename(news.path))
+      if (news.kind === 'program') this.programs.set(news.pid, { name: win32.basename(news.path), startedAt: news.startedAt })
       this.measured.hear(news)
     }
   }
@@ -289,11 +306,10 @@ export class Overlay {
   }
 
   private look(now: number): void {
-    const { front, measured, shown, target } = this
-    const name = front?.full ? this.names.get(front.pid) : undefined
+    const { measured, shown, target } = this
     if (target) this.unseen = false
-    else if (name && !NOT_GAMES.test(name) && now - this.frontSince >= UNSEEN_AFTER_MS) this.unseen = true
-    this.runSources()
+    else if (this.candidate && now - this.frontSince >= UNSEEN_AFTER_MS) this.unseen = true
+    this.runSources(now)
     measured.look(target?.pid, shown, this.unseen)
     this.order('game', target?.pid ?? 0)
     this.order('cards', this.wants.gpu && !measured.hears('nvidia') ? 1 : 0)

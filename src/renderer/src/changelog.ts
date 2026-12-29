@@ -12,6 +12,7 @@ export const CHANGELOG: Release[] = [
       'Performance overlay page: click a number in the preview to go straight to its setting. Pointing at a number also marks its setting, and the other way round.',
       'Light moves over a game’s cover when you point at it.',
       'Fix: the performance overlay made games stutter a little, about four times a second. It now uses the font that you choose in RivaTuner, so Bold text is gone.',
+      'Fix: turning the performance overlay on during a game made the game stop for a moment. That happens much less often now, unless you show the graphics card’s time per frame.',
       'Performance overlay: Look is tidier. Style and Colours show small pictures, with the one in use marked, and everything else stands in one list below them.',
       'A game’s details show when it was released. The date comes from Steam, so games that are not there have none.',
       'Focus mode can be turned off for single games. Right-click an installed game, or open its details.',

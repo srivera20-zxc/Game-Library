@@ -39,7 +39,7 @@ const RIVA_GONE_MS = 1_000
 /** The longest that a user can choose for the latency. */
 const KEEP_REFLEX_MS = 5_000
 
-const NEEDED = ['Application', 'ProcessID', 'SwapChainAddress', 'TimeInMs', 'MsBetweenDisplayChange', 'MsUntilDisplayed', 'CPUStartTimeInMs', 'MsCPUBusy', 'MsGPUBusy'] as const
+const NEEDED = ['Application', 'ProcessID', 'SwapChainAddress', 'TimeInMs', 'MsBetweenDisplayChange', 'MsUntilDisplayed', 'CPUStartTimeInMs', 'MsCPUBusy'] as const
 /** What PresentMon calls frames of the game itself. Anything else is a kind of frame generation. */
 const OWN_FRAMES = [undefined, 'Application', 'Unknown', 'NA']
 
