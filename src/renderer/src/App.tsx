@@ -13,7 +13,7 @@ import { Dialog, NameDialog } from './components/Dialog'
 import { Games } from './components/Games'
 import { Icon } from './components/Icon'
 import { MenuList, type Anchor, type MenuItem } from './components/Popup'
-import { OverlayEditor } from './components/OverlayEditor'
+import { OverlayEditor, type Leave } from './components/OverlayEditor'
 import { RandomGame } from './components/RandomGame'
 import { SelectionBar } from './components/SelectionBar'
 import { Settings } from './components/Settings'
@@ -110,6 +110,9 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const [menu, setMenu] = useState<GameMenu>()
   /** Shown in place of the games. */
   const [page, setPage] = useState<'settings' | 'overlay'>()
+  const guard = useRef<Leave>(undefined)
+  /** Every way out of a page goes through here. */
+  const leave: Leave = (go) => (guard.current ? guard.current(go) : go())
   const [dialog, setDialog] = useState<OpenDialog | undefined>(() => {
     const releases = newsSince(prefs.seenNews, snapshot.version)
     return releases.length > 0 ? { kind: 'news', releases } : undefined
@@ -172,14 +175,15 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const selectedIds = useMemo(() => (selected ? shown.filter(({ id }) => selected.ids.has(id)).map(({ id }) => id) : []), [selected, shown])
   const selecting = selected !== undefined && (selected.ids.size === 0 || selectedIds.length > 0)
 
-  const goTo = (next: View) => {
+  /** `open`: the game whose details show. */
+  const goTo = (next: View, open?: string) => leave(() => {
     setPage(undefined)
-    setOpenId(undefined)
+    setOpenId(open)
     setSelected(undefined)
     // Each view has its own filters, but a search is over.
     setSearch('')
     patchPrefs({ view: next })
-  }
+  })
   const focusGames = () => document.querySelector<HTMLElement>('.canvas [data-active="true"]')?.focus()
   const openGame = (id: string) => {
     if (id === openId) document.querySelector<HTMLElement>('.details-main')?.focus()
@@ -211,8 +215,10 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     if (shortcut === 'f') {
       event.preventDefault()
       if (settingsSearch) return settingsSearch.select()
-      setPage(undefined)
-      requestAnimationFrame(() => searchRef.current?.select())
+      leave(() => {
+        setPage(undefined)
+        requestAnimationFrame(() => searchRef.current?.select())
+      })
     } else if (shortcut === 'a' && !typing && !page) {
       event.preventDefault()
       if (shown.length > 0) selectAll()
@@ -222,8 +228,11 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       // Focused before Windows delivers the letter, which then lands in the box. That also keeps accents working.
       ;(settingsSearch ?? searchRef.current)?.select()
     } else if (event.key === 'Escape') {
-      if (page) setPage(undefined)
-      else if (selecting) stopSelecting()
+      if (page) {
+        // The same press would close the question that it opens.
+        event.preventDefault()
+        leave(() => setPage(undefined))
+      } else if (selecting) stopSelecting()
       else if (openId) {
         setOpenId(undefined)
         requestAnimationFrame(focusGames)
@@ -335,8 +344,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     const result = await api.addGame(picked.token, title, appId)
     if (!result.ok) return result.error
     closeDialog()
-    goTo({ kind: 'library' })
-    setOpenId(result.id)
+    goTo({ kind: 'library' }, result.id)
     void run('added', async () => ({ ok: true }), `${title} was added.`)
     return undefined
   }
@@ -530,7 +538,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         folds={prefs.folds}
         onFold={fold}
         onView={goTo}
-        onSettings={() => setPage('settings')}
+        onSettings={() => leave(() => setPage('settings'))}
         onOverlay={() => setPage('overlay')}
         onVersion={() => setDialog({ kind: 'changelog' })}
         onSync={syncAll}
@@ -543,7 +551,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         onDelete={(target) => setDialog({ kind: 'delete', collection: target })}
       />
       {page === 'overlay' ? (
-        <OverlayEditor folds={prefs.folds} onFold={fold} api={api} snapshot={snapshot} run={run} />
+        <OverlayEditor guard={guard} folds={prefs.folds} onFold={fold} api={api} snapshot={snapshot} run={run} />
       ) : page === 'settings' ? (
         <Settings onOverlay={() => setPage('overlay')} folds={prefs.folds} onFold={fold} api={api} snapshot={snapshot} pending={pending} now={now} run={run} theme={theme} onUpdate={() => setDialog({ kind: 'update' })} onChangelog={() => setDialog({ kind: 'changelog' })} />
       ) : (

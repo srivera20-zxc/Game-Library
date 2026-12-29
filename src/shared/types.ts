@@ -4,7 +4,7 @@
  */
 
 import type { FocusApp } from './focus'
-import type { OverlayConfig, OverlayLayout, OverlayState } from './overlay'
+import type { LayoutConfig, OverlayConfig, OverlayLayout, OverlayState } from './overlay'
 import type { SourceCheck, SourceFix } from './sources'
 import type { Accent, ThemeChoice } from './themes'
 
@@ -226,6 +226,8 @@ export interface Settings {
   overlayOn?: boolean
   /** Missing means none. */
   overlayLayouts?: OverlayLayout[]
+  /** The id of the layout that the overlay in use came from. It decides between layouts that look the same. */
+  overlayLayout?: string
 }
 
 export interface HdrState {
@@ -359,8 +361,10 @@ export interface LibraryApi {
   runAction(gameId: string, action: GameAction): Promise<Result>
   /** Turns the performance overlay on or off, as its shortcut does. */
   showOverlay(on: boolean): Promise<Result>
-  /** Shows the overlay on the screen with example numbers, without a game. */
-  previewOverlay(on: boolean): Promise<Result>
+  /** Shows this look on the screen with example numbers, without a game and without saving it. Without a look, it goes away. */
+  previewOverlay(look?: LayoutConfig): Promise<Result>
+  /** Only while the preview shows, so that a late change does not bring it back. */
+  changeOverlayPreview(look: LayoutConfig): Promise<Result>
   /** The apps with an open window, to choose the ones that stay visible in focus mode. Undefined when that failed. */
   listOpenApps(): Promise<FocusApp[] | undefined>
   /** Looks at what this PC has for the overlay. Undefined when that failed. */

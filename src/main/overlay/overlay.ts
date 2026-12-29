@@ -1,5 +1,5 @@
 import { win32 } from 'node:path'
-import { DEFAULT_OVERLAY, EXAMPLE, periodOf, refreshOf, type Metric, type OverlayConfig, type OverlayState, type Sample } from '../../shared/overlay'
+import { DEFAULT_OVERLAY, EXAMPLE, periodOf, refreshOf, type LayoutConfig, type Metric, type OverlayConfig, type OverlayState, type Sample } from '../../shared/overlay'
 import { GPU_METRICS, Measurements, RECORDED_METRICS } from './measure'
 import { NVIDIA, type Card, type FrontWindow, type Helper, type News, type Source, type Sources } from './sources'
 import { writeText } from './text'
@@ -40,7 +40,8 @@ export class Overlay {
   onChange: () => void = () => {}
   /** Only for a preview without a game. */
   private window?: PreviewWindow
-  private previewing = false
+  /** The look that the preview shows. It can be one that is not saved. */
+  private previewing?: LayoutConfig
   private helping?: Source
   private presentmon?: Source
   private nvidia?: Source
@@ -99,30 +100,35 @@ export class Overlay {
 
   /** The shortcut first takes away a preview, because that is what the user sees. */
   toggle(): void {
-    if (this.previewing) this.preview(false)
+    if (this.previewing) this.preview()
     else this.show(this.timer === undefined)
   }
 
   show(on: boolean): void {
     if (on === (this.timer !== undefined)) return
-    this.previewing = false
+    this.previewing = undefined
     if (on) this.start()
     else this.stop()
     this.options.onSwitch?.(on)
     this.tell()
   }
 
-  /** Shows the example numbers where the overlay would be in a game. Measures nothing for it. */
-  preview(on: boolean): void {
-    if (on === this.previewing) return
-    this.previewing = on
+  /** Shows the example numbers where the overlay would be in a game, or takes them away. Measures nothing for it. */
+  preview(look?: LayoutConfig): void {
+    if (look === this.previewing) return
+    this.previewing = look
     this.draw()
     this.tell()
   }
 
+  /** Does not bring back a preview that has ended. */
+  changePreview(look: LayoutConfig): void {
+    if (this.previewing) this.preview(look)
+  }
+
   /** Safe to call again. */
   async close(): Promise<void> {
-    this.previewing = false
+    this.previewing = undefined
     this.stop()
     if (this.shortcut) this.options.shortcuts.unregister(this.shortcut)
     this.shortcut = undefined
@@ -274,6 +280,8 @@ export class Overlay {
     if (pid !== before) {
       this.held = { values: {} }
       this.due.clear()
+      // A game that starts gets the saved overlay with its own numbers.
+      if (pid) this.previewing = undefined
     }
     this.refresh(now)
     this.draw()
@@ -328,7 +336,8 @@ export class Overlay {
 
   /** In a game RivaTuner has the line, also of a preview. */
   private draw(): void {
-    const { config, target, previewing } = this
+    const { target, previewing } = this
+    const config = previewing ? { ...this.config, ...previewing } : this.config
     if (this.timer !== undefined) {
       const text = target && writeText(config, previewing ? EXAMPLE : this.held, this.options.scaleAt(target.place))
       this.order('draw', text ? Buffer.from(text).toString('base64') : '-')

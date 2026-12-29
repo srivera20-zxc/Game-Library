@@ -1,6 +1,6 @@
 import { parseCollection, parseCollectionName } from '../shared/collections'
 import { MAX_FOCUS_APPS, parseFocusApps } from '../shared/focus'
-import { isShortcut, parseLayouts, parseOverlay } from '../shared/overlay'
+import { isLayoutId, isShortcut, parseLayoutConfig, parseLayouts, parseOverlay, type LayoutConfig } from '../shared/overlay'
 import { isAccent, isThemeChoice } from '../shared/themes'
 import type { AccountStore, Collection, GameAction, Settings, SyncedStore, UserDataChange } from '../shared/types'
 import { isAccountStore, isGameId, isStoreId } from './ids'
@@ -87,7 +87,7 @@ export function readAccountStore(value: unknown): AccountStore {
 const SWITCHES = ['startInTray', 'closeToTray', 'minimiseToTray', 'checkUpdates', 'gamePassCatalogue', 'animatedArt', 'focusMode', 'focusFade'] as const
 
 export function readSettingsPatch(value: unknown): Partial<Settings> {
-  const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, overlay, overlayLayouts, hiddenStores, focusShortcut, focusApps, ...switches } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', 'overlay', 'overlayLayouts', 'hiddenStores', 'focusShortcut', 'focusApps', ...SWITCHES])
+  const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, overlay, overlayLayouts, overlayLayout, hiddenStores, focusShortcut, focusApps, ...switches } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', 'overlay', 'overlayLayouts', 'overlayLayout', 'hiddenStores', 'focusShortcut', 'focusApps', ...SWITCHES])
   const patch: Partial<Settings> = {}
   if (hdrOffAfter !== undefined) patch.hdrOffAfter = readBoolean(hdrOffAfter)
   if (gameLengths !== undefined) patch.gameLengths = readBoolean(gameLengths)
@@ -131,7 +131,17 @@ export function readSettingsPatch(value: unknown): Partial<Settings> {
     patch.overlayLayouts = parseLayouts(overlayLayouts)
     if (!Array.isArray(overlayLayouts) || patch.overlayLayouts.length !== overlayLayouts.length) throw new InvalidInput('One of the layouts is not valid.')
   }
+  if (overlayLayout !== undefined) {
+    if (!isLayoutId(overlayLayout)) throw new InvalidInput('That layout is not valid.')
+    patch.overlayLayout = overlayLayout
+  }
   return patch
+}
+
+export function readOverlayLook(value: unknown): LayoutConfig {
+  const look = parseLayoutConfig(value)
+  if (!look) throw new InvalidInput('That overlay is not valid.')
+  return look
 }
 
 export function readSteamApiKey(value: unknown): string {

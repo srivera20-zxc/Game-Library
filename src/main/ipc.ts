@@ -15,6 +15,7 @@ import {
   readSteamApiKey,
   readStore,
   readAppId,
+  readOverlayLook,
   readTitle,
   readToken,
   readUserDataChange
@@ -71,7 +72,8 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
   handle('setStartWithWindows', async (on) => library.setStartWithWindows(readBoolean(on)))
   handle('runAction', async (id, action) => library.runAction(readGameId(id), readAction(action)))
   handle('showOverlay', async (on) => library.showOverlay(readBoolean(on)))
-  handle('previewOverlay', async (on) => library.previewOverlay(readBoolean(on)))
+  handle('previewOverlay', async (look) => library.previewOverlay(look === undefined ? undefined : readOverlayLook(look)))
+  handle('changeOverlayPreview', async (look) => library.changeOverlayPreview(readOverlayLook(look)))
   ipcMain.handle(callChannel('listOpenApps'), async (event) => {
     assertTrusted(event)
     return library.listOpenApps().catch((error: unknown) => {

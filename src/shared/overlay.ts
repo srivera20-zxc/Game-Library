@@ -370,17 +370,19 @@ export function parseLayoutName(value: unknown): string | undefined {
   return /[\p{L}\p{N}\p{P}\p{S}]/u.test(name) && name.length <= LAYOUT_LIMITS.name && !/[\p{Cc}\u2028-\u202e\u2066-\u2069]/u.test(name) ? name : undefined
 }
 
-function parseLayoutConfig(value: unknown): LayoutConfig | undefined {
+export function parseLayoutConfig(value: unknown): LayoutConfig | undefined {
   const config = isObject(value) ? parseOverlay({ ...DEFAULT_OVERLAY, ...layoutOf(value as unknown as LayoutConfig) }) : undefined
   return config && layoutOf(config)
 }
+
+export const isLayoutId = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,64}$/.test(value)
 
 /** Leaves out what is not valid, and everything past the limit. So one bad layout in the file does not lose the others. */
 export function parseLayouts(value: unknown): OverlayLayout[] {
   const layouts: OverlayLayout[] = []
   for (const one of Array.isArray(value) ? (value as unknown[]) : []) {
     if (layouts.length === LAYOUT_LIMITS.count) break
-    if (!isObject(one) || typeof one.id !== 'string' || !/^[\w-]{1,64}$/.test(one.id)) continue
+    if (!isObject(one) || !isLayoutId(one.id)) continue
     const { id } = one
     const name = parseLayoutName(one.name)
     const config = parseLayoutConfig(one.config)

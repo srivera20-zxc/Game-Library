@@ -1,4 +1,5 @@
 import type { FocusApp } from '../shared/focus'
+import type { LayoutConfig } from '../shared/overlay'
 import { sameName, startOfDay, wantsHdr } from '../shared/collections'
 import { isExtra } from '../shared/extras'
 import type { SourceCheck, SourceFix } from '../shared/sources'
@@ -60,7 +61,7 @@ export interface AppLibraryOptions {
   playtime?: Pick<PlaytimeCounter, 'beforeLaunch' | 'fill' | 'count' | 'clear' | 'close'>
   /** Knows which games are open, whoever started them. */
   running?: Pick<RunningGames, 'ids'>
-  overlay?: Pick<Overlay, 'state' | 'show' | 'preview' | 'close'>
+  overlay?: Pick<Overlay, 'state' | 'show' | 'preview' | 'changePreview' | 'close'>
   focus?: { readonly problem?: string }
   listOpenApps?(): Promise<FocusApp[]>
   /** Finds what the overlay can read on this PC, and repairs it. */
@@ -285,8 +286,13 @@ export class AppLibrary implements LibraryApi {
     return { ok: true }
   }
 
-  async previewOverlay(on: boolean): Promise<Result> {
-    this.options.overlay?.preview(on)
+  async previewOverlay(look?: LayoutConfig): Promise<Result> {
+    this.options.overlay?.preview(look)
+    return { ok: true }
+  }
+
+  async changeOverlayPreview(look: LayoutConfig): Promise<Result> {
+    this.options.overlay?.changePreview(look)
     return { ok: true }
   }
 

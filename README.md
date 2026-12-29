@@ -202,6 +202,8 @@ Syncing uses PowerShell too, apart from HDR: the app asks it for the list of ins
 
 **Performance overlay** in the sidebar puts one thin line of text in the game, for example `FPS: 118 | GPU: 92% 66°C | CPU: 38%`. **Ctrl + Shift + F9** turns it on and off, and you can choose another shortcut. It also works in games that switch off the shortcuts of other programs: while a window fills the screen, the app asks Windows 50 times a second whether the keys of its own shortcuts are down, and no other keys than those and Ctrl, Alt, Shift and Windows. It stays on after a restart until you turn it off. The numbers are in ready-made groups. Each has a switch. Open a group to choose what it shows, drag the groups into another order, and colour each one or all of them at once. The sliders icon next to a number, or a right-click on it, opens its own decimals, period, refresh rate, colour and unit. The background and the text each have their own alpha (see-through) slider under **Look**, and all spaces follow the size of the text. **Preview on screen** shows it with example numbers, also without a game. The arrows next to the preview undo and redo your changes, and so do **Ctrl + Z** and **Ctrl + Y**.
 
+Changes to the look, the numbers and the place wait until you press **Save** or **Ctrl + S**. Until then, games keep the saved overlay, and only the preview and **Preview on screen** show the change. A game that starts ends that preview. **Save** also changes the saved look that you are using, whose name is at the top, and **Save as new** keeps that one as it was. **Discard** goes back, and undo brings the changes back again. Leaving the page or choosing another saved look with unsaved changes asks first. Nothing asks when the app closes or updates: the changes are there, still unsaved, when you open the page again. The shortcut and the other switches work at once.
+
 - **RivaTuner Statistics Server**, which is free, must be open. It draws the line inside the game. This app gives it only the text and puts no window above the game, because Windows then has to put every frame together, and that costs many frames. Without RivaTuner nothing shows, and the overlay page has the steps to get it or start it.
 - The line uses the font that you choose in RivaTuner, at the size that you choose here. If the app named a font, RivaTuner would make it anew at every change of the line, and the game would wait about 8 ms each time.
 - A game that has just opened shows the line after about 15 seconds. RivaTuner cannot go into some online games that stop cheating, and the overlay does not show in those.
@@ -215,7 +217,7 @@ Syncing uses PowerShell too, apart from HDR: the app asks it for the list of ins
 - **The processor's temperature** comes from MSI Afterburner, HWiNFO or Core Temp, one of which must be open, because Windows gives none to normal programs. Without one, the overlay leaves this number out and everything else works.
 - **Session playtime**, under Time, is how long the game has been open, whoever started it, and also when the overlay came later. Time while the PC sleeps counts too.
 - **Where the numbers come from**, on the overlay page, shows the source of each number, and steps for one that is missing.
-- **Layouts** keep how the overlay looks and where it is under a name. You can copy one as text to share it.
+- **Saved looks** keep how the overlay looks and where it is under a name. Select one to use it at once. You can copy one as text to share it.
 - Nothing is measured while the overlay is off.
 
 ## Focus mode

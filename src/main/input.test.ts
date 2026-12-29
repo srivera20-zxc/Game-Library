@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_OVERLAY, layoutOf } from '../shared/overlay'
 import { describeError } from './errors'
-import { InvalidInput, readAction, readCollection, readCollectionName, readGameId, readGameIds, readSettingsPatch, readSteamApiKey, readStore, readUserDataChange } from './input'
+import { InvalidInput, readAction, readCollection, readCollectionName, readGameId, readGameIds, readOverlayLook, readSettingsPatch, readSteamApiKey, readStore, readUserDataChange } from './input'
 
 describe('input from the interface', () => {
   it('accepts and tidies valid values', () => {
@@ -25,6 +25,8 @@ describe('input from the interface', () => {
     expect(readSettingsPatch({ startInTray: false, closeToTray: false, minimiseToTray: true })).toEqual({ startInTray: false, closeToTray: false, minimiseToTray: true })
     expect(readSettingsPatch({ gamePassCatalogue: false })).toEqual({ gamePassCatalogue: false })
     expect(readSettingsPatch({ countPlaytime: false })).toEqual({ countPlaytime: false })
+    expect(readSettingsPatch({ overlayLayout: 'a-1' })).toEqual({ overlayLayout: 'a-1' })
+    expect(readOverlayLook(DEFAULT_OVERLAY)).toEqual(layoutOf(DEFAULT_OVERLAY))
     expect(readSettingsPatch({ theme: 'system', accent: 'own' })).toEqual({ theme: 'system', accent: 'own' })
     expect(readUserDataChange({ hdr: true })).toEqual({ hdr: true })
     expect(readUserDataChange({ hdr: null, excludeFrom: [' RPG '], includeIn: ['Next'] })).toEqual({ hdr: null, excludeFrom: ['RPG'], includeIn: ['Next'] })
@@ -67,6 +69,9 @@ describe('input from the interface', () => {
     ['word on whether it is a game', () => readUserDataChange({ isGame: 'yes' })],
     ['layout among good ones', () => readSettingsPatch({ overlayLayouts: [{ id: 'a', name: 'A', config: layoutOf(DEFAULT_OVERLAY) }, { id: 'b', name: 'B', config: {} }] })],
     ['list of layouts', () => readSettingsPatch({ overlayLayouts: {} })],
+    ['layout in use', () => readSettingsPatch({ overlayLayout: 'no/id' })],
+    ['look for the preview', () => readOverlayLook({ ...layoutOf(DEFAULT_OVERLAY), spot: 'moon' })],
+    ['missing look for the preview', () => readOverlayLook(undefined)],
     ['key', () => readSteamApiKey('short')]
   ])('rejects a bad %s', (_name, read) => {
     expect(read).toThrow(InvalidInput)

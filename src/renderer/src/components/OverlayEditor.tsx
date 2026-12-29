@@ -1,73 +1,73 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import {
-  COLOURS, CONTENTS, DECIMALS, decimalsOf, DEFAULT_LOOK, DEFAULT_OVERLAY, EXAMPLE, GROUPS, isClock, isSame, LOOKS, MARGIN, METRICS, paintTitles, periodOf, periodsOf, RANGES, REFRESH, setMetric, showOnly, SPOTS, toggleMetric,
-  type AllMetricOptions, type Group, type GroupId, type Metric, type OverlayConfig, type OverlayLayout, type OverlayLook, type Spot
+  COLOURS, CONTENTS, DECIMALS, decimalsOf, DEFAULT_LOOK, DEFAULT_OVERLAY, EXAMPLE, GROUPS, isClock, isSame, layoutOf, LOOKS, MARGIN, METRICS, paintTitles, periodOf, periodsOf, RANGES, REFRESH, setMetric, showOnly, SPOTS, toggleMetric,
+  type AllMetricOptions, type Group, type GroupId, type LayoutConfig, type Metric, type OverlayConfig, type OverlayLayout, type OverlayLook, type Spot
 } from '../../../shared/overlay'
 import type { LibraryApi, LibrarySnapshot } from '../../../shared/types'
 import { followDrag } from '../drag'
 import { useOrder } from '../order'
-import { record, redo, undo, type History } from '../history'
+import { redo, undo } from '../history'
 import { showShortcut } from '../shortcut'
+import { useDraft } from '../useDraft'
 import type { Run } from '../useLibrary'
 import { Icon } from './Icon'
 import { Layouts } from './Layouts'
 import { OverlaySources, SourceWarning } from './OverlaySources'
 import { OverlayView } from './OverlayView'
 import { Panel, type Anchor } from './Popup'
+import { SaveBar, UnsavedDialog } from './SaveBar'
 import { Category, More, PageContext, Part, Switch } from './SettingsParts'
 import { Shortcut } from './Shortcut'
 
-const SAVE_AFTER_MS = 250
+/** Dragging a slider changes the look many times a second. */
+const PREVIEW_AFTER_MS = 100
 const SPOT_NAMES: Record<Spot, string> = { topLeft: 'Top left', top: 'Top', topRight: 'Top right', left: 'Left', right: 'Right', bottomLeft: 'Bottom left', bottom: 'Bottom', bottomRight: 'Bottom right' }
 const REFRESH_NAMES: Record<string, string> = { 100: '10 per second', 250: '4 per second', 500: '2 per second', 1000: '1 per second', 2000: 'Every 2 seconds' }
 const NO_LAYOUTS: OverlayLayout[] = []
 const SEPARATOR_NAMES = { line: 'Line', dot: 'Dash', none: 'None' }
 
+/** Goes to another page, at once or after a question about unsaved changes. */
+export type Leave = (go: () => void) => void
+
 interface Props {
   api: LibraryApi
   snapshot: LibrarySnapshot
   run: Run
+  /** The page puts its question here. */
+  guard?: RefObject<Leave | undefined>
   /** The parts that the user opened or closed. */
   folds?: Record<string, boolean>
   onFold?: (id: string, open: boolean) => void
 }
 
-export function OverlayEditor({ api, snapshot, run, folds = {}, onFold = () => undefined }: Props) {
-  const [history, setHistory] = useState<History<OverlayConfig>>({ past: [], now: snapshot.settings.overlay ?? DEFAULT_OVERLAY, future: [] })
-  const config = history.now
-  const state = snapshot.overlay
-  const unsaved = useRef<OverlayConfig>(undefined)
-  const saves = useRef(0)
-  const save = () => {
-    const overlay = unsaved.current
-    unsaved.current = undefined
-    // Its own key each time, because a second request with the same key is dropped while the first is on its way.
-    if (overlay) void run(`overlay:${saves.current++}`, () => api.updateSettings({ overlay }))
-  }
-  const latestSave = useRef(save)
-  latestSave.current = save
-  // Dragging a slider changes it many times a second.
-  useEffect(() => {
-    const timer = setTimeout(() => latestSave.current(), SAVE_AFTER_MS)
-    return () => clearTimeout(timer)
-  }, [config])
-  useEffect(() => () => {
-    latestSave.current()
-    void api.previewOverlay(false)
-  }, [api])
-
-  const change = (patch: Partial<OverlayConfig>) => {
-    const next = record(history, { ...config, ...patch }, gesture.current)
-    unsaved.current = next.now
-    setHistory(next)
-  }
-  const step = (next: History<OverlayConfig> | undefined) => {
-    if (!next) return
-    unsaved.current = next.now
-    setHistory(next)
-  }
+export function OverlayEditor({ api, snapshot, run, guard, folds = {}, onFold = () => undefined }: Props) {
+  const { settings, overlay: state } = snapshot
   /** Counts presses and clicks, so that a whole drag is one step. */
   const gesture = useRef(0)
+  const { history, look: drafted, layout, unsaved, write, change, step, discard, save, saveAs, use } = useDraft(api, settings, run, gesture)
+  const saved = settings.overlay ?? DEFAULT_OVERLAY
+  const config: OverlayConfig = { ...saved, ...drafted }
+  /** Not part of a layout, so it works at once and leaves the draft alone. */
+  const setSwitch = (patch: Partial<Omit<OverlayConfig, keyof LayoutConfig>>) => void write(({ overlay = DEFAULT_OVERLAY }) => ({ overlay: { ...overlay, ...patch } }))
+
+  const previewing = state?.preview === true
+  useEffect(() => {
+    if (!previewing) return
+    const timer = setTimeout(() => void api.changeOverlayPreview(drafted), PREVIEW_AFTER_MS)
+    return () => clearTimeout(timer)
+  }, [api, previewing, drafted])
+  useEffect(() => () => void api.previewOverlay(), [api])
+
+  /** What waits for the answer about unsaved changes. */
+  const [leaving, setLeaving] = useState<{ go: () => void }>()
+  const leave: Leave = (go) => (unsaved ? setLeaving({ go }) : go())
+  // Going back to the current one can be undone, and takes nothing to another.
+  const apply = (next: OverlayLayout) => (next.id === layout?.id || isSame(next.config, drafted) ? void use(next) : leave(() => void use(next)))
+  useEffect(() => {
+    if (!guard) return
+    guard.current = leave
+    return () => { guard.current = undefined }
+  })
   const onKeyDown = (event: globalThis.KeyboardEvent) => {
     // Escape only calls off a drag, and a held key goes on with its step.
     if (!event.repeat && event.key !== 'Escape') gesture.current++
@@ -75,11 +75,12 @@ export function OverlayEditor({ api, snapshot, run, folds = {}, onFold = () => u
     // The box that waits for a new shortcut takes any keys.
     if (event.target instanceof Element && event.target.matches('[data-listening]')) return
     const key = event.key.toLowerCase()
-    if (key !== 'z' && key !== 'y') return
+    if (key !== 's' && key !== 'z' && key !== 'y') return
     // Here, these keys never undo something in the library.
     event.preventDefault()
     event.stopPropagation()
-    step(key === 'y' || event.shiftKey ? redo(history) : undo(history))
+    if (key === 's') void save()
+    else step(key === 'y' || event.shiftKey ? redo(history) : undo(history))
   }
   const latestKeyDown = useRef(onKeyDown)
   latestKeyDown.current = onKeyDown
@@ -124,13 +125,14 @@ export function OverlayEditor({ api, snapshot, run, folds = {}, onFold = () => u
             <p className="muted" aria-live="polite">{status}</p>
           </div>
           <div className="ov-switches">
-            <button type="button" className="button" aria-pressed={state?.preview ?? false} onClick={() => run('previewOverlay', () => api.previewOverlay(!state?.preview))}><Icon name="screen" />{state?.preview ? 'Stop preview' : 'Preview on screen'}</button>
+            <button type="button" className="button" aria-pressed={state?.preview ?? false} onClick={() => run('previewOverlay', () => api.previewOverlay(previewing ? undefined : drafted))}><Icon name="screen" />{state?.preview ? 'Stop preview' : 'Preview on screen'}</button>
             <button type="button" className={`button ${state?.on ? '' : 'primary'}`} aria-pressed={state?.on ?? false} onClick={() => run('showOverlay', () => api.showOverlay(!state?.on))}>{state?.on ? 'Turn off' : 'Turn on'}</button>
           </div>
         </div>
         {state?.problem && <p className="card-error" role="alert">{state.problem}</p>}
         <SourceWarning api={api} state={state} config={config} onShow={showSources} />
 
+        <SaveBar layouts={settings.overlayLayouts ?? NO_LAYOUTS} layout={layout} unsaved={unsaved} onSave={() => void save()} onSaveAs={(name) => void saveAs(name)} onDiscard={discard} />
         <div className="ov-stage ov-bench" aria-label="Preview">
           <div className="ov-bench-line"><OverlayView config={config} sample={EXAMPLE} /></div>
           <div className="ov-history">
@@ -191,20 +193,24 @@ export function OverlayEditor({ api, snapshot, run, folds = {}, onFold = () => u
               </div>
             </Category>
 
-            <Layouts api={api} layouts={snapshot.settings.overlayLayouts ?? NO_LAYOUTS} history={history} run={run} onApply={change} />
+            <Layouts layouts={settings.overlayLayouts ?? NO_LAYOUTS} current={layout} changed={unsaved} run={run} write={write} onApply={apply} />
 
             <Category id="behaviour" title="Shortcut and behaviour" icon="settings" summary={config.enabled ? showShortcut(config.shortcut) : 'No shortcut'}>
-              <Switch id="ov-enabled" label="Use a shortcut" help="Turns the overlay on and off, also during a game." checked={config.enabled} onChange={(enabled) => change({ enabled })} />
-              {config.enabled && <Part words="" className="under"><div className="switch-row"><Shortcut value={config.shortcut} onChange={(shortcut) => change({ shortcut })} /></div></Part>}
-              <Switch id="ov-windowed" label="Also games in a window" help="Measures games that do not fill the screen." checked={config.windowed} onChange={(windowed) => change({ windowed })} />
+              <Switch id="ov-enabled" label="Use a shortcut" help="Turns the overlay on and off, also during a game." checked={config.enabled} onChange={(enabled) => setSwitch({ enabled })} />
+              {config.enabled && <Part words="" className="under"><div className="switch-row"><Shortcut value={config.shortcut} onChange={(shortcut) => setSwitch({ shortcut })} /></div></Part>}
+              <Switch id="ov-windowed" label="Also games in a window" help="Measures games that do not fill the screen." checked={config.windowed} onChange={(windowed) => setSwitch({ windowed })} />
               <Part words=""><p>RivaTuner Statistics Server draws the overlay inside the game, because a window above it would cost many frames.</p><More>A new game shows it after about 15 seconds. While the overlay is on, RivaTuner’s on-screen display is too, so what you show with RivaTuner or MSI Afterburner themselves appears as well. If it was off before, it goes off again with the overlay.</More></Part>
             </Category>
 
             <OverlaySources api={api} state={state} run={run} config={config} />
           </div>
         </PageContext>
-        <button type="button" className="link ov-reset" onClick={() => change(DEFAULT_OVERLAY)}>Reset the overlay</button>
+        <button type="button" className="link ov-reset" onClick={() => change(layoutOf(DEFAULT_OVERLAY))}>Reset the look</button>
       </div>
+      {leaving && (
+        <UnsavedDialog layout={layout} onClose={() => setLeaving(undefined)} onDiscard={() => { setLeaving(undefined); leaving.go() }}
+          onSave={() => { setLeaving(undefined); void save().then((ok) => { if (ok) leaving.go() }) }} />
+      )}
     </main>
   )
 }

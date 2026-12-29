@@ -30,6 +30,7 @@ const api: LibraryApi = {
   runAction: call('runAction'),
   showOverlay: call('showOverlay'),
   previewOverlay: call('previewOverlay'),
+  changeOverlayPreview: call('changeOverlayPreview'),
   listOpenApps: call('listOpenApps'),
   checkOverlaySources: call('checkOverlaySources'),
   fixOverlaySource: call('fixOverlaySource'),

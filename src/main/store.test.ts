@@ -54,6 +54,17 @@ describe('saved data', () => {
     expect(await openStore(directory).settings.load()).toEqual({ ...DEFAULT_SETTINGS, theme: 'plum', overlayLayouts: [good] })
   })
 
+  it('remembers which layout is in use, and does without', async () => {
+    const chosen = { ...DEFAULT_SETTINGS, overlay: DEFAULT_OVERLAY, overlayLayouts: [{ id: 'a', name: 'A', config: layoutOf(DEFAULT_OVERLAY) }] }
+    const { settings } = openStore(directory)
+    for (const one of [{ ...chosen, overlayLayout: 'a' }, chosen]) {
+      await settings.save(one)
+      expect(await openStore(directory).settings.load()).toEqual(one)
+    }
+    await writeFile(join(directory, 'settings.json'), JSON.stringify({ ...chosen, overlayLayout: 5 }))
+    expect(await openStore(directory).settings.load()).toEqual(chosen)
+  })
+
   it('keeps the playtime switch and the counted hours, and says so when those were damaged', async () => {
     const store = openStore(directory)
     await store.settings.save({ ...DEFAULT_SETTINGS, countPlaytime: false })

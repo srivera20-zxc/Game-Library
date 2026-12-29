@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_OVERLAY, showOnly, type GroupId, type Metric, type OverlayConfig } from '../../shared/overlay'
+import { DEFAULT_OVERLAY, layoutOf, showOnly, type GroupId, type Metric, type OverlayConfig } from '../../shared/overlay'
 import { Overlay } from './overlay'
 import { offsetIn, placeOverlay } from './place'
 import { parseNews, type End, type GpuReading, type Sources } from './sources'
@@ -23,6 +23,7 @@ describe('Overlay', () => {
   beforeEach(() => void vi.useFakeTimers())
   afterEach(() => void vi.useRealTimers())
 
+  const LOOK = layoutOf(DEFAULT_OVERLAY)
   const NVIDIA_CARD = 'card 10de 1 0 0'
   const setUp = ({ config = DEFAULT_OVERLAY, register = true } = {}) => {
     const current = { config }
@@ -61,7 +62,7 @@ describe('Overlay', () => {
   it('shows a preview without a game in a window, and measures nothing', async () => {
     const { overlay, window, openPreview, stop, shortcuts } = setUp()
     overlay.update()
-    overlay.preview(true)
+    overlay.preview(LOOK)
     await vi.advanceTimersByTimeAsync(600)
     expect(overlay.state).toEqual({ on: false, preview: true })
     expect(window.configure.mock.calls).toEqual([[DEFAULT_OVERLAY]])
@@ -73,23 +74,50 @@ describe('Overlay', () => {
     expect(stop).not.toHaveBeenCalled()
   })
 
+  it('previews a look that is not saved, and leaves the saved one for games', async () => {
+    const { overlay, window, drawn, hear } = setUp({ config: showing({ fps: ['fps'] }) })
+    const draft = layoutOf(showing({ cpu: ['cpu'] }))
+    overlay.show(true)
+    overlay.preview(LOOK)
+    overlay.changePreview(draft)
+    expect(window.configure).toHaveBeenLastCalledWith({ ...DEFAULT_OVERLAY, ...draft })
+    await vi.advanceTimersByTimeAsync(100)
+    hear.line(front(7))
+    await play(hear, 1000)
+    expect(overlay.state).toMatchObject({ on: true, program: 'Game.exe' })
+    expect(overlay.state.preview).toBeUndefined()
+    expect(drawn().filter(Boolean).every((line) => line.startsWith('FPS'))).toBe(true)
+    // A change that was still on its way.
+    overlay.changePreview(draft)
+    expect(overlay.state.preview).toBeUndefined()
+    // Asked for during the game, it shows there.
+    overlay.preview(draft)
+    expect(drawn().at(-1)).toBe('CPU: 38%')
+    await play(hear, 500)
+    expect(drawn().at(-1)).toBe('CPU: 38%')
+    overlay.preview()
+    expect(drawn().at(-1)).toBe('FPS: 100')
+    await overlay.close()
+  })
+
   it('never has a window while there is a game, also for a preview', async () => {
     const { overlay, window, openPreview, drawn, hear } = setUp({ config: showing({ fps: ['fps'] }) })
+    const look = layoutOf(showing({ fps: ['fps'] }))
     overlay.show(true)
     await vi.advanceTimersByTimeAsync(100)
     hear.line(front(7))
     await play(hear, 1000)
     expect(drawn().at(-1)).toBe('FPS: 100')
     expect(openPreview).not.toHaveBeenCalled()
-    overlay.preview(true)
+    overlay.preview(look)
     expect(drawn().at(-1)).toBe('FPS: 118')
     await play(hear, 500)
-    overlay.preview(false)
+    overlay.preview()
     expect(drawn().at(-1)).toBe('FPS: 100')
     expect(openPreview).not.toHaveBeenCalled()
     hear.line('front -')
     await vi.advanceTimersByTimeAsync(3000)
-    overlay.preview(true)
+    overlay.preview(look)
     expect(openPreview).toHaveBeenCalledTimes(1)
     hear.line(front(7))
     await play(hear, 500)
@@ -100,8 +128,8 @@ describe('Overlay', () => {
   it('says when the user turns it on or off, but not when the app closes', async () => {
     const { overlay, onSwitch, shortcuts } = setUp()
     overlay.update()
-    overlay.preview(true)
-    overlay.preview(false)
+    overlay.preview(LOOK)
+    overlay.preview()
     expect(onSwitch).not.toHaveBeenCalled()
     const press = shortcuts.register.mock.calls[0]![1]
     press()

@@ -17,7 +17,12 @@
 .overlay-editor input[type='color'] { width: 34px; height: 28px; padding: 2px; border: 1px solid var(--control-line); border-radius: var(--radius); background: var(--raised); cursor: pointer; }
 .ov-shortcut { display: flex; align-items: center; gap: var(--space-3); }
 .ov-shortcut .field-error { margin: 0; }
-.ov-bench { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; min-height: 72px; padding: var(--space-3); }
+.ov-save { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: var(--space-2); height: 52px; margin-top: var(--space-2); background: var(--bg); }
+.ov-save p { display: flex; flex: 1; align-items: baseline; gap: var(--space-3); min-width: 0; white-space: nowrap; }
+.ov-save strong { overflow: hidden; text-overflow: ellipsis; }
+.ov-save span { color: var(--accent); }
+.ov-save + .ov-bench { margin-top: 0; }
+.ov-bench { position: sticky; top: 52px; z-index: 3; display: flex; align-items: center; min-height: 72px; padding: var(--space-3); }
 .ov-grip { display: grid; place-items: center; flex: none; width: 24px; height: 28px; color: var(--muted); cursor: grab; touch-action: none; }
 .dragged .ov-grip { cursor: grabbing; }
 .ov-bench-line { flex: 1; min-width: 0; }
@@ -48,7 +53,7 @@
 .ov-found { display: grid; gap: var(--space-1); margin-top: var(--space-3); }
 .overlay-editor { max-width: 860px; }
 /* Room for the preview, which stays at the top. */
-.overlay-editor .category-head { scroll-margin-top: 100px; }
+.overlay-editor .category-head { scroll-margin-top: 152px; }
 .ov-presets { display: flex; flex-wrap: wrap; gap: 6px; }
 .ov-row { display: grid; grid-template-columns: 110px 1fr; gap: var(--space-2) var(--space-4); }
 .ov-row > h3 { padding-top: 4px; font-weight: 600; }

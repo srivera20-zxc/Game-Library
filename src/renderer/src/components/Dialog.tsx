@@ -5,6 +5,8 @@ interface DialogProps {
   title: string
   children: ReactNode
   confirm: string
+  /** What closing means, in place of Cancel. */
+  cancel?: string
   danger?: boolean
   wide?: boolean
   /** There is nothing to cancel. */
@@ -18,7 +20,7 @@ interface DialogProps {
 }
 
 /** The native element supplies the focus trap and Escape. */
-export function Dialog({ title, children, confirm, danger, wide, readOnly, error, aside, onConfirm, onClose }: DialogProps) {
+export function Dialog({ title, children, confirm, cancel = 'Cancel', danger, wide, readOnly, error, aside, onConfirm, onClose }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   // Read while rendering, because autofocus has already moved it by the time effects run.
   const [opener] = useState(() => document.activeElement)
@@ -41,7 +43,7 @@ export function Dialog({ title, children, confirm, danger, wide, readOnly, error
         <div className="dialog-actions">
           {aside}
           <span className="toolbar-gap" />
-          {!readOnly && <button type="button" className="button" onClick={onClose}>Cancel</button>}
+          {!readOnly && <button type="button" className="button" onClick={onClose}>{cancel}</button>}
           <button type="submit" className={`button ${danger ? 'danger' : 'primary'}`}>{confirm}</button>
         </div>
       </form>

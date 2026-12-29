@@ -288,8 +288,11 @@ export function createMock(): LibraryApi {
       update({ overlay: { on, ...(on && { sources: mockLive(sources) }) } })
       return OK
     },
-    async previewOverlay(on) {
-      update({ overlay: { on: snapshot.overlay?.on ?? false, ...(on && { preview: true as const }) } })
+    async previewOverlay(look) {
+      update({ overlay: { on: snapshot.overlay?.on ?? false, ...(look && { preview: true as const }) } })
+      return OK
+    },
+    async changeOverlayPreview() {
       return OK
     },
     async listOpenApps() {
