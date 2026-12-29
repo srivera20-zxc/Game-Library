@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import {
   COLOURS, CONTENTS, DECIMALS, decimalsOf, DEFAULT_LOOK, DEFAULT_OVERLAY, EXAMPLE, GROUPS, isClock, isSame, layoutOf, LOOKS, MARGIN, METRICS, paintTitles, periodOf, periodsOf, RANGES, REFRESH, setMetric, showOnly, SPOTS, toggleMetric,
   type AllMetricOptions, type Group, type GroupId, type LayoutConfig, type Metric, type OverlayConfig, type OverlayLayout, type OverlayLook, type Spot
@@ -12,6 +12,7 @@ import { useDraft } from '../useDraft'
 import type { Run } from '../useLibrary'
 import { Icon } from './Icon'
 import { Layouts } from './Layouts'
+import { goTo, marks, OverlayLine, rowOf, type Target } from './OverlayLine'
 import { OverlaySources, SourceWarning } from './OverlaySources'
 import { OverlayView } from './OverlayView'
 import { Panel, type Anchor } from './Popup'
@@ -116,6 +117,20 @@ export function OverlayEditor({ api, snapshot, run, guard, folds = {}, onFold = 
     })
   }
 
+  /** What the pointer or the focus is on, in the preview or in its settings. */
+  const [near, setNear] = useState<Target>()
+  const [unfolded, setUnfolded] = useState<GroupId>()
+  /** A new object at each click, so that the same number works again. */
+  const [picked, setPicked] = useState<Target>()
+  const bench = useRef<HTMLDivElement>(null)
+  const pick = (target: Target) => {
+    onFold('overlay:numbers', true)
+    setUnfolded(target.id)
+    setPicked({ ...target })
+  }
+  // Once everything around the setting is open.
+  useLayoutEffect(() => { if (picked) goTo(picked, bench.current!) }, [picked])
+
   return (
     <main className="settings">
       <div className="settings-inner overlay-editor">
@@ -133,8 +148,8 @@ export function OverlayEditor({ api, snapshot, run, guard, folds = {}, onFold = 
         <SourceWarning api={api} state={state} config={config} onShow={showSources} />
 
         <SaveBar layouts={settings.overlayLayouts ?? NO_LAYOUTS} layout={layout} unsaved={unsaved} onSave={() => void save()} onSaveAs={(name) => void saveAs(name)} onDiscard={discard} />
-        <div className="ov-stage ov-bench" aria-label="Preview">
-          <div className="ov-bench-line"><OverlayView config={config} sample={EXAMPLE} /></div>
+        <div ref={bench} className="ov-stage ov-bench">
+          <OverlayLine config={config} near={near} onNear={setNear} onPick={pick} />
           <div className="ov-history">
             <button type="button" className="icon-button" aria-label="Undo" title="Undo (Ctrl + Z)" disabled={history.past.length === 0} onClick={() => step(undo(history))}><Icon name="undo" /></button>
             <button type="button" className="icon-button" aria-label="Redo" title="Redo (Ctrl + Y)" disabled={history.future.length === 0} onClick={() => step(redo(history))}><Icon name="redo" /></button>
@@ -146,7 +161,7 @@ export function OverlayEditor({ api, snapshot, run, guard, folds = {}, onFold = 
           <div className="categories">
             <Category id="numbers" title="Numbers" icon="gauge" summary={shown.map(({ id }) => GROUPS[id].label || GROUPS[id].name).join(' · ') || 'None'}>
               <Row label="Start from"><Choices label="Start from" options={Object.keys(CONTENTS)} isOn={(name) => sameShow(groups, showOnly(groups, CONTENTS[name]!))} onPick={(name) => change({ groups: showOnly(groups, CONTENTS[name]!) })} /></Row>
-              <Groups groups={groups} title={look.title} text={look.text} metrics={config.metrics} refresh={config.refresh} onChange={(next) => change({ groups: next })} onMetrics={(metrics) => change({ metrics })} />
+              <Groups groups={groups} title={look.title} text={look.text} metrics={config.metrics} refresh={config.refresh} unfolded={unfolded} near={near} onUnfold={setUnfolded} onNear={setNear} onChange={(next) => change({ groups: next })} onMetrics={(metrics) => change({ metrics })} />
               <Row label="Refresh rate">
                 <Segments options={REFRESH_NAMES} order={REFRESH.map(String)} value={String(config.refresh)} onChange={(refresh) => change({ refresh: Number(refresh) })} />
                 <More>Use of the graphics card and the processor is read twice a second at most, and the processor’s temperature once.</More>
@@ -220,8 +235,23 @@ const sameShow = (a: Group[], b: Group[]): boolean => a.every(({ show }, at) => 
 /** A name at the left, and what belongs to it at the right. */
 const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="part ov-row"><h3>{label}</h3><div className="ov-row-body">{children}</div></div>
 
+interface GroupsProps {
+  groups: Group[]
+  title: string
+  text: string
+  metrics: AllMetricOptions
+  refresh: number
+  /** The group whose numbers show. */
+  unfolded: GroupId | undefined
+  near: Target | undefined
+  onUnfold: (id?: GroupId) => void
+  onNear: (target?: Target) => void
+  onChange: (groups: Group[]) => void
+  onMetrics: (metrics: AllMetricOptions) => void
+}
+
 /** The rows are in the order of the line. */
-function Groups({ groups, title, text, metrics, refresh, onChange, onMetrics }: { groups: Group[]; title: string; text: string; metrics: AllMetricOptions; refresh: number; onChange: (groups: Group[]) => void; onMetrics: (metrics: AllMetricOptions) => void }) {
+function Groups({ groups, title, text, metrics, refresh, unfolded, near, onUnfold, onNear, onChange, onMetrics }: GroupsProps) {
   const [open, setOpen] = useState<{ metric: Metric; label: string; anchor: Anchor }>()
   const opener = useRef<HTMLElement>(null)
   const openOptions = (event: MouseEvent<HTMLElement>, id: GroupId, metric: Metric) => {
@@ -233,7 +263,6 @@ function Groups({ groups, title, text, metrics, refresh, onChange, onMetrics }: 
     setOpen({ metric, label: GROUPS[id].metrics.length === 1 ? GROUPS[id].name : `${GROUPS[id].name}: ${METRICS[metric].name.toLowerCase()}`, anchor: { left: x, right: x, top: y, bottom: y } })
   }
   const { list, dragged, handle } = useOrder(groups, onChange)
-  const [unfolded, setUnfolded] = useState<GroupId>()
   /** What a group showed before its switch turned it off. */
   const before = useRef<Partial<Record<GroupId, Metric[]>>>({})
   const setShow = (id: GroupId, show: Metric[]) => onChange(groups.map((group) => (group.id === id ? { ...group, show } : group)))
@@ -251,10 +280,10 @@ function Groups({ groups, title, text, metrics, refresh, onChange, onMetrics }: 
         const unfold = !only && unfolded === id
         return (
           <li key={id} className={id === dragged ? 'dragged' : ''} data-off={show.length === 0 || undefined}>
-            <div className="ov-group-head">
+            <div className="ov-group-head" data-row={id} data-near={(near?.id === id && !(near.metric && unfold)) || undefined} {...marks({ id }, onNear)}>
               <button type="button" className="ov-grip" aria-label={`Move ${name}, place ${at + 1} of ${groups.length}. Use the up and down arrows.`} title="Drag to change the order" {...handle(id, at)}><Icon name="list" /></button>
               <input type="color" aria-label={`Colour of ${name}`} title="Colour" value={colour ?? title} onChange={(event) => { const value = event.target.value; onChange(groups.map((group) => (group.id === id ? { ...group, colour: value } : group))) }} />
-              <button type="button" className="ov-group-name" {...(only ? { 'aria-haspopup': 'dialog' as const, title: 'Options' } : { 'aria-expanded': unfold, 'aria-controls': `ov-${id}` })} onContextMenu={only && ((event) => openOptions(event, id, only))} onClick={(event) => (only ? openOptions(event, id, only) : setUnfolded(unfold ? undefined : id))}>
+              <button type="button" className="ov-group-name" {...(only ? { 'aria-haspopup': 'dialog' as const, title: 'Options' } : { 'aria-expanded': unfold, 'aria-controls': `ov-${id}` })} onContextMenu={only && ((event) => openOptions(event, id, only))} onClick={(event) => (only ? openOptions(event, id, only) : onUnfold(unfold ? undefined : id))}>
                 <span>{name}</span>
                 <span className="muted">{only ? '' : show.map((metric) => METRICS[metric].name).join(', ')}{only && changed(only)}</span>
                 <Icon name={only ? 'settings' : 'chevron'} className={only ? 'ov-gear' : 'chevron'} />
@@ -264,7 +293,7 @@ function Groups({ groups, title, text, metrics, refresh, onChange, onMetrics }: 
             {!only && (
               <ul id={`ov-${id}`} className="ov-metrics" aria-label={name} hidden={!unfold}>
                 {all.map((metric) => (
-                  <li key={metric}>
+                  <li key={metric} data-row={rowOf({ id, metric })} data-near={(near?.id === id && near.metric === metric) || undefined} {...marks({ id, metric }, onNear)}>
                     <label className="check" onContextMenu={(event) => openOptions(event, id, metric)}><input type="checkbox" checked={show.includes(metric)} onChange={() => onChange(toggleMetric(groups, id, metric))} /><span>{METRICS[metric].name}</span>{changed(metric)}</label>
                     <button type="button" className="icon-button" aria-label={`Options for ${METRICS[metric].name}`} title="Options" onClick={(event) => openOptions(event, id, metric)}><Icon name="settings" /></button>
                   </li>

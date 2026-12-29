@@ -26,6 +26,18 @@
 .ov-grip { display: grid; place-items: center; flex: none; width: 24px; height: 28px; color: var(--muted); cursor: grab; touch-action: none; }
 .dragged .ov-grip { cursor: grabbing; }
 .ov-bench-line { flex: 1; min-width: 0; }
+/* What a number in the preview and its setting get when the pointer or the focus is on either, and stronger for a moment after a click. In the preview it has the colour of the text, which the user chose to stand out from their background. */
+.ov-bench [data-number], .ov-groups [data-row] { position: relative; isolation: isolate; --mark: currentColor; }
+.ov-groups [data-row] { --mark: var(--accent); }
+.ov-bench [data-number]::after, .ov-groups [data-row]::after { content: ''; position: absolute; inset: 0 calc(-1 * var(--space-2)); z-index: -1; border-radius: var(--radius); background: color-mix(in srgb, var(--mark) 18%, transparent); box-shadow: inset 0 0 0 2px var(--mark); opacity: 0; transition: opacity 120ms; }
+.ov-bench [data-near]::after, .ov-groups [data-near]::after { opacity: 0.4; }
+.ov-bench [data-number] { cursor: pointer; }
+/* Half of the space to the next number, so that there is always something under the pointer. */
+.ov-bench [data-number]::after { inset: -0.1em -0.25em; border-radius: 0.25em; box-shadow: inset 0 0 0 1px var(--mark); }
+.ov-bench .ov-label::after { right: -0.1em; }
+.ov-bench .ov-value + .ov-session::after { left: 0.55em; }
+.ov-bench [data-number]:focus-visible { outline: none; }
+.ov-bench [data-number]:focus-visible::after { opacity: 1; }
 .ov-history { display: flex; gap: 4px; margin-left: var(--space-3); padding: 3px; border-radius: 8px; background: rgb(11 13 16 / 0.6); }
 .ov-history .icon-button { width: 32px; height: 32px; color: #fff; }
 .ov-history .icon-button:hover:enabled { background: rgb(255 255 255 / 0.18); color: #fff; }

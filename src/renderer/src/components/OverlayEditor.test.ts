@@ -15,6 +15,16 @@ it('opens only the numbers at first, and then what the user left open', () => {
   expect(open(page())).toEqual(['numbers'])
   expect(open(page(DEFAULT_OVERLAY, { 'overlay:numbers': false, 'overlay:look': true }))).toEqual(['look'])
 })
+it('makes every title and number in the preview a button with a name of its own, and one stop for Tab', () => {
+  const html = page({ ...DEFAULT_OVERLAY, groups: showOnly(DEFAULT_GROUPS, CONTENTS.Everything!) })
+  const buttons = html.match(/<span[^>]*role="button"[^>]*>/g)!
+  const names = buttons.map((button) => /aria-label="([^"]*): go to its setting"/.exec(button)?.[1])
+  // The time has no title.
+  expect(names).toHaveLength(6 + 19)
+  expect(new Set(names).size).toBe(names.length)
+  expect(names).toEqual(expect.arrayContaining(['Graphics card group', 'GPU temperature', 'CPU temperature', '1% low', 'PC latency', 'Session playtime']))
+  expect(buttons.filter((button) => button.includes('tabindex="0"'))).toHaveLength(1)
+})
 it('says in one line how each part stands', () => {
   expect(page({ ...DEFAULT_OVERLAY, spot: 'bottomRight' })).toMatch(/FPS · LAT · GPU · CPU · RAM<.*13 px · background 60%<.*Bottom right<.*None yet<.*Ctrl \+ Shift \+ F9</s)
 })
