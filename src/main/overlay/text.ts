@@ -10,7 +10,11 @@ const plain = (text: string): string => text.replaceAll('–', '-').replaceAll(/
 export function writeText({ groups, metrics, look, stacked, spot, marginX, marginY }: OverlayConfig, sample: Sample, scale = 1): string {
   const paint = (colour: string, text: string, percent = look.textOpacity): string => `<C=${`${Math.round((percent * 255) / 100).toString(16).padStart(2, '0')}${colour.slice(1)}`.toUpperCase()}>${text}<C>`
   const faint = (text: string): string => paint(look.text, text, look.textOpacity * 0.4)
-  const small = (text: string): string => `<S=-80>${text}<S>`
+  const pixels = (value: number): number => Math.round(value * scale)
+  // The helper turns these pixels into a part of RivaTuner's own font. A font of ours would look the same everywhere, but RivaTuner makes it
+  // anew at every change of the line, and the game waits 8 ms for that: a hitch, several times a second.
+  const size = `<S=${pixels(look.size)}px>`
+  const small = (text: string): string => `<S=-${pixels(look.size * 0.8)}px>${text}${size}`
 
   const write = (metric: Metric, title: string): string => {
     const { unit, digits, ...more } = METRICS[metric]
@@ -33,14 +37,13 @@ export function writeText({ groups, metrics, look, stacked, spot, marginX, margi
   })
   if (lines.length === 0) return ''
   const between = stacked ? ' \n ' : look.separator === 'none' ? '   ' : ` ${faint(look.separator === 'dot' ? '-' : '|')} `
-  const pixels = (value: number): number => Math.round(value * scale)
   const place = PLACES[spot]
   // A margin moves the line to the right and down, also from the other sides, and makes its background smaller. The opposite one at the other side makes up for that.
   const x = place % 3 === 1 ? 0 : pixels(marginX) * (place % 3 === 2 ? -1 : 1)
   const y = place >= 3 && place < 6 ? 0 : pixels(marginY) * (place >= 6 ? -1 : 1)
   const corners = pixels(look.radius)
   return [
-    `<FNT=Segoe UI,-${pixels(look.size)},${look.bold ? 700 : 400},1>`, `<P${place}>`, x || y ? `<M=${x},${y},${-x || 0},${-y || 0}>` : '', '<L0>',
+    `<P${place}>`, x || y ? `<M=${x},${y},${-x || 0},${-y || 0}>` : '', '<L0>', size,
     look.opacity > 0 ? paint(look.background, `<B=0,0${corners > 0 ? `,R${corners}` : ''}>\b`, look.opacity) : '',
     ' ', lines.join(between), ' '
   ].join('')

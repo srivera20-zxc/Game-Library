@@ -116,7 +116,6 @@ export interface OverlayLook {
   /** In pixels. Every space follows from the size of the text. */
   size: number
   radius: number
-  bold: boolean
   /** Yellow and red for a low frame rate, a hot graphics card or a hot processor. */
   warn: boolean
 }
@@ -162,7 +161,7 @@ export const showOnly = (groups: Group[], shown: Shown): Group[] => groups.map((
 export const DEFAULT_GROUPS = showOnly(GROUP_IDS.map((id) => ({ id, show: [], colour: GROUPS[id].colour })), CONTENTS.Standard!)
 
 export const DEFAULT_LOOK: OverlayLook = {
-  background: '#0b0d10', opacity: 60, textOpacity: 100, text: '#ffffff', title: '#ffffff', colourAll: false, separator: 'line', size: 13, radius: 4, bold: true, warn: true
+  background: '#0b0d10', opacity: 60, textOpacity: 100, text: '#ffffff', title: '#ffffff', colourAll: false, separator: 'line', size: 13, radius: 4, warn: true
 }
 
 /** Colours for every group at once. `titles` missing: each group has its own. */

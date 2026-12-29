@@ -164,7 +164,7 @@ export function OverlayEditor({ api, snapshot, run, folds = {}, onFold = () => u
               </Row>
               <Row label="Text">
                 <div className="ov-line">{slider('Size', 'size')}{slider('Alpha', 'textOpacity', '%')}</div>
-                {check('Bold text', look.bold, (bold) => changeLook({ bold }))}
+                <p className="muted">The font is the one you choose in RivaTuner. One of our own would make games stutter.</p>
               </Row>
               <Row label="Background">
                 <div className="ov-line">{slider('Alpha', 'opacity', '%')}{slider('Round corners', 'radius')}</div>

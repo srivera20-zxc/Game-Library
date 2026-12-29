@@ -20,11 +20,10 @@
 .ov:not(.ov-stacked) .ov-group + .ov-group::before { position: absolute; left: 0; }
 .ov-line:not(.ov-stacked) .ov-group + .ov-group::before { content: ''; top: 0.25em; bottom: 0.2em; width: 1px; background: currentColor; opacity: 0.35; }
 .ov-dot:not(.ov-stacked) .ov-group + .ov-group::before { content: '-'; translate: -50%; opacity: 0.4; }
-.ov-label { margin-right: 0.35em; color: var(--ov-group); font-weight: 600; }
+.ov-label { margin-right: 0.35em; color: var(--ov-group); }
 .ov-value, .ov-number { display: inline-block; text-align: right; }
 .ov-value + .ov-value { margin-left: 0.5em; }
 .ov-value + .ov-session::before { content: '-'; margin-right: 0.5em; font-weight: 400; opacity: 0.4; }
-.ov-bold .ov-value { font-weight: 600; }
 .ov-unit, .ov-mark { font-size: 0.8em; font-weight: 400; opacity: 0.8; }
 .ov-unit { margin-left: 0.08em; }
 .ov-mark { margin-right: 0.25em; }

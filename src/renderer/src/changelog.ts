@@ -8,6 +8,7 @@ export const CHANGELOG: Release[] = [
   {
     version: '0.10.1',
     changes: [
+      'Fix: the performance overlay made games stutter a little, about four times a second. It now uses the font that you choose in RivaTuner, so Bold text is gone.',
       'A game’s details show when it was released. The date comes from Steam, so games that are not there have none.',
       'Focus mode can be turned off for single games. Right-click an installed game, or open its details.',
       'HDR turns off sooner after a game closes: about 2 to 3 seconds with Steam, and up to 8 seconds with other stores.',

@@ -17,9 +17,13 @@ describe('writeText', () => {
   })
 
   it('counts in the real pixels of the display, and moves inwards from every side', () => {
-    const at = (spot: OverlayConfig['spot']) => /^<FNT=Segoe UI,-(\d+),700,1>(<P\d>(?:<M=[^>]*>)?)/.exec(writeText(config({}, { spot, marginX: 10, marginY: 20 }), EXAMPLE, 1.5))!.slice(1)
-    expect([at('topLeft'), at('top'), at('right'), at('bottomRight')]).toEqual([['20', '<P0><M=15,30,-15,-30>'], ['20', '<P1><M=0,30,0,-30>'], ['20', '<P5><M=-15,0,15,0>'], ['20', '<P8><M=-15,-30,15,30>']])
+    const at = (spot: OverlayConfig['spot']) => /^(<P\d>(?:<M=[^>]*>)?)<L0><S=(\d+)px>/.exec(writeText(config({}, { spot, marginX: 10, marginY: 20 }), EXAMPLE, 1.5))!.slice(1)
+    expect([at('topLeft'), at('top'), at('right'), at('bottomRight')]).toEqual([['<P0><M=15,30,-15,-30>', '20'], ['<P1><M=0,30,0,-30>', '20'], ['<P5><M=-15,0,15,0>', '20'], ['<P8><M=-15,-30,15,30>', '20']])
     expect(writeText(config(), EXAMPLE)).not.toContain('<M=')
+  })
+
+  it('names no font, because RivaTuner would hold the game up at every change of the line', () => {
+    expect(writeText(config(), EXAMPLE)).not.toContain('<FNT')
   })
 
   it('leaves out what has nothing to show, and marks an estimate', () => {

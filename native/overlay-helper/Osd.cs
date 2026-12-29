@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 static unsafe class Osd {
@@ -12,6 +13,7 @@ static unsafe class Osd {
   const uint Visible = 1;
   const int Header = 36, OwnerAt = 256, TextAt = 512, Most = 4095;
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibraryW(string file);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern uint GetPrivateProfileIntW(string part, string name, int usual, string file);
   [DllImport("kernel32.dll")] static extern bool FreeLibrary(IntPtr library);
   [DllImport("kernel32.dll", CharSet = CharSet.Ansi)] static extern IntPtr GetProcAddress(IntPtr library, string name);
   [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate uint GetFlags();
@@ -23,6 +25,10 @@ static unsafe class Osd {
   static int looked;
   static bool turnedOn;
   static string told, news;
+  /// RivaTuner's settings, and how high its letters are, in pixels.
+  static string settings;
+  static DateTime settingsAt;
+  static double letters = 14;
 
   /// `code`: the text in base64, or `-` for none.
   public static void Draw(string code) {
@@ -32,13 +38,13 @@ static unsafe class Osd {
       bool first = line == null;
       if (text == null) { Clear(); return; }
       line = text;
-      Tell((!first || Look()) && Shared.Change("RTSSSharedMemoryV2", at => Put(at, line)));
+      Tell((!first || Look()) && Shared.Change("RTSSSharedMemoryV2", at => Put(at, Sized(line))));
     }
   }
 
   /// RivaTuner can be opened or restarted while there is a line. Call now and then.
   public static void Again() {
-    lock (One) if (line != null) Tell(Look() && Shared.Change("RTSSSharedMemoryV2", at => Put(at, line)));
+    lock (One) if (line != null) Tell(Look() && Shared.Change("RTSSSharedMemoryV2", at => Put(at, Sized(line))));
   }
 
   public static void End() { lock (One) Clear(); }
@@ -99,7 +105,26 @@ static unsafe class Osd {
     place[offset + length] = 0;
   }
 
+  /// The app gives sizes in pixels, and RivaTuner wants a percentage of its own font.
+  static string Sized(string text) {
+    return Regex.Replace(text, @"<S=(-?)(\d+)px>", size => "<S=" + size.Groups[1].Value + Math.Max(1, Math.Round(int.Parse(size.Groups[2].Value) * 100 / letters)) + ">");
+  }
+
+  /// The user can choose another font at any time.
+  static void Measure() {
+    try {
+      var at = File.GetLastWriteTimeUtc(settings);
+      if (at == settingsAt) return;
+      settingsAt = at;
+      double height = Number("Font", "Height", -7), zoom = Number("OSD", "ZoomRatio", 2);
+      letters = Math.Max(4, Math.Abs(height) * Math.Max(1, zoom));
+    } catch (IOException) { } catch (UnauthorizedAccessException) { }
+  }
+
+  static int Number(string part, string name, int usual) { return unchecked((int)GetPrivateProfileIntW(part, name, usual, settings)); }
+
   static bool Look() {
+    if (settings != null) Measure();
     int id = 0;
     foreach (var program in System.Diagnostics.Process.GetProcessesByName("RTSS")) using (program) id = program.Id;
     if (id == 0) return false;
@@ -108,6 +133,7 @@ static unsafe class Osd {
     if (before == null) return false;
     turnedOn = before == false;
     looked = id;
+    Measure();
     return true;
   }
 
@@ -116,6 +142,7 @@ static unsafe class Osd {
     var file = "";
     foreach (var program in System.Diagnostics.Process.GetProcessesByName("RTSS")) using (program) file = Programs.File((uint)program.Id);
     if (file == "") return null;
+    settings = Path.Combine(Path.GetDirectoryName(file), @"Profiles\Global");
     // Not kept open, or RivaTuner could not be updated meanwhile.
     var library = LoadLibraryW(Path.Combine(Path.GetDirectoryName(file), "RTSSHooks64.dll"));
     if (library == IntPtr.Zero) return null;

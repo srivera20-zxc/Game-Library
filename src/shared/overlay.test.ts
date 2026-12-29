@@ -43,7 +43,7 @@ describe('parseOverlay', () => {
       undefined, {}, { ...DEFAULT_OVERLAY, shortcut: 'A' }, { ...DEFAULT_OVERLAY, spot: 'middle' }, { ...DEFAULT_OVERLAY, marginX: 999 }, { ...DEFAULT_OVERLAY, refresh: 1 },
       ...[{ no: {} }, { toString: {} }, { fps: { decimals: 9 } }, { fps: { seconds: 60 } }, { fps: { refresh: 300 } }, { gpu: { seconds: 1 } }, { gpu: { colour: 'red' } }, { gpu: { unit: true } }].map((metrics) => ({ ...DEFAULT_OVERLAY, metrics })), { ...DEFAULT_OVERLAY, groups: [] },
       first({ id: 'cpu' }), first({ id: 'toString' }), first({ colour: 'red' }), first({ show: ['cpu'] }),
-      look({ text: 'url(x)' }), look({ size: 500 }), look({ bold: 'yes' }), look({ separator: 'star' })
+      look({ text: 'url(x)' }), look({ size: 500 }), look({ warn: 'yes' }), look({ separator: 'star' })
     ]) expect(parseOverlay(bad)).toBeUndefined()
   })
   it('keeps the shortcut and the place of the grid in 0.5.0', () => {

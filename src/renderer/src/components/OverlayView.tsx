@@ -13,7 +13,7 @@ export function OverlayView({ config: { groups, metrics, look, stacked }, sample
   const style = {
     '--ov-size': `${look.size}px`, '--ov-radius': `${look.radius}px`, '--ov-background': fade(look.background, look.opacity), '--ov-text': look.text, '--ov-text-opacity': look.textOpacity / 100
   } as CSSProperties
-  const names = ['ov', Separator[look.separator], stacked && 'ov-stacked', look.bold && 'ov-bold', look.colourAll && 'ov-all'].filter(Boolean)
+  const names = ['ov', Separator[look.separator], stacked && 'ov-stacked', look.colourAll && 'ov-all'].filter(Boolean)
   return (
     <div className={names.join(' ')} style={style}>
       {shown.map(({ id, show, colour }) => (
