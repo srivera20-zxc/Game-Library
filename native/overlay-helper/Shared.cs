@@ -49,13 +49,36 @@ static class Shared {
 
 /// RivaTuner Statistics Server times every frame inside the game (RTSSSharedMemory.h in its SDK).
 static class Rivatuner {
+  public const string Name = "RTSSSharedMemoryV2";
   static readonly Dictionary<uint, uint> Positions = new Dictionary<uint, uint>();
   static readonly Dictionary<uint, ulong> Starts = new Dictionary<uint, ulong>();
 
+  /// Whether it was open at the last look, and a number that changes with the programs that it is in and what they draw with.
+  public static bool Open;
+  public static ulong Stamp;
+
   public static void Frames(TextWriter output) {
-    var text = Shared.Read("RTSSSharedMemoryV2", Look);
+    Stamp = 0;
+    var text = Shared.Read(Name, Look);
+    Open = text != null;
     if (text != null) output.Write(text);
   }
+
+  public struct App { public uint Pid, Flags; public string Path; }
+
+  public static List<App> Programs(MemoryMappedViewAccessor view) {
+    var all = new List<App>();
+    if (view.ReadUInt32(0) != 0x52545353) return all;
+    long size = view.ReadUInt32(8), head = view.ReadUInt32(12), count = view.ReadUInt32(16);
+    for (long at = head; at < head + count * size; at += size) {
+      uint pid = view.ReadUInt32(at);
+      if (pid != 0) all.Add(new App { Pid = pid, Flags = Flags(view, at), Path = Shared.Text(view, at + 4, 260) });
+    }
+    return all;
+  }
+
+  /// What it draws with (APPFLAG_ in the header), and 0x10000 for 64 bits. Before version 2.10 the numbers meant something else.
+  static uint Flags(MemoryMappedViewAccessor view, long at) { return view.ReadUInt32(4) < 0x2000A ? 0 : view.ReadUInt32(at + 264) & 0x1FFFF; }
 
   public static string Look(MemoryMappedViewAccessor view) {
     uint version = view.ReadUInt32(4);
@@ -66,7 +89,9 @@ static class Rivatuner {
     for (long i = 0; i < count; i++) {
       long at = head + i * size;
       uint pid = view.ReadUInt32(at);
-      if (pid == 0 || view.ReadUInt32(at + 268) == 0) continue;
+      if (pid == 0) continue;
+      Stamp = unchecked(Stamp * 31 + ((ulong)pid << 32 | Flags(view, at)));
+      if (view.ReadUInt32(at + 268) == 0) continue;
       uint next = view.ReadUInt32(at + 5020) & 1023, from;
       bool known = Positions.TryGetValue(pid, out from);
       Positions[pid] = next;

@@ -19,7 +19,7 @@ const SOURCES: Record<SourceName, string> = {
 
 /** What a source means for the user. */
 const ABOUT: Record<Need, Partial<Record<SourceName, string>>> = {
-  frames: { rivatuner: 'Draws the overlay in the game, and times every frame there.', presentmon: 'Counts the made-up frames too, which RivaTuner leaves out in this game. About half a second behind.' },
+  frames: { rivatuner: 'Times every frame in the game.', presentmon: 'Counts the made-up frames too, which RivaTuner leaves out in this game. About half a second behind.' },
   latency: { reflex: 'Measured with NVIDIA Reflex.', presentmon: 'The game reports it.', estimate: 'Worked out from the frames, and marked with ~ in the overlay.' },
   gpu: { nvidia: 'Gives every number, also power and fan speed.', afterburner: 'Gives every number that your card has.', windows: 'Use, temperature, speed and memory. No power or fan speed.' },
   cpuHeat: { afterburner: 'Shares it while it is open.', hwinfo: 'Shares it while it is open.', coretemp: 'Shares it while it is open.' }

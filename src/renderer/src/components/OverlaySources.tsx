@@ -48,6 +48,12 @@ function useLooked(api: LibraryApi, state: OverlayState | undefined): Looked {
   return useSyncExternalStore(listen, () => looked, () => looked)
 }
 
+/** Whether RivaTuner is open, or undefined while that is not known. */
+export function useRivatuner(api: LibraryApi, state: OverlayState | undefined): boolean | undefined {
+  const { check } = useLooked(api, state)
+  return state?.riva ? state.riva === 'open' : check && check.programs.rivatuner === 'running'
+}
+
 interface SourcesProps {
   api: LibraryApi
   state: OverlayState | undefined
@@ -132,11 +138,12 @@ export function SourcesCard({ report, busy, onFix, onCheck }: { report: Report |
   )
 }
 
-/** For the top of the page. Nothing while all is well, or while the overlay is off and its shortcut too. */
+/** For the top of the page. Nothing while all is well, while the overlay is off and its shortcut too, or about what the status above it says already. */
 export function SourceWarning({ api, state, config, onShow }: { api: LibraryApi; state: OverlayState | undefined; config: OverlayConfig; onShow: () => void }) {
   const { done, check } = useLooked(api, state)
   const wanted = done && (state?.on || config.enabled)
-  return <WarningLine problems={wanted ? advise(check, state?.sources, needsOf(config.groups)).problems : []} onShow={onShow} />
+  const said = (id: Advice['id']) => state?.on && (id === 'rivatuner' || (id === 'noFrames' && state.games?.some((game) => game.state === 'absent' || game.state === 'lost')))
+  return <WarningLine problems={wanted ? advise(check, state?.sources, needsOf(config.groups)).problems.filter(({ id }) => !said(id)) : []} onShow={onShow} />
 }
 
 export function WarningLine({ problems: [first, ...others], onShow }: { problems: Advice[]; onShow: () => void }) {

@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { findPresentMon, keepRunning, knowsPcLatency, parseGpu, parseNews, PcMeter, presentMonArgs, readEnd, watchHelper, type End, type News } from './sources'
+import { findPresentMon, keepRunning, knowsPcLatency, parseGpu, parseNews, parseProfileAnswer, PcMeter, presentMonArgs, readEnd, watchHelper, type End, type News } from './sources'
 
 describe('parseNews', () => {
   it('reads the window in front', () => {
@@ -28,6 +28,17 @@ describe('parseNews', () => {
     expect(frame(0, start, 0, start + 600_000, 4077)).toEqual({ pid: 7, toPresent: undefined, toGpuEnd: undefined, frameTime: 4.077 })
     expect(frame(0, start, start - 1, start - 1, 0)).toBeUndefined()
     expect(frame(0, 0, start, start, 4077)).toBeUndefined()
+  })
+
+  it('reads the programs that RivaTuner is in', () => {
+    expect(parseNews('apps 1|42 10006 C:\\Games\\A, B.exe|7 - D:\\C.exe|x')).toEqual({ kind: 'apps', open: true, apps: [{ pid: 42, path: 'C:\\Games\\A, B.exe', flags: 0x10006 }, { pid: 7, path: 'D:\\C.exe' }] })
+    expect(parseNews('apps 0')).toEqual({ kind: 'apps', open: false, apps: [] })
+  })
+
+  it('reads what became of a change to its settings', () => {
+    expect(['profile done value:1\r\n', 'profile done', 'profile folder C:\\a b\\Profiles', 'profile gone', 'profile strange', ''].map(parseProfileAnswer)).toEqual([
+      { kind: 'done', was: 'value:1' }, { kind: 'done', was: '' }, { kind: 'folder', path: 'C:\\a b\\Profiles' }, { kind: 'gone' }, { kind: 'failed' }, { kind: 'failed' }
+    ])
   })
 
   it('reads temperatures and cards', () => {
@@ -146,13 +157,18 @@ it('reads which program is in front, and since when it runs', () => {
 
 const compiler = join(process.env.SystemRoot ?? 'C:\\Windows', 'Microsoft.NET/Framework64/v4.0.30319/csc.exe')
 describe.skipIf(!existsSync(compiler))('the helper\'s source', () => {
-  it('reads the shared memory of each program', async () => {
-    const folder = await mkdtemp(join(tmpdir(), 'gl-layouts-'))
+  it.each([
+    ['reads the shared memory of each program', ['Shared.cs', 'tests/Layouts.cs']],
+    ['changes RivaTuner\'s settings for a game and nothing else, and undoes it', ['Profile.cs', 'Shell.cs', 'Programs.cs', 'tests/Profiles.cs']]
+  ])('%s', async (_what, files) => {
+    const folder = await mkdtemp(join(tmpdir(), 'gl-helper-'))
     const source = join(import.meta.dirname, '../../../native/overlay-helper')
-    const program = join(folder, 'layouts.exe')
-    execFileSync(compiler, ['/nologo', '/codepage:65001', '/unsafe', '/r:System.Core.dll', `/out:${program}`, join(source, 'Shared.cs'), join(source, 'tests/Layouts.cs')], { windowsHide: true })
+    const program = join(folder, 'test.exe')
+    const work = join(folder, 'work')
+    await mkdir(work)
+    execFileSync(compiler, ['/nologo', '/codepage:65001', '/unsafe', '/r:System.Core.dll', `/out:${program}`, ...files.map((file) => join(source, file))], { windowsHide: true })
     // It prints what is wrong.
-    expect(execFileSync(program, { windowsHide: true, encoding: 'utf8' })).toBe('')
+    expect(execFileSync(program, [work], { windowsHide: true, encoding: 'utf8' })).toBe('')
     await rm(folder, { recursive: true })
   }, 20_000)
 })

@@ -202,6 +202,8 @@ export type News =
   | { kind: 'front'; front?: FrontWindow }
   /** The program in front, before its first `front`. `path` can be empty. */
   | { kind: 'program'; pid: number; startedAt?: number; path: string }
+  /** The programs that RivaTuner is in, and the last one that filled its display, without `flags` when RivaTuner is not in it. `open`: RivaTuner is. */
+  | { kind: 'apps'; open: boolean; apps: { pid: number; path: string; flags?: number }[] }
   /** Whether RivaTuner has the line. */
   | { kind: 'drawn'; drawn: boolean }
   /** Where the apps to keep are. `playing`: the game is still on the screen. */
@@ -236,6 +238,14 @@ export function parseNews(line: string): News | undefined {
     case 'program': {
       const [, pid, startedAt, path] = /^program (\d+) (\d+|-)\|(.*)$/.exec(line.trimEnd()) ?? []
       return pid === undefined ? undefined : { kind, pid: Number(pid), ...(startedAt !== '-' && { startedAt: Number(startedAt) }), path: path! }
+    }
+    case 'apps': {
+      const [open, ...rest] = line.trimEnd().slice('apps '.length).split('|')
+      const apps = rest.flatMap((one) => {
+        const [, pid, flags, path] = /^(\d+) ([\da-f]+|-) (.+)$/.exec(one) ?? []
+        return pid ? [{ pid: Number(pid), path: path!, ...(flags !== '-' && { flags: parseInt(flags!, 16) }) }] : []
+      })
+      return { kind, open: open === '1', apps }
     }
     case 'windows': {
       const [playing, ...rest] = line.trimEnd().slice('windows '.length).split(';')
@@ -339,6 +349,29 @@ export const watchSteam = (folder: string) => (onApp: (app: number) => void): So
 
 const ask = async (folder: string, question: string): Promise<string> =>
   (await promisify(execFile)(win32.join(folder, 'overlay-helper.exe'), [question], { windowsHide: true, timeout: 5000, encoding: 'utf8' })).stdout
+
+/** `was`: what `fix` gave when it was done. */
+export type ProfileQuestion = { change: 'folder' } | { change: 'fix'; program: string } | { change: 'undo'; program: string; was: string }
+/**
+ * `same`: the fix was there already. `gone`: there was nothing left to undo. `refused`: Windows did not do it, most often because the user said no.
+ * `odd`: the name or the file is nothing that this app should touch. `closed`: RivaTuner is.
+ */
+export type ProfileAnswer = { kind: 'done'; was: string } | { kind: 'folder'; path: string } | { kind: 'same' | 'gone' | 'refused' | 'failed' | 'odd' | 'closed' }
+
+export function parseProfileAnswer(text: string): ProfileAnswer {
+  const [, kind, more = ''] = /^profile (\w+)(?: (.+))?$/.exec(text.trim()) ?? []
+  if (kind === 'done') return { kind, was: more }
+  if (kind === 'folder' && more) return { kind, path: more }
+  return { kind: (['same', 'gone', 'refused', 'odd', 'closed'] as const).find((known) => known === kind) ?? 'failed' }
+}
+
+/** Changes RivaTuner's settings for one game. Windows itself writes the file, and asks for permission in front of `window`. It waits for the answer as long as it takes. */
+export const changeProfile = (folder: string, window: () => Buffer | undefined) => async (question: ProfileQuestion): Promise<ProfileAnswer> => {
+  const handle = window()
+  const more = question.change === 'folder' ? [] : [question.program, handle ? String(handle.readBigUInt64LE()) : '0', ...(question.change === 'undo' ? [question.was] : [])]
+  const { stdout } = await promisify(execFile)(win32.join(folder, 'overlay-helper.exe'), ['--profile', question.change, ...more], { encoding: 'utf8' }).catch(() => ({ stdout: '' }))
+  return parseProfileAnswer(stdout)
+}
 
 /** Whether a game controller is connected. */
 export const anyPad = async (folder: string): Promise<boolean> => (await ask(folder, '--pads')).trim() !== 'pads 0'

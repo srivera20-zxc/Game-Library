@@ -11,6 +11,8 @@ interface DialogProps {
   wide?: boolean
   /** There is nothing to cancel. */
   readOnly?: boolean
+  /** The way forward is in the dialog itself. */
+  plain?: boolean
   /** Shown next to the buttons. */
   error?: string
   /** A second way forward, to the left of the buttons. */
@@ -20,7 +22,7 @@ interface DialogProps {
 }
 
 /** The native element supplies the focus trap and Escape. */
-export function Dialog({ title, children, confirm, cancel = 'Cancel', danger, wide, readOnly, error, aside, onConfirm, onClose }: DialogProps) {
+export function Dialog({ title, children, confirm, cancel = 'Cancel', danger, wide, readOnly, plain, error, aside, onConfirm, onClose }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   // Read while rendering, because autofocus has already moved it by the time effects run.
   const [opener] = useState(() => document.activeElement)
@@ -44,7 +46,7 @@ export function Dialog({ title, children, confirm, cancel = 'Cancel', danger, wi
           {aside}
           <span className="toolbar-gap" />
           {!readOnly && <button type="button" className="button" onClick={onClose}><span>{cancel}</span></button>}
-          <button type="submit" className={`button ${danger ? 'danger' : 'primary'}`}><span>{confirm}</span></button>
+          <button type="submit" className={`button ${danger ? 'danger' : plain ? '' : 'primary'}`}><span>{confirm}</span></button>
         </div>
       </form>
     </dialog>

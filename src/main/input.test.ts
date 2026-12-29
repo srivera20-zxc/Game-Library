@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_OVERLAY, layoutOf } from '../shared/overlay'
 import { describeError } from './errors'
-import { InvalidInput, readAction, readCollection, readCollectionName, readGameId, readGameIds, readOverlayLook, readSettingsPatch, readSteamApiKey, readStore, readUserDataChange } from './input'
+import { InvalidInput, readAction, readCollection, readCollectionName, readGameAnswer, readGameId, readGameIds, readOverlayLook, readProgram, readSettingsPatch, readSteamApiKey, readStore, readUserDataChange } from './input'
 
 describe('input from the interface', () => {
   it('accepts and tidies valid values', () => {
+    expect([readProgram("Baldur's Gate (x64).exe"), readGameAnswer('undo')]).toEqual(["Baldur's Gate (x64).exe", 'undo'])
     expect(readStore('epic')).toBe('epic')
     expect(readGameId('steam:570')).toBe('steam:570')
     expect(readAction('openFolder')).toBe('openFolder')
@@ -75,6 +76,10 @@ describe('input from the interface', () => {
     ['layout in use', () => readSettingsPatch({ overlayLayout: 'no/id' })],
     ['look for the preview', () => readOverlayLook({ ...layoutOf(DEFAULT_OVERLAY), spot: 'moon' })],
     ['missing look for the preview', () => readOverlayLook(undefined)],
+    ['program with a folder', () => readProgram('..\\Global.exe')],
+    ['program that is another file', () => readProgram('Global')],
+    ['program that is a device', () => readProgram('con.exe')],
+    ['answer for a game', () => readGameAnswer('delete')],
     ['key', () => readSteamApiKey('short')]
   ])('rejects a bad %s', (_name, read) => {
     expect(read).toThrow(InvalidInput)

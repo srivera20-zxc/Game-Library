@@ -1,9 +1,10 @@
 // Tells the performance overlay what only Windows' own functions and the shared memory of other programs can tell.
-// It reads. All that it changes is the line that RivaTuner draws. It opens no game and needs no rights. C# 5, for the compiler that comes with Windows.
+// It reads. All that it changes is the line that RivaTuner draws, and with `--profile` one file, through Windows. It opens no game and needs no rights. C# 5, for the compiler that comes with Windows.
 //
 // It writes one line for each piece of news, in UTF-8:
 //   front <pid> <1 when it fills its display> <x> <y> <width> <height>     or `front -`
 //   program <pid> <start, in ms since 1970, or ->|<file>      the program in front, always before its first `front`
+//   apps <1 when RivaTuner is open>|<pid> <what it draws with, in hexadecimal, or -> <file>|...      the programs that RivaTuner is in, and the last one that filled its display, with `-` when it is not in there
 //   drawn <0 or 1>                               after `draw`: whether RivaTuner has the line
 //   rt <pid> <frame time in µs> ...|<program>        frames of a game that RivaTuner is in, the oldest first
 //   reflex <pid> <input> <simulation starts> <present starts> <graphics card ends> <frame time>      a new frame, in µs
@@ -23,7 +24,7 @@
 //   keep <pid> <program>|<program>...   the game, and the apps that stay visible in focus mode, in small letters. `keep 0` ends it
 //   keys <id>:<1 Alt, 2 Ctrl, 4 Shift, 8 Windows, added up>:<key> ...   the shortcuts to look for. See Keys.cs
 //
-// Its argument is the name of the recording. With `--front` instead, it says only `program` and `front`, and has no recording. With `--keys`, it says only `watching` and `key`. With `--steam`, it says only `steam`. With `--apps`, it lists the open apps and ends. With `--pads`, it says `pads <0 or 1>`, whether a game controller is connected, and ends.
+// Its argument is the name of the recording. With `--front` instead, it says only `program` and `front`, and has no recording. With `--keys`, it says only `watching` and `key`. With `--steam`, it says only `steam`. With `--apps`, it lists the open apps and ends. With `--pads`, it says `pads <0 or 1>`, whether a game controller is connected, and ends. With `--profile`, it changes RivaTuner's settings for one game, and ends. See Profile.cs
 //
 // It ends when nobody listens, or when its input closes. Then it also ends the recording, which would go on after a crash of the app.
 using System;
@@ -38,13 +39,17 @@ static class Program {
   static volatile int pace = 100;
   static string front;
   static uint frontOf;
+  /// The last program that filled its display.
+  static uint filled;
   static volatile bool cards;
   /// The game and the names, replaced together.
   static volatile Tuple<uint, HashSet<string>> keep;
 
   static int Main(string[] args) {
-    if (args.Length != 1) return 2;
+    if (args.Length == 0) return 2;
     var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { NewLine = "\n" };
+    if (args[0] == "--profile") return Profile.Run(args, output);
+    if (args.Length != 1) return 2;
     if (args[0] == "--front") return OnlyFront(output);
     if (args[0] == "--keys") {
       new Thread(() => { Hear(); Environment.Exit(0); }) { IsBackground = true }.Start();
@@ -59,7 +64,7 @@ static class Program {
     var trace = new Trace(args[0]);
     new Thread(() => { Hear(); Osd.End(); trace.Control(Trace.Stop); Environment.Exit(0); }) { IsBackground = true }.Start();
     var windowsCards = new Cards();
-    long heatAt = 0, osdAt = 0, cardAt = 0, gpuAt = 0;
+    long heatAt = 0, osdAt = 0, appsAt = 0, cardAt = 0, gpuAt = 0;
     uint cardOf = 0;
     string card = null;
     try {
@@ -69,6 +74,7 @@ static class Program {
         if (Due(ref osdAt, now, 2000, false)) Osd.Again();
         Write(output, Osd.News());
         Rivatuner.Frames(output);
+        Write(output, Apps.News(filled, Due(ref appsAt, now, 2000, false)));
         if (Due(ref heatAt, now, 1000, false)) output.WriteLine(Heat.Line());
         uint pid = game;
         if (Due(ref cardAt, now, 2000, pid != cardOf)) {
@@ -121,6 +127,8 @@ static class Program {
     if (window == front) return;
     if (pid != 0 && pid != frontOf) output.WriteLine(Programs.Line(pid));
     frontOf = pid;
+    // The desktop does too, on the way from a game to this app.
+    if (window.StartsWith("front " + pid + " 1 ") && !Programs.Image(pid).EndsWith("\\explorer.exe", StringComparison.OrdinalIgnoreCase)) filled = pid;
     output.WriteLine(front = window);
   }
 

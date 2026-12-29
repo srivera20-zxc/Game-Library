@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { EXAMPLE, freeLayoutName, LAYOUT_LIMITS, readLayout, writeLayout, type LayoutConfig, type OverlayLayout } from '../../../shared/overlay'
+import { copy } from '../copy'
 import { useOrder } from '../order'
 import { LAYOUTS_FULL, type Write } from '../useDraft'
 import type { Run, Success } from '../useLibrary'
@@ -91,18 +92,6 @@ export function Layouts({ layouts, current, changed, run, write, onApply }: Prop
       )}
     </Category>
   )
-}
-
-/** The page has no permission for the clipboard, but copying from a click needs none. */
-function copy(text: string): boolean {
-  const write = (event: ClipboardEvent) => {
-    event.clipboardData!.setData('text/plain', text)
-    event.preventDefault()
-  }
-  document.addEventListener('copy', write, { once: true })
-  const done = document.execCommand('copy')
-  document.removeEventListener('copy', write)
-  return done
 }
 
 function ImportDialog({ onImport, onClose }: { onImport: (layout: Pick<OverlayLayout, 'name' | 'config'>) => void; onClose: () => void }) {

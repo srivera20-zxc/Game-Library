@@ -1,5 +1,5 @@
 import type { FocusApp } from '../shared/focus'
-import type { LayoutConfig } from '../shared/overlay'
+import type { GameAnswer, LayoutConfig } from '../shared/overlay'
 import { sameName, startOfDay, wantsHdr } from '../shared/collections'
 import { isExtra } from '../shared/extras'
 import type { SourceCheck, SourceFix } from '../shared/sources'
@@ -35,6 +35,7 @@ import type { PlaytimeCounter } from './playtime/counter'
 import type { Pads } from './pads'
 import type { RunningGames } from './running'
 import type { Overlay } from './overlay/overlay'
+import type { OverlayGames } from './overlay/games'
 import type { OverlaySetup } from './overlay/setup'
 import type { SteamLookup } from './providers/steam-lookup'
 import type { AppStore, StoreData } from './store'
@@ -64,6 +65,7 @@ export interface AppLibraryOptions {
   running?: Pick<RunningGames, 'ids'>
   pads?: Pick<Pads, 'connected'>
   overlay?: Pick<Overlay, 'state' | 'show' | 'preview' | 'changePreview' | 'close'>
+  overlayGames?: Pick<OverlayGames, 'answer'>
   focus?: { readonly problem?: string }
   listOpenApps?(): Promise<FocusApp[]>
   /** Finds what the overlay can read on this PC, and repairs it. */
@@ -316,6 +318,10 @@ export class AppLibrary implements LibraryApi {
 
   async fixOverlaySource(fix: SourceFix): Promise<Result> {
     return this.options.overlaySetup?.fix(fix) ?? { ok: false, error: 'This is not available on this PC.' }
+  }
+
+  async answerOverlayGame(program: string, answer: GameAnswer): Promise<Result> {
+    return this.options.overlayGames?.answer(program, answer) ?? { ok: false, error: 'This is not available on this PC.' }
   }
 
   async openDlssManager(): Promise<Result> {

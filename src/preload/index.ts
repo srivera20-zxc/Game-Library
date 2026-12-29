@@ -34,6 +34,7 @@ const api: LibraryApi = {
   listOpenApps: call('listOpenApps'),
   checkOverlaySources: call('checkOverlaySources'),
   fixOverlaySource: call('fixOverlaySource'),
+  answerOverlayGame: call('answerOverlayGame'),
   checkForUpdate: call('checkForUpdate'),
   installUpdate: call('installUpdate'),
   openDlssManager: call('openDlssManager'),

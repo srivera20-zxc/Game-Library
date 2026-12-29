@@ -75,6 +75,7 @@ static class Layouts {
       Numbers(view, 0x52545353, 0x20015, 12000, 100, 1);
       view.Write(100, 42u);
       Text(view, 104, "C:\\Games\\A, B.exe");
+      view.Write(100 + 264, 0x10010006u);
       view.Write(100 + 268, 1u);
       for (uint i = 0; i < 4; i++) view.Write(100 + 924 + 4 * ((1022 + i) % 1024), 5000 + i);
       view.Write(100 + 5020, position);
@@ -104,6 +105,9 @@ static class Layouts {
     Check("RivaTuner, first look", Rivatuner(1022, 1000000), global::Rivatuner.Look, "");
     Check("RivaTuner, over the end of its list", Rivatuner(2, 2000000), global::Rivatuner.Look, "rt 42 5000 5001 5002 5003|A, B.exe\nreflex 42 0 2000000 2017000 2013000 4077\n");
     Check("RivaTuner, nothing new", Rivatuner(2, 2000000), global::Rivatuner.Look, "");
+    Func<MemoryMappedViewAccessor, string> programs = view => string.Join(" ", global::Rivatuner.Programs(view).ConvertAll(app => app.Pid + " " + app.Flags.ToString("x") + " " + app.Path));
+    Check("RivaTuner, its programs", Rivatuner(2, 2000000), programs, "42 10006 C:\\Games\\A, B.exe");
+    Check("RivaTuner, an old version", view => { Rivatuner(2, 2000000)(view); view.Write(4, 0x20009u); }, programs, "42 0 C:\\Games\\A, B.exe");
     return failures;
   }
 }

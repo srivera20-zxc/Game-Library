@@ -23,6 +23,7 @@ xbox-sizes.json
 window.json
 added-games.json
 playtime.json
+overlay-games.json
 
 *.log
 .claude/*

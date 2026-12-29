@@ -15,7 +15,9 @@ import {
   readSteamApiKey,
   readStore,
   readAppId,
+  readGameAnswer,
   readOverlayLook,
+  readProgram,
   readTitle,
   readToken,
   readUserDataChange
@@ -89,6 +91,7 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
     })
   })
   handle('fixOverlaySource', async (fix) => library.fixOverlaySource(readSourceFix(fix)))
+  handle('answerOverlayGame', async (program, answer) => library.answerOverlayGame(readProgram(program), readGameAnswer(answer)))
   handle('checkForUpdate', async () => library.checkForUpdate())
   handle('installUpdate', async () => library.installUpdate())
   handle('openDlssManager', async () => library.openDlssManager())

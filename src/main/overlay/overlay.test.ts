@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_OVERLAY, layoutOf, showOnly, type GroupId, type Metric, type OverlayConfig } from '../../shared/overlay'
-import { Overlay } from './overlay'
+import { Overlay, type OverlayOptions } from './overlay'
 import { offsetIn, placeOverlay } from './place'
 import { parseNews, type End, type GpuReading, type Sources } from './sources'
 
@@ -25,7 +25,7 @@ describe('Overlay', () => {
 
   const LOOK = layoutOf(DEFAULT_OVERLAY)
   const NVIDIA_CARD = 'card 10de 1 0 0'
-  const setUp = ({ config = DEFAULT_OVERLAY, register = true } = {}) => {
+  const setUp = ({ config = DEFAULT_OVERLAY, register = true, games = undefined as OverlayOptions['games'] } = {}) => {
     const current = { config }
     const window = { configure: vi.fn(), close: vi.fn() }
     const openPreview = vi.fn(() => window)
@@ -39,7 +39,7 @@ describe('Overlay', () => {
     const shortcuts = { register: vi.fn((_key: string, _run: () => void) => register), unregister: vi.fn() }
     const onSwitch = vi.fn()
     const overlay = new Overlay({
-      onSwitch, config: () => current.config, openPreview, scaleAt: () => 1, shortcuts,
+      onSwitch, config: () => current.config, openPreview, scaleAt: () => 1, shortcuts, games,
       sources: {
         helper: (onNews, onEnd, onStart) => { hear.line = (line) => { const news = parseNews(line); if (news) onNews(news) }; hear.helperEnds = onEnd; onStart({ tell }); return { stop } },
         presentmon,
@@ -97,6 +97,27 @@ describe('Overlay', () => {
     expect(drawn().at(-1)).toBe('CPU: 38%')
     overlay.preview()
     expect(drawn().at(-1)).toBe('FPS: 100')
+    await overlay.close()
+  })
+
+  it('tells the list of games what shows, and forgets it when it goes off', async () => {
+    const games = { state: { riva: 'open' as const }, hear: vi.fn(), look: vi.fn<NonNullable<OverlayOptions['games']>['look']>(), forget: vi.fn() }
+    const { overlay, hear } = setUp({ games })
+    overlay.show(true)
+    await vi.advanceTimersByTimeAsync(100)
+    hear.line('apps 1|7 10007 C:\\Game.exe')
+    expect(games.hear).toHaveBeenCalledTimes(1)
+    hear.line(front(7))
+    await play(hear, 1000)
+    expect(games.look.mock.lastCall![0]).toMatchObject({ target: 7, drawing: false })
+    hear.line('drawn 1')
+    await play(hear, 1000)
+    const scene = games.look.mock.lastCall![0]
+    expect([scene.drawing, scene.draws(7), scene.draws(8)]).toEqual([true, true, false])
+    expect(overlay.state.riva).toBe('open')
+    games.forget.mockClear()
+    overlay.show(false)
+    expect(games.forget).toHaveBeenCalled()
     await overlay.close()
   })
 

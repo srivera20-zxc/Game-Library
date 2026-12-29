@@ -55,6 +55,8 @@ const TEXT: [colour: string, backgrounds: string[]][] = [
   ['--muted', EVERYWHERE],
   ['--accent', EVERYWHERE],
   ['--danger', EVERYWHERE],
+  ['--good', EVERYWHERE],
+  ['--warn', EVERYWHERE],
   ['--soft', ['--surface']],
   ['--badge-text', ['--raised']],
   ['--on-accent', ['--accent', '--accent-hover']],

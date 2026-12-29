@@ -1,10 +1,11 @@
 /**
  * Stand-in for the main process, for running the interface in an ordinary browser.
- * Development only. Try ?state=first-run|empty|loading|error|notice, ?hdr=on|off|unsupported|unavailable|problem, ?games=2000, ?collections=30, ?sources=fallback|closed|setting|missing|hwinfo|denied|sign-out|failed, and ?invented for no real titles.
+ * Development only. Try ?state=first-run|empty|loading|error|notice, ?hdr=on|off|unsupported|unavailable|problem, ?games=2000, ?collections=30, ?sources=fallback|closed|setting|missing|hwinfo|denied|sign-out|failed, ?overlay=none|one|two|starting|waiting|absent|doubtful|closed|refused|restart|fixed|still|lost, and ?invented for no real titles.
  */
 import { TRAILER_HOST } from '../../shared/trailers'
 import { CLIPS } from './mock-clips'
 import { changeGames, createCollection, deleteCollection, updateCollection, type Change, type UserData } from '../../main/user-data'
+import type { GameAnswer, OverlayGame, OverlayState } from '../../shared/overlay'
 import type { LiveSources, SourceCheck } from '../../shared/sources'
 import type { Collection, CollectionRule, Game, HdrState, LibraryApi, PlayMode, LibrarySnapshot, Result, SteamOption, StoreId, StoreStatus, SyncedStore, UserGameData } from '../../shared/types'
 
@@ -149,6 +150,33 @@ function mockLive({ programs, recording }: SourceCheck): LiveSources {
   }
 }
 
+type Shown = Pick<OverlayState, 'games' | 'fixed' | 'warning'>
+/** The games that an overlay which is on would find. */
+function mockGames(value: string | null, [first, second]: { id: string; title: string }[]): Shown {
+  if (!value || value === 'none' || !first || !second) return {}
+  const name = { program: 'game.exe', title: first.title, gameId: first.id }
+  const one = (state: OverlayGame['state'], api = 'DirectX 11'): OverlayGame => ({ ...name, playing: true, api, state })
+  const other: OverlayGame = { program: 'other.exe', title: second.title, gameId: second.id, api: 'DirectX 12', state: 'showing' }
+  const doubtful = one('doubtful', 'DirectX 10')
+  if (value === 'two') return { games: [doubtful, other] }
+  if (value === 'closed') return { warning: { ...name, state: 'doubtful' } }
+  if (value === 'doubtful' || value === 'refused') return { games: [doubtful], warning: { ...name, state: 'doubtful' } }
+  if (value === 'restart') return { games: [one('restart')], fixed: [{ ...name, state: 'restart' }] }
+  if (value === 'fixed') return { games: [{ ...one('showing'), fixed: true }], fixed: [{ ...name, state: 'works' }] }
+  if (value === 'still') return { games: [doubtful], fixed: [{ ...name, state: 'still' }] }
+  if (value === 'lost') return { games: [one('lost')], fixed: [{ ...name, state: 'lost' }], warning: { ...name, state: 'lost' } }
+  return { games: [one(value === 'starting' || value === 'waiting' || value === 'absent' ? value : 'showing')] }
+}
+
+/** What the app would show after the user's choice. */
+function mockAnswer({ games = [], fixed = [], warning }: Shown, program: string, answer: GameAnswer): Shown {
+  const game = games.find((one) => one.program === program) ?? warning
+  const others = fixed.filter((one) => one.program !== program)
+  const state = answer === 'fix' ? 'restart' : answer === 'undo' ? 'doubtful' : answer === 'seen' ? 'showing' : undefined
+  if (!game || !state) return { games, fixed, ...(answer === 'folder' && { warning }) }
+  return { games: games.map((one) => (one.program === program ? { ...one, state } : one)), fixed: answer === 'fix' ? [...others, { program, title: game.title, gameId: game.gameId, state: 'restart' }] : answer === 'undo' ? others : fixed }
+}
+
 const ACCOUNTS = ['gog', 'ubisoft', 'ea', 'battlenet'] as const
 
 export function createMock(): LibraryApi {
@@ -201,6 +229,13 @@ export function createMock(): LibraryApi {
   }
 
   let sources = mockSources(query.get('sources'))
+  let shown = mockGames(query.get('overlay'), games.filter(({ installed, coverUrl }) => installed && coverUrl))
+  const overlayNow = (on: boolean): OverlayState => {
+    const riva = sources.programs.rivatuner === 'running'
+    const { games: open, ...rest } = shown
+    return { on, ...rest, ...(on && { sources: mockLive(sources), riva: riva ? 'open' : 'closed', ...(riva && { games: open }) }) }
+  }
+  if (query.has('overlay')) snapshot = { ...snapshot, overlay: overlayNow(true) }
   const listeners = new Set<(next: LibrarySnapshot) => void>()
   const update = (patch: Partial<LibrarySnapshot>) => {
     snapshot = { ...snapshot, ...patch }
@@ -286,11 +321,11 @@ export function createMock(): LibraryApi {
       return OK
     },
     async showOverlay(on) {
-      update({ overlay: { on, ...(on && { sources: mockLive(sources) }) } })
+      update({ overlay: overlayNow(on) })
       return OK
     },
     async previewOverlay(look) {
-      update({ overlay: { on: snapshot.overlay?.on ?? false, ...(look && { preview: true as const }) } })
+      update({ overlay: { ...overlayNow(snapshot.overlay?.on ?? false), ...(look && { preview: true as const }) } })
       return OK
     },
     async changeOverlayPreview() {
@@ -309,7 +344,14 @@ export function createMock(): LibraryApi {
       if (fix === 'allowRecording') sources = { ...sources, recording: 'signOut' }
       if (fix === 'startAfterburner') sources = { ...sources, programs: { ...sources.programs, afterburner: 'running' } }
       if (fix === 'startRivatuner') sources = { ...sources, programs: { ...sources.programs, rivatuner: 'running' } }
-      if (snapshot.overlay?.on) update({ overlay: { on: true, sources: mockLive(sources) } })
+      if (snapshot.overlay?.on) update({ overlay: overlayNow(true) })
+      return OK
+    },
+    async answerOverlayGame(program, answer) {
+      await wait(answer === 'fix' || answer === 'undo' ? 800 : 50)
+      if (answer === 'fix' && query.get('overlay') === 'refused') return { ok: false, error: 'Nothing was changed. Most often that is because Windows did not get permission. Try again and choose Yes, or do it yourself.' }
+      shown = mockAnswer(shown, program, answer)
+      update({ overlay: overlayNow(snapshot.overlay?.on ?? false) })
       return OK
     },
     async runAction(id, action) {

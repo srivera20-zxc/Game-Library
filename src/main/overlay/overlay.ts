@@ -1,5 +1,6 @@
 import { win32 } from 'node:path'
 import { DEFAULT_OVERLAY, EXAMPLE, periodOf, refreshOf, type LayoutConfig, type Metric, type OverlayConfig, type OverlayState, type Sample } from '../../shared/overlay'
+import { NOT_GAMES, UNSEEN_AFTER_MS, type OverlayGames } from './games'
 import { GPU_METRICS, Measurements, RECORDED_METRICS } from './measure'
 import { NVIDIA, type Card, type FrontWindow, type Helper, type News, type Source, type Sources } from './sources'
 import { writeText } from './text'
@@ -19,19 +20,15 @@ export interface OverlayOptions {
   scaleAt(front: FrontWindow): number
   shortcuts: { register(accelerator: string, run: () => void): boolean; unregister(accelerator: string): void }
   sources: Sources
+  /** Watches the games that RivaTuner is in. */
+  games?: Pick<OverlayGames, 'state' | 'hear' | 'look' | 'forget'>
 }
 
 /** Looks this often at the processor, at the state of the sources, and at least for the game in front. */
 const LOOK_EVERY_MS = 500
 
-/** RivaTuner waits up to 15 seconds before it goes into a program that has just opened. */
-const UNSEEN_AFTER_MS = 20_000
-
 /** A program this young can be a game that RivaTuner is not in yet. */
 const LOADING_MS = UNSEEN_AFTER_MS
-
-/** They fill the screen or draw all the time, and are never the game. */
-const NOT_GAMES = /^(dwm|explorer|chrome|msedge|msedgewebview2|firefox|opera|brave|vivaldi|wallpaper(32|64)|vlc|obs(32|64)|searchhost|startmenuexperiencehost|shellexperiencehost|applicationframehost|lockapp|claude|discord|steamwebhelper|game library|electron)(\.exe)?$/i
 
 /** How often the helper looks. The slow pace is enough to notice a game, and for numbers that change slowly. */
 const PACE_MS = { fast: 100, slow: 250 }
@@ -72,8 +69,8 @@ export class Overlay {
   private frontSince = 0
   private programs = new Map<number, { name: string; startedAt?: number }>()
   private unseen = false
-  /** RivaTuner does not take the line. */
-  private refused = false
+  /** Whether RivaTuner has the line. Undefined: not known yet. */
+  private drawn?: boolean
   /** The game that is measured, and where it was when last in front. */
   private target?: { pid: number; program: string; place: FrontWindow }
   private taken?: string
@@ -90,8 +87,8 @@ export class Overlay {
 
   get state(): OverlayState {
     const on = this.timer !== undefined
-    const problem = this.taken ?? (this.target && this.refused ? 'RivaTuner does not take the overlay. Install its newest version.' : undefined)
-    return { on, ...(this.previewing && { preview: true as const }), ...(this.target && { program: this.target.program }), ...(on && { sources: this.measured.sources }), ...(problem && { problem }) }
+    const problem = this.taken ?? (this.target && this.drawn === false ? 'RivaTuner does not take the overlay. Install its newest version.' : undefined)
+    return { on, ...(this.previewing && { preview: true as const }), ...(this.target && { program: this.target.program }), ...(on && { sources: this.measured.sources }), ...(problem && { problem }), ...this.options.games?.state }
   }
 
   private get config(): OverlayConfig {
@@ -161,7 +158,9 @@ export class Overlay {
     this.due.clear()
     this.orders.clear()
     this.front = this.target = this.card = undefined
-    this.unseen = this.refused = false
+    this.unseen = false
+    this.drawn = undefined
+    this.options.games?.forget()
     this.wants = NOTHING
     this.programs.clear()
     this.beat()
@@ -230,7 +229,8 @@ export class Overlay {
     if (news.kind === 'front') {
       if (news.front?.pid !== this.front?.pid) this.frontSince = Date.now()
       this.front = news.front
-    } else if (news.kind === 'drawn') this.refused = !news.drawn
+    } else if (news.kind === 'drawn') this.drawn = news.drawn
+    else if (news.kind === 'apps') this.options.games?.hear(news)
     else if (news.kind === 'card') this.useCard(news.card)
     else {
       if (news.kind === 'program') this.programs.set(news.pid, { name: win32.basename(news.path), startedAt: news.startedAt })
@@ -267,6 +267,7 @@ export class Overlay {
     this.take++
     clearInterval(this.timer)
     this.timer = this.target = this.helper = undefined
+    this.options.games?.forget()
     this.closeWindow()
     for (const source of [this.nvidia, this.presentmon, this.helping]) this.end(source)
     this.nvidia = this.presentmon = this.helping = undefined
@@ -309,6 +310,10 @@ export class Overlay {
     const { measured, shown, target } = this
     if (target) this.unseen = false
     else if (this.candidate && now - this.frontSince >= UNSEEN_AFTER_MS) this.unseen = true
+    this.options.games?.look({
+      front: this.front, target: target?.pid, drawing: target !== undefined && this.drawn === true && this.orders.get('draw') !== 'draw -',
+      draws: (pid) => this.programOf(pid) !== undefined, startedAt: (pid) => this.programs.get(pid)?.startedAt
+    })
     this.runSources(now)
     measured.look(target?.pid, shown, this.unseen)
     this.order('game', target?.pid ?? 0)

@@ -207,7 +207,55 @@ export interface OverlayState {
   /** Only while it is on. */
   sources?: LiveSources
   problem?: string
+  /** Whether RivaTuner is open. Only while the overlay is on. */
+  riva?: 'open' | 'closed'
+  /** The games that are open, the one that is measured first. Only while the overlay is on. */
+  games?: OverlayGame[]
+  /** Games whose settings in RivaTuner this app has changed. */
+  fixed?: FixedGame[]
+  /** For a message, until the user has answered it. */
+  warning?: OverlayWarning
 }
+
+/** How the interface names a game that is open: by its program, for example `dota2.exe`. */
+interface NamedGame {
+  program: string
+  /** From the library, or else the program. */
+  title: string
+  gameId?: string
+}
+
+export interface OverlayGame extends NamedGame {
+  /** The one whose numbers show. */
+  playing?: true
+  /** What RivaTuner takes it for, for example `DirectX 11`. */
+  api?: string
+  /**
+   * `showing`: RivaTuner draws there, and nothing speaks against it. The app cannot see the screen. `starting`: too early to tell.
+   * `waiting`: RivaTuner is in it, but has nothing to draw, for example because no game fills the screen. `absent`: RivaTuner is not in it.
+   * `doubtful`: RivaTuner takes it for DirectX 10, and may draw where nobody can see it. `restart`: fixed, but still open from before. `lost`: the fix took the overlay away.
+   */
+  state: 'showing' | 'starting' | 'waiting' | 'absent' | 'doubtful' | 'restart' | 'lost'
+  /** Its fix has worked. */
+  fixed?: true
+}
+
+export interface FixedGame extends NamedGame {
+  /** `restart`: not started since. `still`: it did not help. `lost`: RivaTuner now draws nothing there. */
+  state: 'restart' | 'works' | 'still' | 'lost'
+}
+
+export interface OverlayWarning extends NamedGame {
+  state: 'doubtful' | 'lost'
+}
+
+/** `seen`: the user sees the overlay. `told`: the message was read. `folder`: opens the one with RivaTuner's settings for games. */
+export const GAME_ANSWERS = ['fix', 'undo', 'seen', 'told', 'folder'] as const
+export type GameAnswer = (typeof GAME_ANSWERS)[number]
+
+/** The plain name of a program, without a folder. The helper checks the same again (Profile.cs). */
+export const isProgram = (value: unknown): value is string =>
+  typeof value === 'string' && /^[\p{L}\p{N}_][\p{L}\p{N} _.,'&!+()[\]#@~-]{0,120}\.exe$/iu.test(value) && !/^(con|prn|aux|nul|com\d|lpt\d)\./i.test(value)
 
 const isColour = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
 const isWhole = (value: unknown, low: number, high: number): value is number => Number.isInteger(value) && (value as number) >= low && (value as number) <= high

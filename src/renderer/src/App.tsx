@@ -15,6 +15,7 @@ import { Games } from './components/Games'
 import { Icon } from './components/Icon'
 import { MenuList, type Anchor, type MenuItem } from './components/Popup'
 import { OverlayEditor, type Leave } from './components/OverlayEditor'
+import type { Help } from './components/OverlayStatus'
 import { RandomGame } from './components/RandomGame'
 import { SelectionBar } from './components/SelectionBar'
 import { Settings } from './components/Settings'
@@ -22,6 +23,7 @@ import { Sidebar, viewTitle } from './components/Sidebar'
 import { FirstRun, Loading, Notices, State, Toasts, type Notice } from './components/States'
 import { Toolbar } from './components/Toolbar'
 import { gameCount, itemCount, STORES } from './format'
+import { noticeOf } from './overlay-help'
 import {
   checkCollectionName, compareNames, countChoices, countGames, countGenreChoices, filterGames, filtersFor, gamesInView, gamesWithHdr, hasGenre, isFiltering, keyOf, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove, movesOf, planIsGame,
   RECENT_DAYS, rulesForView, sortGames, type Edit, type Filters, type Flag, type Selection, type Sort, type View,
@@ -81,6 +83,7 @@ interface GameMenu {
 
 const STEAM_HINT = 'steam-hint'
 const EXTRAS_HINT = 'extras-hint'
+const OVERLAY_WARNING = 'overlay-warning'
 const UNDO = 'Undo'
 const CONTROLS = ['players', 'indie', 'vr', 'finished', 'hdr', 'playtime', 'length', 'store', 'install'] as const
 /** Every filter set to something, to see which ones a view turns off. */
@@ -111,6 +114,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const [menu, setMenu] = useState<GameMenu>()
   /** Shown in place of the games. */
   const [page, setPage] = useState<'settings' | 'overlay'>()
+  /** The game that the user cannot see the overlay in. */
+  const [help, setHelp] = useState<Help>()
   const guard = useRef<Leave>(undefined)
   /** Every way out of a page goes through here. */
   const leave: Leave = (go) => (guard.current ? guard.current(go) : go())
@@ -428,6 +433,16 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     const text = `${itemCount(moved)} ${moved === 1 ? 'was' : 'were'} moved to Tools and extras, such as programs, test versions and bonus content.`
     notices.push({ key: EXTRAS_HINT, problem: false, settings: false, text, link: { label: moved === 1 ? 'Show it' : 'Show them', onSelect: showExtras } })
   }
+  const { warning } = snapshot.overlay ?? {}
+  const readWarning = () => warning && void run('overlayGame', () => api.answerOverlayGame(warning.program, 'told'))
+  if (warning) {
+    const showHelp = () => {
+      setHelp(warning)
+      setPage('overlay')
+      readWarning()
+    }
+    notices.unshift({ key: OVERLAY_WARNING, problem: true, settings: false, text: noticeOf(warning), link: { label: 'See the fix', onSelect: showHelp } })
+  }
   const syncing = statuses.some((status) => status.syncing)
   const connected = steam?.connection === 'connected'
 
@@ -552,7 +567,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         onDelete={(target) => setDialog({ kind: 'delete', collection: target })}
       />
       {page === 'overlay' ? (
-        <OverlayEditor guard={guard} folds={prefs.folds} onFold={fold} api={api} snapshot={snapshot} run={run} />
+        <OverlayEditor guard={guard} folds={prefs.folds} onFold={fold} api={api} snapshot={snapshot} run={run} help={help} onHelp={setHelp} />
       ) : page === 'settings' ? (
         <Settings onOverlay={() => setPage('overlay')} folds={prefs.folds} onFold={fold} api={api} snapshot={snapshot} pending={pending} now={now} run={run} theme={theme} onUpdate={() => setDialog({ kind: 'update' })} onChangelog={() => setDialog({ kind: 'changelog' })} />
       ) : (
@@ -603,7 +618,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
           <Notices
             notices={notices.filter(({ key }) => !dismissed.includes(key))}
             onSettings={() => setPage('settings')}
-            onDismiss={(key) => (key === STEAM_HINT ? patchPrefs({ steamHintDismissed: true }) : key === EXTRAS_HINT ? patchPrefs({ extrasHintDismissed: true }) : setDismissed((all) => [...all, key]))}
+            onDismiss={(key) => (key === STEAM_HINT ? patchPrefs({ steamHintDismissed: true }) : key === EXTRAS_HINT ? patchPrefs({ extrasHintDismissed: true }) : key === OVERLAY_WARNING ? readWarning() : setDismissed((all) => [...all, key]))}
           />
           <div className="content">
             {shown.length === 0 ? (

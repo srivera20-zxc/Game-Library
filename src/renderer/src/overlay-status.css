@@ -1,0 +1,51 @@
+/* The head of the overlay page: on or off, and the games that are open. */
+.ov-status { container-type: inline-size; margin: var(--space-3) 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.ov-status-head { display: flex; align-items: center; gap: var(--space-3); min-height: 68px; padding: var(--space-3) var(--space-4); }
+.ov-status-head > [role='status'] { flex: 1; min-width: 0; }
+.ov-status-head p { min-height: 1.5em; }
+.ov-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--muted); }
+[data-state='on'] .ov-dot { background: var(--good); box-shadow: 0 0 0 4px color-mix(in srgb, var(--good) 25%, transparent); }
+[data-state='blocked'] .ov-dot { background: var(--warn); box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 25%, transparent); }
+/* As high as one large row or two small ones, so that the page below stays where it is when a game opens or closes. */
+.ov-games { display: grid; min-height: 113px; border-top: 1px solid var(--line); }
+.ov-empty { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) var(--space-4); }
+/* The rows share their columns. */
+.ov-games > ul { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-content: start; column-gap: var(--space-4); }
+.ov-game { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; height: 112px; padding: 0 var(--space-4); }
+.ov-game .cover { width: 56px; }
+.ov-game-name h3 { overflow: hidden; font-size: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.ov-game-state { display: flex; align-items: center; gap: var(--space-2); font-size: 16px; font-weight: 600; }
+.ov-game-state .icon { flex: none; }
+.ov-game[data-tone='good'] .ov-game-state, .ov-checks [data-tone='good'] > .icon { color: var(--good); }
+.ov-game[data-tone='warn'] .ov-game-state, .ov-checks [data-tone='warn'] > .icon { color: var(--warn); }
+.ov-game-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-4); }
+.ov-game-actions .link { color: var(--muted); }
+.ov-game-actions .link:hover { color: var(--text); }
+[data-many] > .ov-game { height: 56px; }
+[data-many] > .ov-game + .ov-game { border-top: 1px solid var(--line); }
+[data-many] .cover { width: 28px; }
+[data-many] :is(h3, .ov-game-state) { font-size: var(--body); }
+@container (max-width: 620px) {
+  .ov-status-head { flex-wrap: wrap; }
+  .ov-status-head > [role='status'] { flex-basis: 60%; }
+  .ov-status-head > .ov-switches { justify-content: flex-start; width: 100%; padding-left: 24px; }
+  .ov-game, [data-many] > .ov-game { grid-template: 'cover name name' auto 'cover state actions' 34px / auto minmax(0, 1fr) auto; align-content: center; height: 112px; }
+  .ov-game .cover, [data-many] .cover { grid-area: cover; width: 56px; }
+  .ov-game-name { grid-area: name; }
+  .ov-game-state { grid-area: state; font-size: var(--body); }
+  .ov-game-actions { grid-area: actions; gap: var(--space-3); }
+}
+.ov-checks { display: grid; }
+.ov-checks > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 var(--space-3); min-height: 52px; padding: var(--space-2) 0; }
+.ov-checks > li + li { border-top: 1px solid var(--line); }
+.ov-checks [data-tone='wait'] > .icon { color: var(--muted); }
+.ov-checks h3, .ov-fixed h3 { font-size: var(--body); font-weight: 600; }
+.dialog:has(.ov-checks) { width: min(600px, 94vw); }
+.dialog:has(.ov-checks) .dialog-body { max-height: calc(94vh - 170px); overflow-y: auto; }
+.ov-tries { padding: var(--space-3) 0 0; border-top: 1px solid var(--line); }
+:is(.ov-tries, .ov-by-hand) ol { display: grid; gap: var(--space-2); margin: var(--space-2) 0; padding-left: var(--space-5); color: var(--muted); list-style: decimal; }
+.ov-by-hand { margin-top: var(--space-3); }
+.ov-copy { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-1); padding: var(--space-2) var(--space-3); background: var(--raised); border-radius: var(--radius); }
+.ov-copy code { color: var(--text); overflow-wrap: anywhere; white-space: pre-line; }
+.ov-copy .button { flex: none; background: var(--surface); }
+.ov-fixed > li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--line); }

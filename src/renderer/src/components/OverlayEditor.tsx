@@ -12,8 +12,9 @@ import { useDraft } from '../useDraft'
 import type { Run } from '../useLibrary'
 import { Icon } from './Icon'
 import { Layouts } from './Layouts'
-import { goTo, marks, OverlayLine, rowOf, type Target } from './OverlayLine'
+import { goTo, marks, OverlayLine, reveal, rowOf, type Target } from './OverlayLine'
 import { OverlaySources, SourceWarning } from './OverlaySources'
+import { FixedGames, HelpDialog, OverlayStatus, useAnswers, type Help } from './OverlayStatus'
 import { OverlayView } from './OverlayView'
 import { Panel, type Anchor } from './Popup'
 import { SaveBar, UnsavedDialog } from './SaveBar'
@@ -39,9 +40,12 @@ interface Props {
   /** The parts that the user opened or closed. */
   folds?: Record<string, boolean>
   onFold?: (id: string, open: boolean) => void
+  /** The game that the user cannot see the overlay in. */
+  help?: Help
+  onHelp?: (help?: Help) => void
 }
 
-export function OverlayEditor({ api, snapshot, run, guard, folds = {}, onFold = () => undefined }: Props) {
+export function OverlayEditor({ api, snapshot, run, guard, folds = {}, onFold = () => undefined, help, onHelp = () => undefined }: Props) {
   const { settings, overlay: state } = snapshot
   /** Counts presses and clicks, so that a whole drag is one step. */
   const gesture = useRef(0)
@@ -100,20 +104,30 @@ export function OverlayEditor({ api, snapshot, run, guard, folds = {}, onFold = 
   const styles = mapValues(LOOKS, (style): Painted => ({ groups, look: { ...DEFAULT_LOOK, size: look.size, text: look.text, title: look.title, colourAll: look.colourAll, ...style } }))
   const palettes = mapValues(COLOURS, ({ titles, look: colours }): Painted => ({ groups: paintTitles(groups, !titles), look: { ...look, ...colours, ...(titles && { title: titles }) } }))
   const slider = (label: string, key: keyof typeof RANGES, unit: string) => (
-    <Field label={label}><input type="range" min={RANGES[key][0]} max={RANGES[key][1]} value={look[key]} onChange={(event) => changeLook({ [key]: Number(event.target.value) })} /><output>{look[key]} {unit}</output></Field>
+    <Field label={label} setting={key}><input type="range" min={RANGES[key][0]} max={RANGES[key][1]} value={look[key]} onChange={(event) => changeLook({ [key]: Number(event.target.value) })} /><output>{look[key]} {unit}</output></Field>
   )
   const toggle = (label: string, on: boolean, onChange: (on: boolean) => void) => (
     <Field label={label}><input type="checkbox" role="switch" checked={on} onChange={(event) => onChange(event.target.checked)} /></Field>
   )
 
   const shown = groups.filter(({ show }) => show.length > 0)
-  const status = state?.preview ? 'Example numbers are on your screen now. Your changes show there at once.' : !state?.on ? 'Off' : state.program ? `On, measuring ${state.program.startsWith('<') ? 'the game in front' : state.program}` : 'On. It appears when a game is in front.'
+  const answers = useAnswers(api, help, onHelp)
+  const turn = (on: boolean) => void run('showOverlay', () => api.showOverlay(on))
   const showSources = () => {
     onFold('overlay:sources', true)
     requestAnimationFrame(() => {
       const head = document.querySelector<HTMLElement>('[aria-controls="sources-body"]')
       head?.scrollIntoView({ block: 'start' })
       head?.focus({ preventScroll: true })
+    })
+  }
+
+  /** Opens the part with a setting that is not a number, and goes there. */
+  const seek = (part: string, setting: string) => {
+    onFold(`overlay:${part}`, true)
+    requestAnimationFrame(() => {
+      const row = document.querySelector<HTMLElement>(`[data-setting="${setting}"]`)
+      if (row) reveal(row, row.querySelector<HTMLElement>('input, select')!, bench.current!)
     })
   }
 
@@ -135,15 +149,14 @@ export function OverlayEditor({ api, snapshot, run, guard, folds = {}, onFold = 
     <main className="settings">
       <div className="settings-inner overlay-editor">
         <div className="card-head">
-          <div>
-            <h1>Performance overlay</h1>
-            <p className="muted" aria-live="polite">{status}</p>
-          </div>
+          <h1>Performance overlay</h1>
+        </div>
+        <OverlayStatus api={api} state={state} games={snapshot.games} keys={config.enabled ? showShortcut(config.shortcut) : undefined} answers={answers} onHelp={onHelp} onSources={showSources}>
           <div className="ov-switches">
             <button type="button" className="button" aria-pressed={state?.preview ?? false} onClick={() => run('previewOverlay', () => api.previewOverlay(previewing ? undefined : drafted))}><Icon name="screen" />{state?.preview ? 'Stop preview' : 'Preview on screen'}</button>
-            <button type="button" className={`button ${state?.on ? '' : 'primary'}`} aria-pressed={state?.on ?? false} onClick={() => run('showOverlay', () => api.showOverlay(!state?.on))}>{state?.on ? 'Turn off' : 'Turn on'}</button>
+            <button type="button" className={`button ${state?.on ? '' : 'primary'}`} aria-pressed={state?.on ?? false} onClick={() => turn(!state?.on)}>{state?.on ? 'Turn off' : 'Turn on'}</button>
           </div>
-        </div>
+        </OverlayStatus>
         {state?.problem && <p className="card-error" role="alert">{state.problem}</p>}
         <SourceWarning api={api} state={state} config={config} onShow={showSources} />
 
@@ -201,7 +214,7 @@ export function OverlayEditor({ api, snapshot, run, guard, folds = {}, onFold = 
               <div className="ov-place">
                 <Stage config={config} onSpot={(spot) => change({ spot })} />
                 <div className="ov-place-fields">
-                  <label className="field">Spot<select value={config.spot} onChange={(event) => change({ spot: event.target.value as Spot })}>{SPOTS.map((spot) => <option key={spot} value={spot}>{SPOT_NAMES[spot]}</option>)}</select></label>
+                  <label className="field" data-setting="spot">Spot<select value={config.spot} onChange={(event) => change({ spot: event.target.value as Spot })}>{SPOTS.map((spot) => <option key={spot} value={spot}>{SPOT_NAMES[spot]}</option>)}</select></label>
                   <Slider label="From the side" value={config.marginX} range={MARGIN} unit="px" onChange={(marginX) => change({ marginX })} />
                   <Slider label="From the top or bottom" value={config.marginY} range={MARGIN} unit="px" onChange={(marginY) => change({ marginY })} />
                 </div>
@@ -213,15 +226,24 @@ export function OverlayEditor({ api, snapshot, run, guard, folds = {}, onFold = 
             <Category id="behaviour" title="Shortcut and behaviour" icon="settings" summary={config.enabled ? showShortcut(config.shortcut) : 'No shortcut'}>
               <Switch id="ov-enabled" label="Use a shortcut" help="Turns the overlay on and off, also during a game." checked={config.enabled} onChange={(enabled) => setSwitch({ enabled })} />
               {config.enabled && <Part words="" className="under"><div className="switch-row"><Shortcut value={config.shortcut} onChange={(shortcut) => setSwitch({ shortcut })} /></div></Part>}
-              <Switch id="ov-windowed" label="Also games in a window" help="Measures games that do not fill the screen." checked={config.windowed} onChange={(windowed) => setSwitch({ windowed })} />
+              <div data-setting="windowed"><Switch id="ov-windowed" label="Also games in a window" help="Measures games that do not fill the screen." checked={config.windowed} onChange={(windowed) => setSwitch({ windowed })} /></div>
               <Part words=""><p>RivaTuner Statistics Server draws the overlay inside the game, because a window above it would cost many frames.</p><More>A new game shows it after about 15 seconds. While the overlay is on, RivaTuner’s on-screen display is too, so what you show with RivaTuner or MSI Afterburner themselves appears as well. If it was off before, it goes off again with the overlay.</More></Part>
             </Category>
 
             <OverlaySources api={api} state={state} run={run} config={config} />
+            <FixedGames fixed={state?.fixed ?? []} answers={answers} />
           </div>
         </PageContext>
         <button type="button" className="link ov-reset" onClick={() => change(layoutOf(DEFAULT_OVERLAY))}>Reset the look</button>
       </div>
+      {help && (
+        <HelpDialog api={api} help={help} state={state} config={saved} answers={answers} onTurnOn={() => turn(true)} onClose={() => onHelp()}
+          onGo={(place) => {
+            onHelp()
+            if (place === 'sources') showSources()
+            else seek(place === 'windowed' ? 'behaviour' : place === 'spot' ? 'place' : 'look', place)
+          }} />
+      )}
       {leaving && (
         <UnsavedDialog layout={layout} onClose={() => setLeaving(undefined)} onDiscard={() => { setLeaving(undefined); leaving.go() }}
           onSave={() => { setLeaving(undefined); void save().then((ok) => { if (ok) leaving.go() }) }} />
@@ -371,7 +393,7 @@ function Looks({ label, options, now: { groups, look }, onPick }: { label: strin
 const Fields = ({ label, children }: { label: string; children: ReactNode }) => <div className="ov-fields" role="group" aria-label={label}>{children}</div>
 
 /** One setting: its name, its control and its value, each in the same column everywhere. */
-const Field = ({ label, children }: { label: string; children: ReactNode }) => <label className="ov-field"><span>{label}</span>{children}</label>
+const Field = ({ label, setting, children }: { label: string; setting?: string; children: ReactNode }) => <label className="ov-field" data-setting={setting}><span>{label}</span>{children}</label>
 
 /** A small screen of 1920 by 1080, to drag the whole overlay on. */
 const SCREEN = { width: 1920, height: 1080 }

@@ -9,7 +9,9 @@ export const CHANGELOG: Release[] = [
     version: '0.11.0',
     changes: [
       'Use the app with an Xbox or PlayStation controller. Move with the D-pad or the left stick, open a game with A or Cross, and press it again to play. The bottom of the window shows what the buttons do, with the icons of your controller, and so do the search box, Play and other places.',
-      'It only listens while the app is in front, so never during a game. You can turn it off in Settings, under Controller.'
+      'It only listens while the app is in front, so never during a game. You can turn it off in Settings, under Controller.',
+      'Performance overlay: the page now shows clearly whether it is on, with a row for each game that is open. Can’t see it? next to a game goes through the usual causes.',
+      'Some games, such as Dota 2, did not show the overlay because RivaTuner took them for DirectX 10. The app now notices that, and Fix it puts it right. Windows asks for permission, and you can undo it.'
     ]
   },
   {

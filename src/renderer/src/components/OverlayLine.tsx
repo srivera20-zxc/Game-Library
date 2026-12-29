@@ -22,26 +22,31 @@ export const marks = (target: Target, onNear: (target?: Target) => void) => ({
 
 const MARK_MS = 2400
 
-/** Brings the setting into view below the preview, puts the focus on it, and marks it and its number for a moment. */
+/** Brings the setting of a number into view, and marks both. */
 export function goTo(target: Target, preview: HTMLElement) {
   const row = document.querySelector<HTMLElement>(`[data-row="${rowOf(target)}"]`)!
+  // The whole group when there is room, because its colour is in the first row.
+  reveal(row, row.querySelector<HTMLElement>('.ov-group-name, .check input')!, preview, row.closest('.ov-groups > li')!, preview.querySelector(`[data-number="${keyOf(target)}"]`))
+}
+
+/** Brings a setting into view below the preview, puts the focus on it, and marks it and its number for a moment. `around`: shown too when there is room. */
+export function reveal(row: HTMLElement, control: HTMLElement, preview: HTMLElement, around: Element = row, number?: Element | null) {
   const page = row.closest('.settings')!
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
   const { top } = page.getBoundingClientRect()
   const bottom = top + page.clientHeight
   /** What the preview, and the bar above it, cover once they stick to the top. */
   const covered = parseFloat(getComputedStyle(preview).top) + preview.offsetHeight
-  // The whole group when there is room, because its colour is in the first row.
-  const group = row.closest('.ov-groups > li')!.getBoundingClientRect()
+  const group = around.getBoundingClientRect()
   const box = group.height < bottom - top - covered ? group : row.getBoundingClientRect()
   const isInView = box.top >= preview.getBoundingClientRect().bottom && box.bottom <= bottom
   const middle = (top + covered + bottom) / 2
   // Also when it is in view, to end a scroll that is still on its way to another one.
   page.scrollTo({ top: page.scrollTop + (isInView ? 0 : (box.top + box.bottom) / 2 - middle), behavior: still ? 'instant' : 'smooth' })
-  row.querySelector<HTMLElement>('.ov-group-name, .check input')!.focus({ preventScroll: true })
+  control.focus({ preventScroll: true })
 
   for (const old of document.getAnimations()) if (old.id === 'ov-mark') old.cancel()
-  for (const marked of [row, preview.querySelector(`[data-number="${keyOf(target)}"]`)]) {
+  for (const marked of [row, number]) {
     marked?.animate([{ opacity: 1, offset: 0 }, { opacity: 1, offset: still ? 1 : 0.6 }], { id: 'ov-mark', duration: MARK_MS, pseudoElement: '::after' })
   }
 }

@@ -11,6 +11,7 @@ import { isLocalProgram } from './added/folder'
 import { parseHdrRecord, type HdrRecord } from './hdr/record'
 import { eachStore, isGameId, isStoreId } from './ids'
 import type { FirstSeen } from './library'
+import { parseGameRecords, type GameRecords } from './overlay/games'
 import { emptyPlaytime, parsePlaytime, type PlaytimeRecord } from './playtime/record'
 import { parseSavedSizes, type SavedSizes } from './providers/folder-size'
 import { parseSavedLookups, type SavedLookups } from './providers/steam-lookup'
@@ -164,6 +165,8 @@ export interface AppStore {
   hdr: JsonFile<HdrRecord | null>
   /** What this app counted itself. Kept apart from what the stores say. */
   playtime: JsonFile<PlaytimeRecord>
+  /** Games that may not show the overlay, and what was done about it. */
+  overlayGames: JsonFile<GameRecords>
   /** null until the window has been open once. */
   window: JsonFile<WindowState | null>
   /** True when no earlier run saved anything. Ask before loading, which sets damaged files aside. */
@@ -201,6 +204,7 @@ export function openStore(directory: string): AppStore {
   const steamLengths = new JsonFile<SavedLengths>(join(directory, 'steam-lengths.json'), parseSavedLengths, () => ({}), 'game lengths')
   const hdr = new JsonFile<HdrRecord | null>(join(directory, 'hdr.json'), parseHdrRecord, () => null, 'the HDR state')
   const playtime = new JsonFile<PlaytimeRecord>(join(directory, 'playtime.json'), parsePlaytime, emptyPlaytime, 'the hours that this app counted')
+  const overlayGames = new JsonFile<GameRecords>(join(directory, 'overlay-games.json'), parseGameRecords, () => ({}), 'what was changed for the overlay')
   const window = new JsonFile<WindowState | null>(join(directory, 'window.json'), parseWindowState, () => null, 'the window position')
   const userFiles = [...Object.values(library), added, userData, settings]
   return {
@@ -214,10 +218,11 @@ export function openStore(directory: string): AppStore {
     steamLengths,
     hdr,
     playtime,
+    overlayGames,
     window,
     isFirstRun: async () => !(await Promise.all(userFiles.map((file) => file.exists()))).includes(true),
-    notices: () => [...userFiles, playtime].flatMap((file) => file.notice ?? []),
-    flush: async () => void (await Promise.all([...userFiles, gamePass, xboxSizes, steamLookups, steamLengths, hdr, playtime, window].map((file) => file.flush())))
+    notices: () => [...userFiles, playtime, overlayGames].flatMap((file) => file.notice ?? []),
+    flush: async () => void (await Promise.all([...userFiles, gamePass, xboxSizes, steamLookups, steamLengths, hdr, playtime, overlayGames, window].map((file) => file.flush())))
   }
 }
 

@@ -1,6 +1,6 @@
 import { parseCollection, parseCollectionName } from '../shared/collections'
 import { MAX_FOCUS_APPS, parseFocusApps } from '../shared/focus'
-import { isLayoutId, isShortcut, parseLayoutConfig, parseLayouts, parseOverlay, type LayoutConfig } from '../shared/overlay'
+import { GAME_ANSWERS, isLayoutId, isProgram, isShortcut, parseLayoutConfig, parseLayouts, parseOverlay, type GameAnswer, type LayoutConfig } from '../shared/overlay'
 import { isCoverEffect } from '../shared/covers'
 import { isAccent, isThemeChoice } from '../shared/themes'
 import type { AccountStore, Collection, GameAction, Settings, SyncedStore, UserDataChange } from '../shared/types'
@@ -147,6 +147,18 @@ export function readOverlayLook(value: unknown): LayoutConfig {
   const look = parseLayoutConfig(value)
   if (!look) throw new InvalidInput('That overlay is not valid.')
   return look
+}
+
+/** The name of its program, and nothing that could lead to another folder. */
+export function readProgram(value: unknown): string {
+  if (!isProgram(value)) throw new InvalidInput('Unknown game.')
+  return value
+}
+
+export function readGameAnswer(value: unknown): GameAnswer {
+  const answer = GAME_ANSWERS.find((known) => known === value)
+  if (!answer) throw new InvalidInput('Unknown action.')
+  return answer
 }
 
 export function readSteamApiKey(value: unknown): string {

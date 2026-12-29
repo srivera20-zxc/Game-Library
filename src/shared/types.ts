@@ -4,7 +4,7 @@
  */
 
 import type { FocusApp } from './focus'
-import type { LayoutConfig, OverlayConfig, OverlayLayout, OverlayState } from './overlay'
+import type { GameAnswer, LayoutConfig, OverlayConfig, OverlayLayout, OverlayState } from './overlay'
 import type { SourceCheck, SourceFix } from './sources'
 import type { CoverEffect } from './covers'
 import type { Accent, ThemeChoice } from './themes'
@@ -377,6 +377,8 @@ export interface LibraryApi {
   /** Looks at what this PC has for the overlay. Undefined when that failed. */
   checkOverlaySources(): Promise<SourceCheck | undefined>
   fixOverlaySource(fix: SourceFix): Promise<Result>
+  /** What the user chose for one game of the overlay. `program`: its name there. `fix` and `undo` wait until the user has answered Windows. */
+  answerOverlayGame(program: string, answer: GameAnswer): Promise<Result>
   checkForUpdate(): Promise<Result>
   /** Downloads the new version, closes the app and installs it. */
   installUpdate(): Promise<Result>

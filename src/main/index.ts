@@ -15,9 +15,10 @@ import { createProcessSource } from './hdr/processes'
 import { electronScreen } from './hdr/screen'
 import { registerIpc } from './ipc'
 import { openPreview } from './overlay/window'
+import { gameOf, OverlayGames } from './overlay/games'
 import { Overlay } from './overlay/overlay'
 import { OverlaySetup } from './overlay/setup'
-import { anyPad, listApps, openSources, watchFront, watchKeys, watchSteam } from './overlay/sources'
+import { anyPad, changeProfile, listApps, openSources, watchFront, watchKeys, watchSteam } from './overlay/sources'
 import { Pads } from './pads'
 import { isAppUrl, isDev, PAGE_URL, registerScheme, servePage } from './page'
 import { PlaytimeCounter } from './playtime/counter'
@@ -168,7 +169,15 @@ async function start(): Promise<void> {
   })
   const running = new RunningGames({ games: () => library.games, onChange: () => library.refresh() })
   const shortcuts = new Shortcuts(globalShortcut, watchKeys(native))
+  const overlayGames = await OverlayGames.open({
+    file: store.overlayGames,
+    gameOf: (path) => gameOf(library.games, path),
+    profile: changeProfile(native, () => mainWindow()?.getNativeWindowHandle()),
+    openFolder: windowsSystem.openFolder,
+    onChange: () => library.refresh()
+  })
   const overlay = new Overlay({
+    games: overlayGames,
     config: () => library.currentSettings.overlay,
     onSwitch: (overlayOn) => void library.updateSettings({ overlayOn }),
     openPreview,
@@ -220,6 +229,7 @@ async function start(): Promise<void> {
     running,
     pads,
     overlay,
+    overlayGames,
     focus,
     // This app shows itself no black.
     listOpenApps: async () => (await listApps(native)).filter(({ file }) => file !== basename(process.execPath).toLowerCase()),
