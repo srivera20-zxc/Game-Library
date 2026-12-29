@@ -53,9 +53,20 @@
 .ov-row { display: grid; grid-template-columns: 110px 1fr; gap: var(--space-2) var(--space-4); }
 .ov-row > h3 { padding-top: 4px; font-weight: 600; }
 .ov-row-body { display: grid; justify-items: start; gap: var(--space-3); min-width: 0; }
-.ov-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); }
-.ov-line > .check { min-width: 180px; }
 .ov-row .more { margin-top: calc(-1 * var(--space-2)); }
+/* Five in a row, or fewer where they do not fit. */
+.ov-looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(84px, (100% - 4 * var(--space-3)) / 5), 1fr)); gap: var(--space-3); width: 100%; }
+.ov-look { display: grid; gap: var(--space-1); border-radius: var(--radius); color: var(--muted); text-align: center; }
+.ov-look:hover, .ov-look[aria-pressed='true'] { color: var(--text); }
+.ov-look-picture { display: grid; place-items: center; height: 52px; box-shadow: 0 0 0 1px var(--control-line); }
+.ov-look:hover .ov-look-picture { box-shadow: 0 0 0 2px var(--control-line); }
+.ov-look[aria-pressed='true'] .ov-look-picture { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+/* The first name lines up with the heading beside it. */
+.ov-fields { display: grid; width: 100%; margin-top: -4px; }
+.ov-field { display: grid; grid-template-columns: minmax(0, 190px) minmax(0, 240px) 52px; align-items: center; min-height: 34px; }
+.ov-field > input[type='range'] { width: 100%; margin: 0; accent-color: var(--accent); }
+.ov-field > output { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.ov-field > .ov-segments { justify-self: start; }
 .ov-groups { padding: var(--space-1) 0; border-top: 1px solid var(--line); }
 .ov-groups + .part { border-top: 1px solid var(--line); }
 .ov-groups > li { margin: 0 calc(-1 * var(--space-2)); padding: 0 var(--space-2); border-radius: var(--radius); }

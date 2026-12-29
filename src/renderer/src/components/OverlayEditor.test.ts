@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import { CONTENTS, DEFAULT_GROUPS, DEFAULT_OVERLAY, showOnly } from '../../../shared/overlay'
+import { CONTENTS, DEFAULT_GROUPS, DEFAULT_LOOK, DEFAULT_OVERLAY, paintTitles, showOnly } from '../../../shared/overlay'
 import type { LibraryApi, LibrarySnapshot } from '../../../shared/types'
 import { OverlayEditor } from './OverlayEditor'
 
@@ -23,4 +23,10 @@ it('marks the set of numbers in use, and which groups show', () => {
   expect(html).toMatch(/aria-pressed="true"><span>FPS only/)
   expect(html).toMatch(/aria-label="Show Frame rate"[^>]*checked/)
   expect(html).not.toMatch(/aria-label="Show Memory"[^>]*checked/)
+})
+it('marks the style and the colours in use, and none once a detail differs', () => {
+  const marked = (overlay = DEFAULT_OVERLAY) => [...page(overlay).matchAll(/class="ov-look" aria-pressed="true">.*?<span>([^<]+)<\/span><\/button>/g)].map(([, name]) => name)
+  expect(marked()).toEqual(['Glass', 'By group'])
+  expect(marked({ ...DEFAULT_OVERLAY, groups: paintTitles(DEFAULT_GROUPS, false), look: { ...DEFAULT_LOOK, size: 20, opacity: 100, radius: 0 } })).toEqual(['Solid', 'All white'])
+  expect(marked({ ...DEFAULT_OVERLAY, look: { ...DEFAULT_LOOK, opacity: 61, text: '#ff0000' } })).toEqual([])
 })

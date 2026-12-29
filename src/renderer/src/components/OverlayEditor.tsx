@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import {
-  COLOURS, CONTENTS, DECIMALS, decimalsOf, DEFAULT_LOOK, DEFAULT_OVERLAY, EXAMPLE, GROUPS, isClock, LOOKS, MARGIN, METRICS, paintTitles, periodOf, periodsOf, RANGES, REFRESH, setMetric, showOnly, SPOTS, toggleMetric,
+  COLOURS, CONTENTS, DECIMALS, decimalsOf, DEFAULT_LOOK, DEFAULT_OVERLAY, EXAMPLE, GROUPS, isClock, isSame, LOOKS, MARGIN, METRICS, paintTitles, periodOf, periodsOf, RANGES, REFRESH, setMetric, showOnly, SPOTS, toggleMetric,
   type AllMetricOptions, type Group, type GroupId, type Metric, type OverlayConfig, type OverlayLayout, type OverlayLook, type Spot
 } from '../../../shared/overlay'
 import type { LibraryApi, LibrarySnapshot } from '../../../shared/types'
@@ -95,11 +95,13 @@ export function OverlayEditor({ api, snapshot, run, folds = {}, onFold = () => u
   const changeLook = (patch: Partial<OverlayLook>) => change({ look: { ...config.look, ...patch } })
   const { look, groups } = config
 
-  const slider = (label: string, key: keyof typeof RANGES, unit = 'px') => (
-    <Slider label={label} value={look[key]} range={RANGES[key]} unit={unit} onChange={(value) => changeLook({ [key]: value })} />
+  const styles = mapValues(LOOKS, (style): Painted => ({ groups, look: { ...DEFAULT_LOOK, size: look.size, text: look.text, title: look.title, colourAll: look.colourAll, ...style } }))
+  const palettes = mapValues(COLOURS, ({ titles, look: colours }): Painted => ({ groups: paintTitles(groups, !titles), look: { ...look, ...colours, ...(titles && { title: titles }) } }))
+  const slider = (label: string, key: keyof typeof RANGES, unit: string) => (
+    <Field label={label}><input type="range" min={RANGES[key][0]} max={RANGES[key][1]} value={look[key]} onChange={(event) => changeLook({ [key]: Number(event.target.value) })} /><output>{look[key]} {unit}</output></Field>
   )
-  const check = (label: string, on: boolean, onChange: (on: boolean) => void) => (
-    <label className="check"><input type="checkbox" checked={on} onChange={(event) => onChange(event.target.checked)} /><span>{label}</span></label>
+  const toggle = (label: string, on: boolean, onChange: (on: boolean) => void) => (
+    <Field label={label}><input type="checkbox" role="switch" checked={on} onChange={(event) => onChange(event.target.checked)} /></Field>
   )
 
   const shown = groups.filter(({ show }) => show.length > 0)
@@ -150,31 +152,31 @@ export function OverlayEditor({ api, snapshot, run, folds = {}, onFold = () => u
             </Category>
 
             <Category id="look" title="Look" icon="palette" summary={`${look.size} px · background ${look.opacity}%`}>
-              <Row label="Style"><Choices label="Style" options={Object.keys(LOOKS)} onPick={(name) => change({ look: { ...DEFAULT_LOOK, size: look.size, text: look.text, title: look.title, colourAll: look.colourAll, ...LOOKS[name] } })} /></Row>
-              <Row label="Colours">
-                <Choices label="Colours" options={Object.keys(COLOURS)} onPick={(name) => { const { titles, look: colours } = COLOURS[name]!; change({ groups: paintTitles(groups, !titles), look: { ...look, ...colours, ...(titles && { title: titles }) } }) }} />
-                <div className="ov-line">
-                  <Colour label="All titles" value={look.title} onChange={(title) => change({ groups: paintTitles(groups, false), look: { ...look, title } })} />
-                  <Colour label="All numbers" value={look.text} onChange={(text) => changeLook({ text, colourAll: false })} />
-                </div>
-                <div className="ov-line">
-                  {check('Numbers like titles', look.colourAll, (colourAll) => changeLook({ colourAll }))}
-                  {check('Yellow and red warnings', look.warn, (warn) => changeLook({ warn }))}
-                </div>
-              </Row>
+              <Row label="Style"><Looks label="Style" options={styles} now={config} onPick={change} /></Row>
+              <Row label="Colours"><Looks label="Colours" options={palettes} now={config} onPick={change} /></Row>
               <Row label="Text">
-                <div className="ov-line">{slider('Size', 'size')}{slider('Alpha', 'textOpacity', '%')}</div>
-                <p className="muted">The font is the one you choose in RivaTuner. One of our own would make games stutter.</p>
+                <Fields label="Text">
+                  {slider('Size', 'size', 'px')}
+                  {slider('Alpha', 'textOpacity', '%')}
+                  <Field label="All titles"><input type="color" value={look.title} onChange={(event) => change({ groups: paintTitles(groups, false), look: { ...look, title: event.target.value } })} /></Field>
+                  <Field label="All numbers"><input type="color" value={look.text} onChange={(event) => changeLook({ text: event.target.value, colourAll: false })} /></Field>
+                  {toggle('Numbers like titles', look.colourAll, (colourAll) => changeLook({ colourAll }))}
+                  {toggle('Yellow and red warnings', look.warn, (warn) => changeLook({ warn }))}
+                  <div className="ov-field"><span>Font</span><span className="muted">Set in RivaTuner</span></div>
+                </Fields>
               </Row>
               <Row label="Background">
-                <div className="ov-line">{slider('Alpha', 'opacity', '%')}{slider('Round corners', 'radius')}</div>
-                <Colour label="Colour" value={look.background} onChange={(background) => changeLook({ background })} />
+                <Fields label="Background">
+                  {slider('Alpha', 'opacity', '%')}
+                  {slider('Round corners', 'radius', 'px')}
+                  <Field label="Colour"><input type="color" value={look.background} onChange={(event) => changeLook({ background: event.target.value })} /></Field>
+                </Fields>
               </Row>
-              <Row label="Between groups">
-                <div className="ov-line">
-                  <Segments options={SEPARATOR_NAMES} value={look.separator} onChange={(separator) => changeLook({ separator })} />
-                  {check('Each group on its own line', config.stacked, (stacked) => change({ stacked }))}
-                </div>
+              <Row label="Layout">
+                <Fields label="Layout">
+                  <div className="ov-field" role="group" aria-label="Between groups"><span>Between groups</span><Segments options={SEPARATOR_NAMES} value={look.separator} onChange={(separator) => changeLook({ separator })} /></div>
+                  {toggle('Each group on its own line', config.stacked, (stacked) => change({ stacked }))}
+                </Fields>
               </Row>
             </Category>
 
@@ -311,6 +313,30 @@ function MetricPanel({ metric, label, text, metrics, refresh, onChange }: { metr
     </div>
   )
 }
+
+/** What a ready look changes. */
+type Painted = Pick<OverlayConfig, 'groups' | 'look'>
+
+const mapValues = <T, R>(values: Record<string, T>, change: (value: T) => R): Record<string, R> => Object.fromEntries(Object.entries(values).map(([key, value]) => [key, change(value)]))
+
+/** Each ready look, as a small picture of what it gives. The one that would change nothing is in use. */
+function Looks({ label, options, now: { groups, look }, onPick }: { label: string; options: Record<string, Painted>; now: Painted; onPick: (look: Painted) => void }) {
+  return (
+    <div className="ov-looks" role="group" aria-label={label}>
+      {Object.entries(options).map(([name, painted]) => (
+        <button key={name} type="button" className="ov-look" aria-pressed={isSame(painted, { groups, look })} onClick={() => onPick(painted)}>
+          <span className="ov-picture ov-look-picture" aria-hidden="true"><OverlayView config={{ groups: showOnly(painted.groups, { fps: ['fps'], gpu: ['gpu'] }), metrics: {}, stacked: true, look: { ...painted.look, size: 11 } }} sample={EXAMPLE} /></span>
+          <span>{name}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+const Fields = ({ label, children }: { label: string; children: ReactNode }) => <div className="ov-fields" role="group" aria-label={label}>{children}</div>
+
+/** One setting: its name, its control and its value, each in the same column everywhere. */
+const Field = ({ label, children }: { label: string; children: ReactNode }) => <label className="ov-field"><span>{label}</span>{children}</label>
 
 /** A small screen of 1920 by 1080, to drag the whole overlay on. */
 const SCREEN = { width: 1920, height: 1080 }
