@@ -106,6 +106,17 @@ describe('programs on this PC', () => {
     return result.picked
   }
 
+  it('learns the release date of a game that was added without one, and asks only once', async () => {
+    const steam = fakeSteam([item(1, 'Hades II')])
+    chosen = await file('Hades II\\Hades2.exe')
+    await openStore(root).added.save([{ id: 'other:a', store: 'other' as const, storeGameId: 'a', title: 'Hades II', access: 'local' as const, launch: { exe: chosen, steamAppId: '1' } }])
+    const games = await open(steam)
+    await games.learnDates()
+    expect(games.games[0]).toMatchObject({ title: 'Hades II', released: '2017-07-14' })
+    await games.learnDates()
+    expect(steam.asked).toEqual(['#1'])
+  })
+
   it('reads what a program says about itself, and stays calm about other files', async () => {
     expect((await readExeInfo(process.execPath)).product).toBe('Node.js')
     expect(await readExeInfo(await file('a.exe', 'MZ nothing here'))).toEqual({})

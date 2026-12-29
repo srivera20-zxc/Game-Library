@@ -177,6 +177,7 @@ async function start(): Promise<void> {
   const focus = new FocusMode({ watch: watchFront(native), screen: focusScreen, cover: coverMonitor, shortcuts, onToggle: () => toggleFocus() })
   const toggleFocus = (): void => void library.updateSettings({ focusMode: library.currentSettings.focusMode !== true })
   const added = await AddedGames.open({ file: store.added, choose: chooseProgram })
+  void added.learnDates().catch(() => undefined)
   let installer: string | undefined
   // Windows would start a development copy without its page, and there is nothing installed to replace.
   const updater = app.isPackaged

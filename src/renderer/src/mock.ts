@@ -84,6 +84,7 @@ function makeGames(count: number, invented: boolean): Game[] {
       heroUrl: art && `${art}/library_hero.jpg`,
       genres,
       modes: modes.length > 0 ? modes : undefined,
+      released: i % 7 === 1 ? undefined : new Date(Date.UTC(2004 + (i % 22), i % 12, 1 + (i % 28))).toISOString().slice(0, 10),
       indie: play.includes('i') ? true : play.includes('n') ? false : undefined,
       vr: i % 7 === 1 ? undefined : i % 11 === 5 ? 'only' : i % 11 === 8 ? 'supported' : 'none',
       length: modes.includes('single') && n % 4 !== 0 ? { low: 60 * (1 + (i % 9) ** 2), middle: 90 * (1 + (i % 9) ** 2), high: 150 * (1 + (i % 9) ** 2) } : undefined,

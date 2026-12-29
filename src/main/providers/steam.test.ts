@@ -175,7 +175,7 @@ test('the store is asked about app ids only, and once per game', async () => {
   expect(JSON.parse(new URL(urls[0]!).searchParams.get('input_json')!)).toEqual({
     ids: [{ appid: 10 }],
     context: { language: 'english', country_code: 'US' },
-    data_request: { include_assets: true, include_basic_info: true, include_tag_count: 20 }
+    data_request: { include_assets: true, include_basic_info: true, include_release: true, include_tag_count: 20 }
   })
 })
 
@@ -207,4 +207,13 @@ test('maps owned games and keeps unknown playtime apart from none', () => {
 test('a withheld game list is a failure, and an empty library is not', () => {
   expect(() => mapSteamOwnedGames({ response: {} })).toThrow('Privacy Settings')
   expect(mapSteamOwnedGames({ response: { game_count: 0 } })).toEqual([])
+})
+
+test.each([
+  ['its day on Steam', { steam_release_date: 1607558400, original_release_date: 0 }, '2020-12-10'],
+  ['the original day of an older game', { steam_release_date: 1607558400, original_release_date: 1100592000 }, '2004-11-16'],
+  ['nothing before it is out', { steam_release_date: 1893456000, is_coming_soon: true }, undefined],
+  ['nothing when Steam does not say', {}, undefined]
+])('gives a game %s', (_, release, day) => {
+  expect(mapSteamStoreItems({ response: { store_items: [{ id: 1, success: 1, release }] } }).get('1')!.released).toBe(day)
 })

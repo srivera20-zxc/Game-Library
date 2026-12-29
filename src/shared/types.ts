@@ -75,6 +75,8 @@ export interface Game {
   indie?: boolean
   /** About how long the game takes, from Steam's public reviews. undefined when unknown, and for games without single-player. */
   length?: GameLength
+  /** The day it came out, as YYYY-MM-DD, from Steam. The other stores give the day they began to sell it, or nothing. */
+  released?: string
   /** Developer and publisher. Only for Epic and Game Pass games, to tell apart games with the same title. */
   companies?: string[]
   /** ISO 8601. When this app first saw the game. */
@@ -99,7 +101,7 @@ export interface Game {
 
 /** What a scan of this PC found. Merged over library entries by id. */
 export type InstalledGame = Pick<Game, 'id' | 'store' | 'storeGameId' | 'title'> &
-  Partial<Pick<Game, 'installPath' | 'sizeBytes' | 'playtimeMinutes' | 'lastPlayedAt' | 'neverPlayed' | 'kind' | 'coverUrl' | 'heroUrl' | 'genres' | 'modes' | 'vr' | 'indie' | 'companies' | 'launch'>>
+  Partial<Pick<Game, 'installPath' | 'sizeBytes' | 'playtimeMinutes' | 'lastPlayedAt' | 'neverPlayed' | 'kind' | 'coverUrl' | 'heroUrl' | 'genres' | 'modes' | 'vr' | 'indie' | 'released' | 'companies' | 'launch'>>
 
 /** What a store's online library or catalogue returned. */
 export type LibraryGame = Omit<Game, 'installed' | 'installPath' | 'sizeBytes' | 'neverPlayed' | 'addedAt' | 'countedSince'>

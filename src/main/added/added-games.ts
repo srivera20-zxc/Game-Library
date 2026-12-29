@@ -130,8 +130,16 @@ export class AddedGames {
     let details = appId ? await this.search.details(appId).catch(() => undefined) : {}
     if (!details && appId === game.launch.steamAppId) details = game
     if (!details) return { ok: false, error: NO_ANSWER }
-    const { coverUrl, heroUrl, description, genres, modes, vr, indie, companies } = details
-    return this.replace(id, { title, coverUrl, heroUrl, description, genres, modes, vr, indie, companies, launch: { exe: game.launch.exe, ...(appId && { steamAppId: appId }) } })
+    const { coverUrl, heroUrl, description, genres, modes, vr, indie, released, companies } = details
+    return this.replace(id, { title, coverUrl, heroUrl, description, genres, modes, vr, indie, released, companies, launch: { exe: game.launch.exe, ...(appId && { steamAppId: appId }) } })
+  }
+
+  /** For games that were added before 0.10.1, which kept no date. */
+  async learnDates(): Promise<void> {
+    const without = this.added.flatMap(({ released, launch: { steamAppId } }) => (steamAppId && !released ? [steamAppId] : []))
+    if (without.length === 0) return
+    const dates = await this.search.dates(without)
+    if (dates.size > 0) await this.change(this.added.map((game) => ({ ...game, released: game.released ?? dates.get(game.launch.steamAppId ?? '') })))
   }
 
   /** For a game that was moved. It keeps everything else. */

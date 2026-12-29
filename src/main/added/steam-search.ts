@@ -10,7 +10,7 @@ const MOST_SEARCHES = 4
 const MOST_OPTIONS = 8
 
 /** What an added game takes from its page on Steam. */
-export type SteamDetails = Pick<Game, 'coverUrl' | 'heroUrl' | 'description' | 'genres' | 'modes' | 'vr' | 'indie' | 'companies'>
+export type SteamDetails = Pick<Game, 'coverUrl' | 'heroUrl' | 'description' | 'genres' | 'modes' | 'vr' | 'indie' | 'released' | 'companies'>
 
 /** Finds games in Steam's public store by their title. Sends the title and nothing else. */
 export class SteamSearch {
@@ -65,10 +65,16 @@ export class SteamSearch {
     return { coverUrl, heroUrl, description, companies, ...detailsOf(item, names) }
   }
 
+  /** When these games came out. Leaves out what Steam does not say. */
+  async dates(appIds: string[]): Promise<Map<string, string>> {
+    const items = await fetchSteamStoreItems(appIds, this.system)
+    return new Map([...items].flatMap(([appId, { released }]) => (released ? [[appId, released]] : [])))
+  }
+
   private option(appId: string, item: SteamStoreItem): SteamOption[] {
     if (!item.title || item.type !== GAME) return []
     this.known.set(appId, item)
-    return [{ appId, title: item.title, ...(item.year && { year: item.year }), ...(item.companies?.[0] && { company: item.companies[0] }), ...(item.coverUrl && { coverUrl: item.coverUrl }) }]
+    return [{ appId, title: item.title, ...(item.released && { year: Number(item.released.slice(0, 4)) }), ...(item.companies?.[0] && { company: item.companies[0] }), ...(item.coverUrl && { coverUrl: item.coverUrl }) }]
   }
 }
 

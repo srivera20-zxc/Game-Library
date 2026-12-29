@@ -122,6 +122,10 @@ Programs, tools, test versions, films and extra content are in **Tools and extra
 3. **What Steam calls it.** Demos and mods count as games. If Steam calls something a game, the title is not looked at, so some betas and servers stay with your games.
 4. **The end of its title**, when no store says what it is: Benchmark, Bonus Content, Artbook, Dedicated Server, Playtest or Beta. The list is in `src/shared/extras.ts`.
 
+### Release date
+
+A game's details show the day it came out, as Steam gives it, also for games from other stores. The other stores often give the day they began to sell a game, so their dates are not used. Games that Steam does not know, or has not released yet, show no date.
+
 ### Player modes and indie
 
 Player modes are what each store lists for a game. **Single-player only** means that the store lists no way to play with others.
@@ -152,7 +156,7 @@ These can change or stop without notice. If a sync fails, the app keeps the last
 - The lists of installed games that the other launchers leave in the Windows registry and in their games' folders
 - For connected stores: `www.gog.com` and `menu.gog.com`, `account.battle.net`, `accounts.ea.com` and `service-aggregation-layer.juno.ea.com`, `connect.ubisoft.com` and `public-ubiservices.ubi.com`
 - `catalog.gamepass.com` and `displaycatalog.mp.microsoft.com`, for the Game Pass catalogue
-- `IStoreBrowseService`, `IStoreQueryService` and `IStoreService/GetTagList` on Steam, for names, art, genres, player modes and tags
+- `IStoreBrowseService`, `IStoreQueryService` and `IStoreService/GetTagList` on Steam, for names, art, genres, player modes, release dates and tags
 - `store.steampowered.com/api/appdetails`, for whether a developer lists a game as Indie
 - Steam's and Xbox's local files, for installed games
 

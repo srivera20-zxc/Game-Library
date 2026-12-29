@@ -54,8 +54,8 @@ export interface SteamStoreItem {
   /** Developers and publishers. */
   companies?: string[]
   description?: string
-  /** The year it came out. */
-  year?: number
+  /** See Game. */
+  released?: string
 }
 
 export function parseSteamManifest(text: string): SteamManifest {
@@ -132,7 +132,7 @@ export function mapSteamStoreItems(response: unknown): Map<string, SteamStoreIte
               asArray(asObject(item.basic_info)[role]).flatMap((company) => asText(asObject(company).name) ?? [])
             ),
             description: asText(asObject(item.basic_info).short_description),
-            year: yearOf(asObject(item.release))
+            released: releasedOn(asObject(item.release))
           }
         : {}
     )
@@ -140,12 +140,13 @@ export function mapSteamStoreItems(response: unknown): Map<string, SteamStoreIte
   return items
 }
 
-function yearOf({ steam_release_date: here, original_release_date: first }: Record<string, unknown>): number | undefined {
+/** The original day counts for a game that reached Steam years later. Before a game is out, its date is a guess. */
+function releasedOn({ steam_release_date: here, original_release_date: first, is_coming_soon: soon }: Record<string, unknown>): string | undefined {
   const seconds = asCount(first) || asCount(here)
-  return seconds ? new Date(seconds * 1000).getUTCFullYear() : undefined
+  return seconds && seconds < 1e11 && soon !== true ? new Date(seconds * 1000).toISOString().slice(0, 10) : undefined
 }
 
-/** Public names, types, tags, player modes, companies and art. Sends only app ids. Batches that fail are left out of the result. */
+/** Public names, types, tags, player modes, companies, release dates and art. Sends only app ids. Batches that fail are left out of the result. */
 export async function fetchSteamStoreItems(
   appIds: string[],
   system: System = realSystem
@@ -154,7 +155,7 @@ export async function fetchSteamStoreItems(
     const input = {
       ids: batch.map((id) => ({ appid: Number(id) })),
       context: { language: 'english', country_code: 'US' },
-      data_request: { include_assets: true, include_basic_info: true, include_tag_count: 20 }
+      data_request: { include_assets: true, include_basic_info: true, include_release: true, include_tag_count: 20 }
     }
     const url = `https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=${encodeURIComponent(JSON.stringify(input))}`
     try {
@@ -223,13 +224,14 @@ function kindOf(type: number | undefined): Game['kind'] {
   return PLAYED_TYPES.includes(type) ? 'game' : EXTRA_TYPES.includes(type) ? 'extra' : undefined
 }
 
-export function detailsOf(item: SteamStoreItem | undefined, tagNames: ReadonlyMap<number, string>): Pick<LibraryGame, 'genres' | 'modes' | 'vr' | 'indie'> {
+export function detailsOf(item: SteamStoreItem | undefined, tagNames: ReadonlyMap<number, string>): Pick<LibraryGame, 'genres' | 'modes' | 'vr' | 'indie' | 'released'> {
   // Players tag tools as games for fun.
   if (!item?.tags || item.type === STORE_TYPE_SOFTWARE) return {}
   return {
     genres: steamGenres(item.tags, tagNames),
     modes: item.modes,
     vr: item.vr,
+    released: item.released,
     indie: judgeIndie({ share: indieShare(item.tags), companies: item.companies })
   }
 }

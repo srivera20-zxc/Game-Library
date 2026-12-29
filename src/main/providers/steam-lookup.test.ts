@@ -136,7 +136,7 @@ describe('looking up', () => {
 
   it('knows from answers saved by an earlier version that they are games, without asking again', async () => {
     const { system, asked } = fakeSteam({})
-    const saved = { matches: { 'epic:A Beta': { at: 1e12, title: 'A Beta', match: { appId: '1', vr: 'none' as const, share: 1, companies: [] } }, 'epic:B Beta': { at: 1e12, title: 'B Beta' } }, declared: {} }
+    const saved = { matches: { 'epic:A Beta': { at: 1e12, title: 'A Beta', match: { appId: '1', vr: 'none' as const, released: 'unknown', share: 1, companies: [] } }, 'epic:B Beta': { at: 1e12, title: 'B Beta' } }, declared: {} }
     const lookup = await SteamLookup.open({ system, now: () => 1e12, cache: { load: async () => saved, save: async () => undefined } })
     const games = [epic('A Beta'), epic('B Beta')]
     await lookup.lookUp(games)
@@ -231,4 +231,15 @@ it('starts again when the saved answers are damaged', async () => {
   expect(store.notices()).toEqual([])
   expect(parseSavedLookups({ matches: { a: { at: 1, title: 'A', match: { appId: '1', share: 0, companies: [] } } }, declared: { 1: { at: 1 } } })).toBeDefined()
   for (const bad of [null, [], {}, { matches: {}, declared: { 1: { at: 1, indie: 'yes' } } }]) expect(parseSavedLookups(bad)).toBeUndefined()
+})
+
+it('gives games of other stores their release date, and asks again when a saved answer has none', async () => {
+  const fake = fakeSteam({ Hades: { ...found(1, 'Hades', [2]), release: { steam_release_date: 1600353507 } } })
+  const old = { matches: { 'xbox:Hades': { at: Date.now(), title: 'Hades', match: { appId: '1', vr: 'none' as const, share: 0, companies: ['Maker'] } } }, declared: {} }
+  const lookup = await SteamLookup.open({ system: fake.system, cache: { load: async () => old, save: async () => undefined } })
+  const games = [pass('Hades', { indie: true })]
+  await lookup.lookUp(games)
+  expect(lookup.fill(games)[0]!.released).toBe('2020-09-17')
+  await lookup.lookUp(games)
+  expect(fake.asked.filter((title) => title === 'Hades')).toHaveLength(1)
 })

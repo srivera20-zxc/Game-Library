@@ -87,6 +87,9 @@ const startOfDay = (time: number) => new Date(time).setHours(0, 0, 0, 0)
 /** For example `26 Dec 2026`. */
 export const formatDate = (at: string | number): string => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
+/** For a day without a time, which is the same one everywhere. */
+export const formatReleased = (day: string): string => new Date(day).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+
 export function formatDay(iso: string | undefined, now: number): string {
   const time = Date.parse(iso ?? '')
   if (Number.isNaN(time)) return NOT_AVAILABLE

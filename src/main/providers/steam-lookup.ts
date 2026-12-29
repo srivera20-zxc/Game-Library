@@ -27,6 +27,8 @@ interface SteamMatch {
   modes?: PlayMode[]
   /** Missing in answers saved before 0.4.0, which are asked for again. `unknown`: Steam does not say. */
   vr?: VrSupport | 'unknown'
+  /** Missing in answers saved before 0.10.1, which are asked for again. */
+  released?: string | 'unknown'
   /** See IndieEvidence. */
   share: number
   companies: string[]
@@ -54,10 +56,10 @@ export function parseSavedLookups(raw: unknown): SavedLookups | undefined {
     const { at, title, match } = asObject(value)
     if (asCount(at) === undefined || typeof title !== 'string') return false
     if (match === undefined) return true
-    const { appId, modes, vr, share, companies, details } = asObject(match)
+    const { appId, modes, vr, released, share, companies, details } = asObject(match)
     const { genres, ...texts } = asObject(details)
     if (!Object.values(texts).every((text) => typeof text === 'string') || (genres !== undefined && !Array.isArray(genres))) return false
-    return typeof appId === 'string' && asCount(share) !== undefined && Array.isArray(companies) && (modes === undefined || Array.isArray(modes)) && (vr === undefined || typeof vr === 'string')
+    return typeof appId === 'string' && asCount(share) !== undefined && Array.isArray(companies) && (modes === undefined || Array.isArray(modes)) && (vr === undefined || typeof vr === 'string') && (released === undefined || typeof released === 'string')
   })
   const declaredOk = Object.values(asObject(declared)).every((value) => {
     const { at, indie } = asObject(value)
@@ -100,8 +102,8 @@ export function matchTitle(game: Pick<Game, 'title' | 'companies'>, found: Reado
       (companies.length === 0 || item.companies?.some((theirs) => companies.some((ours) => sameCompany(ours, theirs))))
   )
   if (!title || fits.length !== 1) return undefined
-  const [appId, { modes, vr = 'unknown', tags = [], companies: theirs = [] }] = fits[0]!
-  return { appId, modes, vr, share: indieShare(tags), companies: theirs }
+  const [appId, { modes, vr = 'unknown', released = 'unknown', tags = [], companies: theirs = [] }] = fits[0]!
+  return { appId, modes, vr, released, share: indieShare(tags), companies: theirs }
 }
 
 /**
@@ -146,7 +148,7 @@ export class SteamLookup {
       if (game.store === 'steam') return game.indie === undefined ? { ...game, indie: judgeIndie({ declared: this.saved.declared[game.storeGameId]?.indie }) } : game
       const match = mayLookUp(game) ? this.saved.matches[game.id]?.match : undefined
       if (!match) return game
-      const { appId, modes = [], vr, share, companies, details } = match
+      const { appId, modes = [], vr, released, share, companies, details } = match
       return {
         ...game,
         ...(details && { coverUrl: game.coverUrl ?? details.coverUrl, heroUrl: game.heroUrl ?? details.heroUrl, description: game.description ?? details.description, genres: game.genres ?? details.genres }),
@@ -155,6 +157,7 @@ export class SteamLookup {
         modes: tidyModes([...(game.modes ?? []), ...modes]),
         // The version from another store may lack an optional VR mode.
         vr: game.vr ?? (vr === 'none' || vr === 'only' ? vr : undefined),
+        released: released === 'unknown' ? undefined : released,
         indie: judgeIndie({ share, companies: [...companies, ...(game.companies ?? [])], declared: this.saved.declared[appId]?.indie }) ?? game.indie
       }
     })
@@ -226,7 +229,7 @@ export class SteamLookup {
 
   private needsMatch(game: Game): boolean {
     const known = this.saved.matches[game.id]
-    if (known?.match && known.match.vr === undefined) return true
+    if (known?.match && (known.match.vr === undefined || known.match.released === undefined)) return true
     return !known || known.title !== game.title || !this.isFresh(known.at, known.match ? MATCH_DAYS : NO_MATCH_DAYS)
   }
 
@@ -251,7 +254,7 @@ export class SteamLookup {
       max_results: 10,
       filters: { type_filters: { include_games: true } },
       context: { language: 'english', country_code: 'US' },
-      data_request: { include_basic_info: true, include_tag_count: 20, ...(poor && { include_assets: true }) }
+      data_request: { include_basic_info: true, include_release: true, include_tag_count: 20, ...(poor && { include_assets: true }) }
     }
     const url = `https://api.steampowered.com/IStoreQueryService/SearchSuggestions/v1/?input_json=${encodeURIComponent(JSON.stringify(input))}`
     const found = mapSteamStoreItems(await fetchJson(this.system, url, REQUEST))
@@ -260,7 +263,7 @@ export class SteamLookup {
     const known = this.saved.matches[game.id]
     // A game that left Steam is still the same game.
     const kept = known?.title === game.title ? known.match : undefined
-    this.saved.matches[game.id] = { at: this.now(), title: game.title, match: match ?? (kept && { ...kept, vr: kept.vr ?? 'unknown' }) }
+    this.saved.matches[game.id] = { at: this.now(), title: game.title, match: match ?? (kept && { ...kept, vr: kept.vr ?? 'unknown', released: kept.released ?? 'unknown' }) }
   }
 
   private async detailsOf({ coverUrl, heroUrl, description, tags = [] }: SteamStoreItem): Promise<SteamMatch['details']> {
