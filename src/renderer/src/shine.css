@@ -1,0 +1,25 @@
+/* Light on the cover under the pointer: a band crosses it once, and a soft glow follows the pointer. The other covers have no layers for it. */
+.shine { display: none; position: absolute; inset: 0; overflow: hidden; border-radius: var(--radius); pointer-events: none; opacity: 0; transition: opacity 0.25s; }
+.shine::before { content: ''; position: absolute; inset: 0 -50%; background: linear-gradient(112deg, transparent 38%, var(--shine-soft) 46%, var(--shine) 50%, var(--shine-soft) 53%, transparent 59%); transform: translateX(-56%); animation: shine 0.9s 0.05s cubic-bezier(0.35, 0.1, 0.4, 1); }
+@keyframes shine { to { transform: translateX(56%); } }
+/*
+ * Its middle is at the pointer, or at the top of the cover for the keyboard.
+ * The transition is also what makes a move cheap: without one, the browser sorts all its layers again each time.
+ */
+.shine > span { position: absolute; left: -100%; width: 200%; aspect-ratio: 1; margin-top: -100%; background: radial-gradient(closest-side, var(--shine-soft), transparent); transform: translateX(25%); transition: transform 0.12s ease-out; will-change: transform; }
+.tile:is([data-lit], :focus-visible) .shine { display: block; }
+.tile:is([data-lit='on'], :focus-visible) .shine { opacity: 1; }
+@starting-style { .tile .shine { opacity: 0; } }
+/* Many covers pass by while an arrow key is held. */
+.tile:focus-visible:not([data-lit]) .shine::before { animation: none; }
+/*
+ * Drawn after the others in its row, and never outside its own place. Otherwise the browser gives the covers after it another layer too,
+ * and the letters on them change a little.
+ */
+.tile[data-lit] { z-index: 1; overflow: clip; overflow-clip-margin: 8px; }
+.tile-cover { transition: transform 0.25s; }
+.tile[data-lit='on'] .tile-cover { transform: translateY(-4px); }
+@media (prefers-reduced-motion: reduce) {
+  .shine > span { transform: translateX(25%) !important; }
+  .tile[data-lit='on'] .tile-cover { transform: none; }
+}

@@ -16,6 +16,10 @@ const COLUMNS: { key: SortKey; label: string }[] = [
   { key: 'size', label: 'Size' }
 ]
 
+const AFTER_SCROLL_MS = 150
+/** At least as long as in shine.css. */
+const FADE_MS = 300
+
 interface Props {
   label: string
   /** A change here scrolls back to the top. */
@@ -113,7 +117,45 @@ export function Games({ label, resetKey, games, userData, withHdr, running, layo
     const mark = place.current ?? placeAt(idsBefore, scrollTop, rowHeight, columns)
     scrollToPlace(mark && followPlace(mark, idsBefore, games.map((game) => game.id), rowHeight, columns))
   })
+
+  // The cover that shines, and the pointer on it. Kept out of the state, so that moving the pointer draws no games again.
+  const lit = useRef<{ tile: HTMLElement; box?: DOMRect; x: number; y: number }>(undefined)
+  const glowFrame = useRef(0)
+  const scrolledAt = useRef(-AFTER_SCROLL_MS)
+  const unlight = () => {
+    const tile = lit.current?.tile
+    if (!tile) return
+    lit.current = undefined
+    tile.dataset.lit = 'fading'
+    setTimeout(() => { if (tile.dataset.lit === 'fading') delete tile.dataset.lit }, FADE_MS)
+  }
+  const moveGlow = () => {
+    glowFrame.current = 0
+    if (!lit.current) return
+    const { tile, x, y } = lit.current
+    const { left, top } = (lit.current.box ??= tile.getBoundingClientRect())
+    tile.querySelector<HTMLElement>('.shine > span')!.style.transform = `translate(${x - left}px, ${y - top}px)`
+  }
+  // The covers may have moved.
+  useLayoutEffect(() => { if (lit.current) lit.current.box = undefined })
+  const onMouseMove = ({ target, clientX: x, clientY: y }: React.MouseEvent) => {
+    // Covers that pass under the pointer stay dark, so that scrolling costs nothing more.
+    if (performance.now() - scrolledAt.current < AFTER_SCROLL_MS) return
+    const tile = (target as Element).closest<HTMLElement>('.tile')
+    // Nothing moves here while a game is in front.
+    if (!tile || (running.size > 0 && !document.hasFocus())) return unlight()
+    if (lit.current?.tile !== tile) {
+      unlight()
+      tile.dataset.lit = 'on'
+    }
+    lit.current = { ...lit.current, tile, x, y }
+    // A fast mouse moves several times in one frame.
+    glowFrame.current ||= requestAnimationFrame(moveGlow)
+  }
+
   const onScroll = () => {
+    unlight()
+    scrolledAt.current = performance.now()
     const top = scroller.current!.scrollTop
     if (Math.abs(top - ownScroll.current) > 1) {
       place.current = undefined
@@ -280,6 +322,7 @@ export function Games({ label, resetKey, games, userData, withHdr, running, layo
     <div key={game.id} role="gridcell" className="tile" style={{ width: tileWidth }} aria-label={`${game.title}, ${storeLabel(game)}${running.has(game.id) ? ', running' : game.installed ? ', installed' : ''}${finished(game) ? ', finished' : ''}${withHdr.has(game.id) ? ', starts with HDR' : ''}`} {...cellProps(game, index)}>
       <div className="tile-cover">
         <Cover game={game} />
+        <span className="shine"><span /></span>
         {tick}
         {favourite(game, index)}
         {finished(game) && <span className="finished"><Icon name="flag" />Finished</span>}
@@ -325,6 +368,8 @@ export function Games({ label, resetKey, games, userData, withHdr, running, layo
       data-selecting={selection !== undefined || undefined}
       aria-rowcount={rowCount + (list ? 1 : 0)}
       onScroll={onScroll}
+      onMouseMove={list ? undefined : onMouseMove}
+      onMouseLeave={unlight}
       onKeyDown={onKeyDown}
     >
       {list && (
