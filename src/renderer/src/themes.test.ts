@@ -58,12 +58,16 @@ const TEXT: [colour: string, backgrounds: string[]][] = [
   ['--soft', ['--surface']],
   ['--badge-text', ['--raised']],
   ['--on-accent', ['--accent', '--accent-hover']],
-  ['--on-danger', ['--danger', '--danger-hover']]
+  ['--on-danger', ['--danger', '--danger-hover']],
+  ['--pad-ink', ['--pad']],
+  ['--pad-on', ['--pad-green', '--pad-red', '--pad-blue', '--pad-yellow']],
+  ...['--pad-red', '--pad-blue', '--pad-green', '--pad-pink'].map((shape): [string, string[]] => [shape, ['--pad']])
 ]
 const EDGES: typeof TEXT = [
   ['--control-line', ['--bg', '--surface', '--raised', '--float']],
   // The focus outline.
-  ['--accent', EVERYWHERE]
+  ['--accent', EVERYWHERE],
+  ['--pad-line', EVERYWHERE]
 ]
 const WHITE: Rgb = [255, 255, 255]
 const BLACK: Rgb = [0, 0, 0]

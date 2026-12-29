@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { closest, nearest, padFamily, Presses, readPads, usablePad, type Box, type Pad, type PadInput } from './controller'
+import { closest, nearest, padFamily, Presses, readPads, Takeover, usablePad, type Box, type Pad, type PadInput } from './controller'
 
 const pad = (pressed: number[] = [], axes = [0, 0, 0, 0], over: Partial<Pad> = {}): Pad => ({
   id: 'Xbox 360 Controller (XInput STANDARD GAMEPAD)', connected: true, mapping: 'standard', axes, buttons: Array.from({ length: 17 }, (_, at) => ({ pressed: pressed.includes(at) })), ...over
@@ -17,14 +17,16 @@ describe('reading a controller', () => {
     expect([lean(0.4, 0.6, 'right'), lean(0.3, 0, 'right'), lean(0.3, 0.6, 'right')]).toEqual(['right', undefined, 'down'])
   })
   it('scrolls with the right stick, but not at rest', () => {
-    expect(readPads([pad([], [0, 0, 0, 0.15])])).toMatchObject({ scroll: 0, pointing: false })
-    expect(readPads([pad([], [0, 0, 0, -1])])).toMatchObject({ scroll: -1, pointing: true })
-    expect(readPads([pad([], [0, 0, 0.9, 0])])).toMatchObject({ scroll: 0, pointing: true })
+    expect(readPads([pad([], [0, 0, 0, 0.15])])).toMatchObject({ scroll: 0, held: 0 })
+    expect(readPads([pad([], [0, 0, 0, -1])])).toMatchObject({ scroll: -1 })
+    expect(readPads([pad([], [0, 0, 0.9, 0])])).toMatchObject({ scroll: 0 })
   })
   it('counts one controller that shows up twice only once, and skips one with an unknown order', () => {
     expect([...readPads([pad([0]), pad([0])]).down]).toEqual(['a'])
     expect(readPads([pad([0], undefined, { mapping: '' }), pad([0], undefined, { connected: false })]).down.size).toBe(0)
     expect(usablePad([null, pad([], undefined, { mapping: '' })])).toBeUndefined()
+    // One that nobody holds does not decide which buttons are shown.
+    expect(readPads([pad(), pad([0], undefined, { id: 'held' })]).id).toBe('held')
   })
   it('tells PlayStation controllers apart', () => {
     expect(padFamily('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)')).toBe('playstation')
@@ -64,22 +66,50 @@ describe('presses', () => {
   it('drops the key that Steam sends for the same press, whichever comes first', () => {
     const presses = new Presses()
     expect(presses.step(down('b'), 1000)).toHaveLength(1)
-    expect([presses.isEcho(' ', 1008), presses.isEcho('Enter', 1200)]).toEqual([true, false])
-    presses.step(none, 1210)
+    expect([presses.isEcho(' ', 1008), presses.isEcho('q', 1010)]).toEqual([true, false])
+    presses.step(none, 1050)
+    expect([presses.isEcho(' ', 1290), presses.isEcho('Enter', 1310)]).toEqual([true, false])
     // The key did it already.
-    expect(presses.step(down('a'), 1215)).toEqual([])
-    presses.step(none, 1300)
-    expect(presses.step(down('a'), 1400)).toHaveLength(1)
+    expect(presses.step(down('a'), 1325)).toEqual([{ input: 'a', repeat: false, done: true }])
+    presses.step(none, 1400)
+    expect(presses.step(down('a'), 1500)).toEqual([{ input: 'a', repeat: false }])
     // B does something else than the space that Steam sends, so it still counts.
-    presses.step(none, 1500)
-    presses.isEcho(' ', 1600)
-    expect(presses.step(down('b'), 1604)).toHaveLength(1)
+    presses.step(none, 1600)
+    presses.isEcho(' ', 1900)
+    expect(presses.step(down('b'), 1904)).toEqual([{ input: 'b', repeat: false }])
+  })
+  it('drops the repeated keys of a held direction, but no other key', () => {
+    const presses = new Presses()
+    presses.step(down('down'), 1000)
+    expect([presses.isEcho('ArrowDown', 3000), presses.isEcho('ArrowUp', 3000), presses.isEcho('Enter', 3000)]).toEqual([true, false, false])
+  })
+  it('counts triggers and sticks as holding the controller', () => {
+    const presses = new Presses()
+    const step = (one: Pad, now: number) => { const { down, held } = readPads([one]); presses.step(down, now, held); return presses.isBusy(now) }
+    expect([step(pad(), 1000), step(pad([7]), 2000), step(pad([7]), 9000), step(pad(), 9010), step(pad(), 9300)]).toEqual([false, true, true, true, false])
+    // A worn stick is not quite in the middle.
+    expect([step(pad([], [0.2, 0, 0, 0]), 9400), step(pad([], [0, 0, 0.5, 0]), 9500)]).toEqual([false, true])
   })
   it('leaves the keyboard alone while a button is stuck', () => {
     const presses = new Presses()
     presses.step(down('a'), 1000)
     presses.step(down('a'), 5000)
     expect(presses.isEcho('Enter', 5001)).toBe(false)
+  })
+})
+
+describe('who takes over', () => {
+  it('waits a moment after a key, for the controller', () => {
+    const takeover = new Takeover()
+    takeover.key(1000)
+    expect([takeover.isDue(1050), takeover.isDue(1130)]).toEqual([false, true])
+    takeover.cancel()
+    expect(takeover.isDue(2000)).toBe(false)
+  })
+  it('ignores a mouse that trembles, not one that moves', () => {
+    const takeover = new Takeover()
+    for (let now = 0; now < 5000; now += 50) expect(takeover.mouse(1, 1, now)).toBe(false)
+    expect([takeover.mouse(20, 0, 6000), takeover.mouse(20, 0, 6016)]).toEqual([false, true])
   })
 })
 

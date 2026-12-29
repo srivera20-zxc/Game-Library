@@ -1,4 +1,4 @@
-import { closest, keyOf, nearest, type Box, type Direction, type Hint } from './controller'
+import { closest, keyOf, nearest, type Box, type Direction, type Hint, type PadButton } from './controller'
 
 /** Moves the focus for a controller, and does what its buttons do. Uses the keys that the app already has wherever there are some. */
 
@@ -183,12 +183,13 @@ export function back(): void {
   if (page) soon(() => { if (!layer() && !firstOf('.settings') && !current()) focusOn(page) })
 }
 
+const starOf = (el: HTMLElement | undefined) => el && (isGame(el) ? el.querySelector<HTMLElement>('.favourite') : el.closest('.details')?.querySelector<HTMLElement>('.details-actions [aria-label="Favourite"]'))
+
 export function favourite(): void {
   const el = current()
   if (!el || layer()) return
   remember(el)
-  const star = isGame(el) ? el.querySelector<HTMLElement>('.favourite') : el.closest('.details')?.querySelector<HTMLElement>('.details-actions [aria-label="Favourite"]')
-  star?.click()
+  starOf(el)?.click()
 }
 
 export function search(): void {
@@ -203,10 +204,13 @@ export function openMenu(): void {
 }
 
 /** The next entry in the sidebar, or the one before. */
+function viewBeside(by: 1 | -1): HTMLElement | undefined {
+  const views = [...document.querySelectorAll<HTMLElement>('.sidebar [data-view]')]
+  return views[views.findIndex((el) => el.ariaCurrent === 'page') + by]
+}
 export function turn(by: 1 | -1): void {
   if (layer()) return
-  const views = [...document.querySelectorAll<HTMLElement>('.sidebar [data-view]')]
-  const next = views[views.findIndex((el) => el.ariaCurrent === 'page') + by]
+  const next = viewBeside(by)
   if (!next) return
   const inside = current()?.closest('.sidebar')
   next.click()
@@ -219,7 +223,7 @@ export function turn(by: 1 | -1): void {
   })
 }
 
-const scrolled = () => {
+const scrolled = (): HTMLElement | null | undefined => {
   const el = current() ?? layer()
   for (let part = el ? scrollerOf(el) : null; part; part = part.parentElement && scrollerOf(part.parentElement)) if (part.scrollHeight > part.clientHeight) return part
   return layer() ? undefined : firstOf('.games, .settings')
@@ -240,12 +244,15 @@ export function catchUp(): void {
   focusOn(seen[closest(boxOf(el), seen.map(boxOf))])
 }
 
+const canScroll = () => { const part = scrolled(); return part != null && part.scrollHeight > part.clientHeight + 1 }
+
 /** What the buttons do right now. */
 export function hints(): Hint[] {
   const el = current()
   const top = layer()
   const game = el !== undefined && isGame(el)
-  const list: Hint[] = []
+  const list: Hint[] = [[['move'], 'Move']]
+  if (canScroll()) list.push([['scroll'], 'Scroll'])
   if (el && isSlider(el)) list.push([['sides'], 'Change'])
   else if (el && isText(el)) list.push([[], 'Type with a keyboard'])
   else if (el) list.push([['a'], game ? (el.closest('[data-selecting]') ? 'Select' : 'Details') : el.matches('.details-main') ? el.textContent.trim() : el.matches('select') ? 'Choose' : 'Select'])
@@ -253,5 +260,21 @@ export function hints(): Hint[] {
   if (!game || firstOf('.details, .selection-bar')) list.push([['b'], 'Back'])
   if (game || el?.closest('.details')) list.push([['x'], 'Favourite'])
   if (game || el?.closest('.nav-collection')) list.push([['menu'], 'More'])
-  return [...list, [['y'], 'Search'], [['lb', 'rb'], 'Views']]
+  if (!el || !isText(el)) list.push([['y'], 'Search'])
+  return [...list, [['lb', 'rb'], 'Views']]
+}
+
+/** The things on screen that a button works on right now, for an icon on each. */
+export function marks(): [PadButton, HTMLElement][] {
+  const el = current()
+  const top = layer()
+  const on: [PadButton, HTMLElement | null | undefined][] = top ? [['b', top.querySelector<HTMLElement>('.dialog-actions > .toolbar-gap + .button')]] : [
+    ['a', el?.matches('.details-main:enabled') ? el : null],
+    ['b', firstOf('.selection-bar') || el?.closest('.toolbar .search') ? null : firstOf('.details-close')],
+    ['x', starOf(el)],
+    ['y', el && isText(el) ? null : firstOf('.settings-head .search, .toolbar .search')],
+    ['lb', viewBeside(-1)],
+    ['rb', viewBeside(1)]
+  ]
+  return on.filter((mark): mark is [PadButton, HTMLElement] => mark[1] != null)
 }

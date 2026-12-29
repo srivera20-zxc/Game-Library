@@ -18,6 +18,8 @@ export const usablePad = (pads: readonly (Pad | null)[]): Pad | undefined => pad
 /** How far a stick has to go to count, and to go on counting. The gap keeps a stick at the edge from flickering. */
 const LEAN = { start: 0.55, stay: 0.35 }
 const REST = 0.2
+/** A stick this far off is held. Below it, a worn one can lie at rest. */
+const OFF = 0.3
 
 function leanOf(x: number, y: number, last: Direction | undefined): Direction | undefined {
   const far: Record<Direction, number> = { up: -y, down: y, left: -x, right: x }
@@ -31,14 +33,16 @@ export interface PadState {
   lean: Direction | undefined
   /** The right stick, from -1 to 1. */
   scroll: number
-  /** The right stick is not at rest. Steam can move the mouse with it. */
-  pointing: boolean
+  /** The controller that is used. A program can add one of its own that nobody holds. */
+  id: string | undefined
+  /** Everything that is held, triggers and sticks too, as one number. 0 when nothing is. */
+  held: number
 }
 
 /** All controllers as one, since Steam can show the same one twice. `lean`: from the last time. */
 export function readPads(pads: readonly (Pad | null)[], lean?: Direction): PadState {
   const down = new Set<PadInput>()
-  const state: PadState = { down, lean: undefined, scroll: 0, pointing: false }
+  const state: PadState = { down, lean: undefined, scroll: 0, id: undefined, held: 0 }
   for (const pad of pads) {
     if (!isUsable(pad)) continue
     for (const [input, place] of PLACES) if (pad.buttons[place]?.pressed) down.add(input)
@@ -46,7 +50,12 @@ export function readPads(pads: readonly (Pad | null)[], lean?: Direction): PadSt
     state.lean ??= leanOf(x, y, lean)
     const size = Math.max(0, Math.abs(rightY) - REST) / (1 - REST)
     if (size > Math.abs(state.scroll)) state.scroll = Math.sign(rightY) * size ** 2
-    state.pointing ||= Math.max(Math.abs(rightX), Math.abs(rightY)) > REST
+    let bits = 0
+    for (let at = 0; at < pad.buttons.length; at++) if (pad.buttons[at]!.pressed) bits |= 1 << at
+    ;[x, y, rightX, rightY].forEach((value, at) => { if (Math.abs(value) > OFF) bits |= (value > 0 ? 1 : 2) << (20 + at * 2) })
+    if (bits === 0) continue
+    state.id ??= pad.id
+    state.held = (state.held * 31 + bits) | 0 || 1
   }
   if (state.lean) down.add(state.lean)
   return state
@@ -55,22 +64,31 @@ export function readPads(pads: readonly (Pad | null)[], lean?: Direction): PadSt
 export interface Press {
   input: PadInput
   repeat: boolean
+  /** Its key was faster and has done it already. */
+  done?: true
 }
 
 /** What is down in the first moments may still be from the game that the user left. */
 const SETTLE_MS = 150
 /** How long to wait for the next step while a direction is held. */
 const repeatAfter = (steps: number): number => (steps === 0 ? 400 : steps < 8 ? 110 : 55)
-/** The two ways that one press can take through Steam and through the browser are never this far apart. */
-const ECHO_MS = 100
-/** What Steam sends for a button that does the same here. */
-const SAME: Partial<Record<PadInput, string>> = { ...DIRECTIONS, a: 'Enter' }
+/** One press comes from the browser and through Steam. How much earlier the key can be, and how much later. */
+const EARLY_MS = 100
+const LATE_MS = 250
+/** What Steam's own layout for the desktop sends. */
+const STEAM: Record<PadInput, string> = { ...DIRECTIONS, a: 'Enter', b: ' ', x: 'PageUp', y: 'PageDown', menu: 'Escape', lb: 'Control', rb: 'Alt' }
+const STEAM_KEYS = new Set([...Object.values(STEAM), 'Tab'])
+/** The ones that do the same here as the button. */
+const SAME = new Set<PadInput>(['up', 'down', 'left', 'right', 'a'])
+/** How long a key or the mouse waits for the controller, before it takes over. */
+const WAIT_MS = 120
 
 /** Turns what is held into presses. */
 export class Presses {
   private readonly held = new Map<PadInput, { next: number; steps: number }>()
   private deafUntil = 0
-  private pressedAt = -Infinity
+  private state = 0
+  private touchedAt = -Infinity
   private readonly keys = new Map<string, number>()
 
   /** For when the window gets the focus. Whatever is held now does nothing until it is let go. */
@@ -79,17 +97,18 @@ export class Presses {
     this.deafUntil = now + SETTLE_MS
   }
 
-  step(down: ReadonlySet<PadInput>, now: number): Press[] {
+  /** `state`: everything held, as a number. */
+  step(down: ReadonlySet<PadInput>, now: number, state = down.size): Press[] {
+    if (state !== this.state) [this.state, this.touchedAt] = [state, now]
     for (const input of this.held.keys()) if (!down.has(input)) this.held.delete(input)
     const presses: Press[] = []
     for (const input of down) {
       const hold = this.held.get(input)
       if (!hold) {
-        this.pressedAt = now
         const deaf = now < this.deafUntil
         this.held.set(input, { next: deaf || !isDirection(input) ? Infinity : now + repeatAfter(0), steps: 0 })
-        const keyed = now - (this.keys.get(SAME[input] ?? '') ?? -Infinity) < ECHO_MS
-        if (!deaf && !keyed) presses.push({ input, repeat: false })
+        const done = SAME.has(input) && now - (this.keys.get(STEAM[input]) ?? -Infinity) < EARLY_MS
+        if (!deaf) presses.push({ input, repeat: false, ...(done && { done }) })
       } else if (now >= hold.next) {
         hold.next = now + repeatAfter(++hold.steps)
         presses.push({ input, repeat: true })
@@ -100,9 +119,43 @@ export class Presses {
 
   /** Whether a key is the same press once more. Steam turns a controller into keys on the desktop, and other programs still see the controller. */
   isEcho(key: string, now: number): boolean {
-    if (now - this.pressedAt < ECHO_MS) return true
+    // A held direction can repeat its key.
+    if (STEAM_KEYS.has(key) && (now - this.touchedAt < LATE_MS || [...this.held.keys()].some((input) => isDirection(input) && STEAM[input] === key))) return true
     this.keys.set(key, now)
     return false
+  }
+
+  /** Whether somebody holds the controller right now. The mouse can move with it. */
+  isBusy(now: number): boolean {
+    return this.state !== 0 || now - this.touchedAt < LATE_MS
+  }
+}
+
+/** Decides when a key or the mouse takes over from the controller. A trembling mouse does not, and neither does what Steam sends. */
+export class Takeover {
+  private at: number | undefined
+  private from = -Infinity
+  private way = 0
+
+  key(now: number): void {
+    this.at ??= now + WAIT_MS
+  }
+
+  /** Whether the mouse was moved on purpose. */
+  mouse(x: number, y: number, now: number): boolean {
+    if (now - this.from > 500) [this.from, this.way] = [now, 0]
+    this.way += Math.hypot(x, y)
+    return this.way > 24
+  }
+
+  /** The controller is in use after all. */
+  cancel(): void {
+    this.at = undefined
+    this.from = -Infinity
+  }
+
+  isDue(now: number): boolean {
+    return this.at !== undefined && now >= this.at
   }
 }
 
@@ -140,11 +193,9 @@ export function closest(from: Box, boxes: readonly Box[]): number {
   return far.indexOf(Math.min(...far))
 }
 
-export type Hint = [buttons: (PadButton | 'sides')[], does: string]
-type Names = Record<PadButton | 'sides', string>
-export const BUTTON_NAMES: Record<'xbox' | 'playstation', Names> = {
-  xbox: { a: 'A', b: 'B', x: 'X', y: 'Y', menu: 'Menu', lb: 'LB', rb: 'RB', sides: '◂ ▸' },
-  playstation: { a: '✕', b: '○', x: '□', y: '△', menu: 'Options', lb: 'L1', rb: 'R1', sides: '◂ ▸' }
-}
+export type PadFamily = 'xbox' | 'playstation'
+/** `move`: the D-pad. `sides`: only its left and right. `scroll`: the right stick. */
+export type HintKey = PadButton | 'move' | 'sides' | 'scroll'
+export type Hint = [buttons: HintKey[], does: string]
 /** 054c is the number of Sony. */
-export const padFamily = (id: string): keyof typeof BUTTON_NAMES => (/054c|playstation|dualshock|dualsense/i.test(id) ? 'playstation' : 'xbox')
+export const padFamily = (id: string): PadFamily => (/054c|playstation|dualshock|dualsense/i.test(id) ? 'playstation' : 'xbox')

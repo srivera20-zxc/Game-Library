@@ -43,8 +43,8 @@ export function Dialog({ title, children, confirm, cancel = 'Cancel', danger, wi
         <div className="dialog-actions">
           {aside}
           <span className="toolbar-gap" />
-          {!readOnly && <button type="button" className="button" onClick={onClose}>{cancel}</button>}
-          <button type="submit" className={`button ${danger ? 'danger' : 'primary'}`}>{confirm}</button>
+          {!readOnly && <button type="button" className="button" onClick={onClose}><span>{cancel}</span></button>}
+          <button type="submit" className={`button ${danger ? 'danger' : 'primary'}`}><span>{confirm}</span></button>
         </div>
       </form>
     </dialog>

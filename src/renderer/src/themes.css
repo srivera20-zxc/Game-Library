@@ -20,6 +20,8 @@
   --shine: rgb(255 255 255 / 0.48); --shine-soft: rgb(255 255 255 / 0.24);
   --shine-tilt: rgb(255 255 255 / 0.34); --shine-edge: #ffffff; --shine-halo: rgb(255 255 255 / 0.16);
   --cover: 14% 22%; --cover-text: 20% 86%;
+  --pad: #14171a; --pad-line: #9aa3ab; --pad-ink: #f4f6f7; --pad-on: #101315;
+  --pad-green: #6cc644; --pad-red: #ff6455; --pad-blue: #55a5ff; --pad-yellow: #f8c42e; --pad-pink: #f48bc9;
 }
 
 /* True black, so an OLED screen turns those pixels off. Crisp edges and a cyan accent. */
@@ -39,6 +41,8 @@
   --shine: rgb(255 255 255 / 0.48); --shine-soft: rgb(255 255 255 / 0.24);
   --shine-tilt: rgb(255 255 255 / 0.34); --shine-edge: #ffffff; --shine-halo: rgb(255 255 255 / 0.16);
   --cover: 16% 17%; --cover-text: 22% 86%;
+  --pad: #14171a; --pad-line: #9aa3ab; --pad-ink: #f4f6f7; --pad-on: #101315;
+  --pad-green: #6cc644; --pad-red: #ff6455; --pad-blue: #55a5ff; --pad-yellow: #f8c42e; --pad-pink: #f48bc9;
 }
 
 /* Deep navy with a clear sky-blue accent. */
@@ -58,6 +62,8 @@
   --shine: rgb(190 212 255 / 0.48); --shine-soft: rgb(190 212 255 / 0.24);
   --shine-tilt: rgb(190 212 255 / 0.34); --shine-edge: #ffffff; --shine-halo: rgb(190 212 255 / 0.16);
   --cover: 26% 24%; --cover-text: 34% 88%;
+  --pad: #14171a; --pad-line: #9aa3ab; --pad-ink: #f4f6f7; --pad-on: #101315;
+  --pad-green: #6cc644; --pad-red: #ff6455; --pad-blue: #55a5ff; --pad-yellow: #f8c42e; --pad-pink: #f48bc9;
 }
 
 /* Dark aubergine with an orchid accent. */
@@ -77,6 +83,8 @@
   --shine: rgb(246 220 255 / 0.48); --shine-soft: rgb(246 220 255 / 0.24);
   --shine-tilt: rgb(246 220 255 / 0.34); --shine-edge: #ffffff; --shine-halo: rgb(246 220 255 / 0.16);
   --cover: 22% 25%; --cover-text: 28% 88%;
+  --pad: #14171a; --pad-line: #9aa3ab; --pad-ink: #f4f6f7; --pad-on: #101315;
+  --pad-green: #6cc644; --pad-red: #ff6455; --pad-blue: #55a5ff; --pad-yellow: #f8c42e; --pad-pink: #f48bc9;
 }
 
 /* Warm brown, like a room lit by a fire, with an amber accent. */
@@ -96,6 +104,8 @@
   --shine: rgb(255 232 214 / 0.48); --shine-soft: rgb(255 232 214 / 0.24);
   --shine-tilt: rgb(255 232 214 / 0.34); --shine-edge: #ffffff; --shine-halo: rgb(255 232 214 / 0.16);
   --cover: 20% 24%; --cover-text: 28% 87%;
+  --pad: #14171a; --pad-line: #9aa3ab; --pad-ink: #f4f6f7; --pad-on: #101315;
+  --pad-green: #6cc644; --pad-red: #ff6455; --pad-blue: #55a5ff; --pad-yellow: #f8c42e; --pad-pink: #f48bc9;
 }
 
 /* White with cool grey panels. Raised controls are darker here, and what floats is white. */
@@ -115,6 +125,8 @@
   --shine: rgb(255 255 255 / 0.48); --shine-soft: rgb(255 255 255 / 0.24);
   --shine-tilt: rgb(255 255 255 / 0.34); --shine-edge: color-mix(in srgb, var(--accent), #ffffff 40%); --shine-halo: rgb(20 30 42 / 0.1);
   --cover: 28% 84%; --cover-text: 36% 24%;
+  --pad: #14171a; --pad-line: #59636e; --pad-ink: #f4f6f7; --pad-on: #101315;
+  --pad-green: #6cc644; --pad-red: #ff6455; --pad-blue: #55a5ff; --pad-yellow: #f8c42e; --pad-pink: #f48bc9;
 }
 
 /* Accents to choose instead of the theme's own. A light page needs darker ones. */

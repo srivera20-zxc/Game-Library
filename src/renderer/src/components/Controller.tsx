@@ -1,21 +1,20 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { BUTTON_NAMES, isDirection, padFamily, Presses, readPads, usablePad, type Hint, type Press } from '../controller'
-import { activate, back, catchUp, favourite, hints, isLost, move, openMenu, scrollBy, search, show, turn, unmark } from '../controller-focus'
+import { isDirection, padFamily, Presses, readPads, Takeover, usablePad, type Hint, type PadButton, type PadFamily, type Press } from '../controller'
+import { activate, back, catchUp, favourite, hints, isLost, marks, move, openMenu, scrollBy, search, show, turn, unmark } from '../controller-focus'
+import { PadIcon } from './PadIcon'
 import { MenuList, type Anchor, type MenuItem } from './Popup'
 
 /** Pixels in a second, with the stick all the way. */
 const SCROLL_SPEED = 2400
 /** What the app itself moves is back in place by then. */
 const LOST_MS = 120
-/** Steam moves the mouse with the right stick, also a little after it was let go. */
-const POINTING_MS = 200
-/** What Steam sends for the buttons. */
-const STEAM_KEYS = new Set(['Enter', ' ', 'Escape', 'Tab', 'Alt', 'PageUp', 'PageDown', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
 
 interface Shown {
-  family: ReturnType<typeof padFamily>
+  family: PadFamily
   list: Hint[]
+  /** Things that get the icon of their button. */
+  marked: [PadButton, HTMLElement][]
 }
 
 /** After the first read, Chromium starts again by itself whenever the page comes into view, also behind a game. The last listener that goes ends it. */
@@ -25,12 +24,16 @@ const quiet = () => {
   window.removeEventListener('gamepadconnected', quiet)
 }
 
+const isSame = (a: Shown, b: Shown) =>
+  a.family === b.family && JSON.stringify(a.list) === JSON.stringify(b.list) && a.marked.length === b.marked.length && a.marked.every(([button, on], at) => button === b.marked[at]![0] && on === b.marked[at]![1])
+
 /**
  * Listens to the controller while this window is in front.
  * Chromium reads controllers 250 times a second as long as a page listens for one, also behind a game, so without the focus nothing here listens.
  */
 function followController(onHints: (shown: Shown | undefined) => void, onChoose: (select: HTMLSelectElement) => void): () => void {
   const presses = new Presses()
+  const takeover = new Takeover()
   const { dataset } = document.documentElement
   let listening: AbortController | undefined
   let frame = 0
@@ -38,10 +41,10 @@ function followController(onHints: (shown: Shown | undefined) => void, onChoose:
   let lean: ReturnType<typeof readPads>['lean']
   /** The controller was used last, not the mouse or the keyboard. */
   let inUse = false
-  let pointedAt = -Infinity
+  let family: PadFamily | undefined
   let lostAt: number | undefined
   let scrolling = false
-  let shown = ''
+  let shown: Shown | undefined
   let stale = false
 
   const use = (on: boolean) => {
@@ -53,18 +56,21 @@ function followController(onHints: (shown: Shown | undefined) => void, onChoose:
       stale = true
     } else {
       delete dataset.controller
-      shown = ''
+      shown = undefined
       onHints(undefined)
     }
   }
-  const act = ({ input, repeat }: Press) => {
+  const act = ({ input, repeat, done }: Press) => {
+    takeover.cancel()
     if (!inUse) {
       if (repeat) return
+      const marked = document.activeElement?.matches(':focus-visible')
       use(true)
       // Nobody can see yet what these would be for.
-      if (isDirection(input) || input === 'a' || input === 'x' || input === 'menu') return
+      if (!marked && (isDirection(input) || input === 'a' || input === 'x' || input === 'menu')) return
     }
     stale = true
+    if (done) return
     if (isDirection(input)) return move(input, repeat)
     switch (input) {
       case 'a': return activate(onChoose)
@@ -87,15 +93,20 @@ function followController(onHints: (shown: Shown | undefined) => void, onChoose:
     // A frame after what changed it, when React has drawn that.
     if (stale && inUse) {
       stale = false
-      const next: Shown = { family: padFamily(pad.id), list: hints() }
-      const text = JSON.stringify(next)
-      if (text !== shown) onHints(next)
-      shown = text
+      const next: Shown = { family: family ?? padFamily(pad.id), list: hints(), marked: marks() }
+      if (!shown || !isSame(shown, next)) onHints(shown = next)
     }
     const state = readPads(pads, lean)
     lean = state.lean
-    if (state.pointing) pointedAt = now
-    presses.step(state.down, now).forEach(act)
+    if (state.id !== undefined && padFamily(state.id) !== family) {
+      family = padFamily(state.id)
+      stale = true
+    }
+    presses.step(state.down, now, state.held).forEach(act)
+    if (inUse && takeover.isDue(now)) {
+      takeover.cancel()
+      if (!presses.isBusy(now)) use(false)
+    }
     if (state.scroll !== 0) {
       use(true)
       scrollBy((state.scroll * SCROLL_SPEED * passed) / 1000)
@@ -139,15 +150,16 @@ function followController(onHints: (shown: Shown | undefined) => void, onChoose:
     if (!frame || !event.isTrusted) return
     // The key can be faster than the next frame.
     read()
-    if (!presses.isEcho(event.key, performance.now())) use(false)
-    else if (STEAM_KEYS.has(event.key)) {
-      event.preventDefault()
-      event.stopImmediatePropagation()
-    }
+    const now = performance.now()
+    // Steam's key can also be a moment faster than the controller.
+    if (!presses.isEcho(event.key, now)) return takeover.key(now)
+    event.preventDefault()
+    event.stopImmediatePropagation()
   }, options)
   const onMouse = ({ type, movementX, movementY }: MouseEvent) => {
-    // The page can move under a mouse that lies still.
-    if (!inUse || (type === 'mousemove' && ((movementX === 0 && movementY === 0) || performance.now() - pointedAt < POINTING_MS))) return
+    // Steam moves the mouse with a stick, and clicks with a trigger.
+    if (!inUse || presses.isBusy(performance.now())) return
+    if (type === 'mousemove' && !takeover.mouse(movementX, movementY, performance.now())) return
     use(false)
     if (type === 'mousemove') unmark()
   }
@@ -183,14 +195,15 @@ export function Controller() {
     }))
   })), [])
 
-  const names = shown && BUTTON_NAMES[shown.family]
   return (
     <>
-      {names && (
+      {shown && (
         <div className="pad-hints" aria-hidden="true">
-          {shown.list.map(([buttons, does]) => <span key={does}>{buttons.map((button) => <kbd key={button}>{names[button]}</kbd>)}{does}</span>)}
+          {shown.list.map(([buttons, does]) => <span key={does}>{buttons.map((button) => <PadIcon key={button} button={button} family={shown.family} />)}{does}</span>)}
         </div>
       )}
+      {/* From here, so that the rest of the app draws nothing more while no controller is in use. */}
+      {shown?.marked.map(([button, on]) => createPortal(<PadIcon button={button} family={shown.family} />, on, button))}
       {choice && createPortal(
         <MenuList
           label={choice.select.ariaLabel ?? choice.select.labels[0]?.textContent ?? 'Choices'}

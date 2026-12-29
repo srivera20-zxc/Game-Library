@@ -419,10 +419,42 @@ input[role='switch']:disabled { opacity: 0.45; }
 
 /* With a game controller. The row is there only while it is in use. */
 .app:has(> .pad-hints) { grid-template-rows: minmax(0, 1fr) auto; }
-.app:has(> .pad-hints) .toasts { bottom: 52px; }
-.app:has(> .pad-hints):has(.selection-bar) .toasts { bottom: 108px; }
-.pad-hints { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: var(--space-5); height: 32px; padding: 0 var(--space-5); overflow: hidden; background: var(--surface); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--small); line-height: 31px; white-space: nowrap; }
-.pad-hints kbd { display: inline-block; min-width: 20px; margin-right: 6px; padding: 0 5px; border-radius: 10px; background: var(--raised); color: var(--text); font: inherit; font-weight: 600; line-height: 20px; text-align: center; }
+.app:has(> .pad-hints) .toasts { bottom: 76px; }
+.app:has(> .pad-hints):has(.selection-bar) .toasts { bottom: 128px; }
+.pad-hints { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-5); height: 52px; padding: 0 var(--space-5); overflow: hidden; background: var(--surface); border-top: 1px solid var(--line); font-size: var(--large); font-weight: 600; white-space: nowrap; }
+.pad-hints span { display: flex; align-items: center; gap: var(--space-2); }
+.pad-hints .pad-icon { height: 30px; }
+/* A dialog darkens the rest, but not the row. */
+:has(> .app > .pad-hints) dialog::backdrop { bottom: 52px; }
+/* What moves is on the left, what presses on the right. */
+.pad-hints span:not(:has([data-button='move'], [data-button='scroll'])) { order: 1; }
+.pad-hints::before { content: ''; order: 1; flex: 1; margin-right: calc(-1 * var(--space-5)); }
+.pad-icon { flex: none; height: 22px; fill: none; stroke: var(--pad-ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.pad-shell { fill: var(--pad); stroke: var(--pad-line); stroke-width: 1.2; }
+.pad-print { stroke: var(--pad-line); stroke-width: 1.6; }
+.pad-small { stroke-width: 1.6; }
+.pad-icon[data-family='xbox']:is([data-button='a'], [data-button='b'], [data-button='x'], [data-button='y']) { stroke: var(--pad-on); stroke-width: 2.2; }
+[data-family='xbox'][data-button='a'] .pad-shell { fill: var(--pad-green); }
+[data-family='xbox'][data-button='b'] .pad-shell { fill: var(--pad-red); }
+[data-family='xbox'][data-button='x'] .pad-shell { fill: var(--pad-blue); }
+[data-family='xbox'][data-button='y'] .pad-shell { fill: var(--pad-yellow); }
+[data-family='playstation'][data-button='a'] { stroke: var(--pad-blue); }
+[data-family='playstation'][data-button='b'] { stroke: var(--pad-red); }
+[data-family='playstation'][data-button='x'] { stroke: var(--pad-pink); }
+[data-family='playstation'][data-button='y'] { stroke: var(--pad-green); }
+/* On the things themselves. They lie over or beside them, so that nothing moves. */
+:is(.favourite, .details-close, .button, .search, .nav-item) > .pad-icon { position: absolute; }
+:is(.details-main, .square, .nav-item, .list-row .favourite, .dialog-actions .button):has(> .pad-icon) { position: relative; }
+.favourite > .pad-icon { top: 5px; right: calc(100% + 4px); }
+.details-close > .pad-icon { top: 3px; right: calc(100% + 4px); }
+.details-main > .pad-icon { right: 8px; }
+.details-main > .pad-icon .pad-shell { stroke: var(--pad-on); }
+:is(.square, .dialog-actions .button) > .pad-icon { top: -13px; left: calc(50% - 11px); }
+.search > .pad-icon { top: 6px; right: 8px; }
+.search:has(> .pad-icon) kbd { display: none; }
+.search:has(> .icon-button) > .pad-icon { right: 36px; }
+.nav-item > .pad-icon { left: 6px; }
+.nav-item:has(> .pad-icon) > .icon { visibility: hidden; }
 [data-controller] :focus-visible { outline-width: 3px; scroll-margin-block: 72px; }
 [data-controller] .tile:focus-visible { scroll-margin-block: 20px; }
 [data-controller] .row.list-row:focus-visible { scroll-margin-block: 40px 0; }
