@@ -12,7 +12,8 @@ export const CHANGELOG: Release[] = [
       'A game’s details show when it was released. The date comes from Steam, so games that are not there have none.',
       'Focus mode can be turned off for single games. Right-click an installed game, or open its details.',
       'HDR turns off sooner after a game closes: about 2 to 3 seconds with Steam, and up to 8 seconds with other stores.',
-      'Fix: in focus mode, a thin line of the background showed around the apps that stay visible.'
+      'Fix: in focus mode, a thin line of the background showed around the apps that stay visible.',
+      'Fix: in focus mode, videos froze or went black in an app that stays visible when its window was maximised or full screen.'
     ]
   },
   {

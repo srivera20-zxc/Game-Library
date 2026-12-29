@@ -25,6 +25,21 @@ const without = (box: Box, hole: Box): Box[] => {
 
 export const cut = (boxes: Box[], holes: Box[]): Box[] => holes.reduce((left, hole) => left.flatMap((box) => without(box, hole)), boxes)
 
+/** Further right and down than any monitor can be. */
+const NOWHERE = 40_000
+
+/**
+ * The black of a monitor around the open places.
+ * Apps made with Chromium stop drawing, videos too, under a window whose shape is a single rectangle, also where that leaves them open. Around a maximised app only a strip
+ * is left, which is one. Around an app as large as the monitor nothing is left, and Electron takes that for no shape, so all would be black.
+ * Two boxes far outside the window show nowhere, and keep the shape from ever being one rectangle. Without open places it may be one, so that hidden apps rest.
+ */
+export function blackAround({ width, height }: { width: number; height: number }, holes: Box[]): Box[] {
+  const all: Box = { x: 0, y: 0, width, height }
+  if (holes.length === 0) return [all]
+  return [...cut([all], holes), ...[0, 2].map((step) => ({ x: NOWHERE + step, y: NOWHERE + step, width: 1, height: 1 }))]
+}
+
 /** The window line by line where its corners are round, so that nothing behind them shows. */
 function rounded({ x, y, width, height }: Box): Box[] {
   if (width <= 2 * RADIUS || height <= 2 * RADIUS) return [{ x, y, width, height }]

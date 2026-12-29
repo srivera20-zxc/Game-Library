@@ -1,6 +1,6 @@
 import { BaseWindow, screen } from 'electron'
 import type { FocusOptions } from './focus'
-import { cut } from './focus-holes'
+import { blackAround } from './focus-holes'
 import type { Box } from './overlay/place'
 
 export const focusScreen: FocusOptions['screen'] = {
@@ -43,8 +43,7 @@ export const coverMonitor: FocusOptions['cover'] = ({ bounds }, { holes, fade })
   window.setAlwaysOnTop(true, 'screen-saver')
   // On a display with another scale, Windows applies the size only once the window is there.
   window.setBounds(bounds)
-  const all: Box = { x: 0, y: 0, width: bounds.width, height: bounds.height }
-  const open = (at: Box[]): void => { if (!window.isDestroyed()) window.setShape(at.length > 0 ? cut([all], at) : [all]) }
+  const open = (at: Box[]): void => { if (!window.isDestroyed()) window.setShape(blackAround(bounds, at)) }
   if (holes.length > 0) open(holes)
   if (fade) window.setOpacity(0)
   window.showInactive()
