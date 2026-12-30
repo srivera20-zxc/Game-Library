@@ -11,6 +11,7 @@ import type { GameAnswer, LayoutConfig, OverlayConfig, OverlayLayout, OverlaySta
 import type { SourceCheck, SourceFix } from './sources'
 import type { Extras, InsideResult, PlaceChoice, RestorePlanResult, SavesChange, SavesLink, SavesState } from './saves'
 import type { IfChanged, ModAnswer, ModChange, ModLink, ModPickResult, ModPlanResult, ModsState } from './mods'
+import type { PriceHistory } from './price-history'
 import type { StorageState } from './storage'
 import type { CoverEffect } from './covers'
 import type { Accent, ThemeChoice } from './themes'
@@ -445,6 +446,13 @@ export interface LibraryApi extends AutomationsApi {
   findPrices(title: string): Promise<Found<FoundGames>>
   /** What every shop asks for one game. */
   comparePrices(game: GameNumbers): Promise<Found<Comparison>>
+  /** What the game cost before. Asks IsThereAnyDeal only when the user has a key. */
+  findHistory(game: GameNumbers & { title: string }): Promise<Found<PriceHistory>>
+  /** The key for IsThereAnyDeal goes to the main process and is never returned. */
+  setPriceKey(key: string): Promise<Result>
+  removePriceKey(): Promise<Result>
+  /** Forgets the prices that the app saw itself. */
+  clearSeenPrices(): Promise<Result>
   /** Opens a shop or a source in the user's browser. The main process builds the address. */
   openDealLink(link: DealLink): Promise<Result>
   changeWishlist(change: WishChange): Promise<Result>

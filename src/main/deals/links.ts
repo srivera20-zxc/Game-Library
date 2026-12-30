@@ -17,6 +17,10 @@ export function linkAddress(link: DealLink): string | undefined {
       return 'https://www.xbox.com/xbox-game-pass/pc-game-pass'
     case 'rates':
       return 'https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html'
+    case 'itad':
+      return 'https://isthereanydeal.com/'
+    case 'itadKeys':
+      return 'https://isthereanydeal.com/apps/my/'
     default:
       return undefined
   }

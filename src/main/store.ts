@@ -7,6 +7,8 @@ import { isCoverEffect } from '../shared/covers'
 import { isAccent, isThemeChoice } from '../shared/themes'
 import type { Access, InstalledGame, LibraryGame, Settings, StoreId, SyncedStore } from '../shared/types'
 import { parseDealSettings } from '../shared/deals'
+import { noPrices, parseSeen, type SeenPrices } from './deals/history'
+import { parseCharts, type SavedCharts } from './deals/itad'
 import { parseSavedAnswers, type SavedAnswers } from './deals/service'
 import { emptyWishlist, parseWishlist, type SavedWishlist } from './deals/wishlist'
 import type { AddedGame } from './added/added-games'
@@ -178,6 +180,10 @@ export interface AppStore {
   wishlist: JsonFile<SavedWishlist>
   /** Answers about prices. Losing them only means asking again. */
   deals: JsonFile<SavedAnswers>
+  /** Prices that the app saw itself. */
+  seenPrices: JsonFile<SeenPrices>
+  /** Answers of IsThereAnyDeal. */
+  priceCharts: JsonFile<SavedCharts>
   /** How large folders are that their store gives no size for. */
   storageSizes: JsonFile<SavedMeasures>
   /** Which mods the app has put into games, and what was there before. */
@@ -229,6 +235,8 @@ export function openStore(directory: string): AppStore {
   const window = new JsonFile<WindowState | null>(join(directory, 'window.json'), parseWindowState, () => null, 'the window position')
   const wishlist = new JsonFile<SavedWishlist>(join(directory, 'wishlist.json'), parseWishlist, emptyWishlist, 'your wishlist')
   const deals = new JsonFile<SavedAnswers>(join(directory, 'deals.json'), parseSavedAnswers, () => ({}), 'prices')
+  const seenPrices = new JsonFile<SeenPrices>(join(directory, 'price-history.json'), parseSeen, noPrices, 'the prices that this app saw')
+  const priceCharts = new JsonFile<SavedCharts>(join(directory, 'price-charts.json'), parseCharts, () => ({}), 'price charts')
   const storageSizes = new JsonFile<SavedMeasures>(join(directory, 'storage-sizes.json'), parseSavedMeasures, () => ({}), 'measured folders')
   const mods = new JsonFile<SavedMods>(join(directory, 'mods.json'), parseSavedMods, () => ({}), 'your mods')
   const saves = new JsonFile<SavedSaves>(join(directory, 'saves.json'), parseSaves, emptySaves, 'the choices for backups of your saves')
@@ -249,6 +257,8 @@ export function openStore(directory: string): AppStore {
     overlayGames,
     wishlist,
     deals,
+    seenPrices,
+    priceCharts,
     storageSizes,
     mods,
     saves,
@@ -256,8 +266,8 @@ export function openStore(directory: string): AppStore {
     automations,
     window,
     isFirstRun: async () => !(await Promise.all(userFiles.map((file) => file.exists()))).includes(true),
-    notices: () => [...userFiles, playtime, overlayGames, wishlist, mods, saves, emulators, automations].flatMap((file) => file.notice ?? []),
-    flush: async () => void (await Promise.all([...userFiles, gamePass, xboxSizes, steamLookups, steamLengths, hdr, playtime, overlayGames, wishlist, deals, storageSizes, mods, saves, emulators, automations, window].map((file) => file.flush())))
+    notices: () => [...userFiles, playtime, overlayGames, wishlist, seenPrices, mods, saves, emulators, automations].flatMap((file) => file.notice ?? []),
+    flush: async () => void (await Promise.all([...userFiles, gamePass, xboxSizes, steamLookups, steamLengths, hdr, playtime, overlayGames, wishlist, deals, seenPrices, priceCharts, storageSizes, mods, saves, emulators, automations, window].map((file) => file.flush())))
   }
 }
 

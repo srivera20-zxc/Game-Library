@@ -262,8 +262,8 @@ export function createMock(): LibraryApi {
     return OK
   }
 
-  const prices = mockDeals(query.get('deals'))
-  if (!fresh) snapshot = { ...snapshot, wishlist: mockWishlist(query.get('deals')), deals: { rates: SAMPLE_RATES } }
+  const prices = mockDeals(query.get('deals'), () => snapshot.deals?.priceKey === 'connected')
+  if (!fresh) snapshot = { ...snapshot, wishlist: mockWishlist(query.get('deals')), deals: { rates: SAMPLE_RATES, priceKey: query.has('pricekey') ? 'connected' : 'none', seenGames: 12 } }
   const emulators = mockEmulators(query.get('emulators'), () => snapshot, update)
   snapshot = emulators.first(snapshot)
   const automations = mockAutomations(query.get('automations'), () => snapshot, update, (id) => void change({ ok: true, data: dropAutomation(mine, id) }))
@@ -277,6 +277,20 @@ export function createMock(): LibraryApi {
     ...mockMods(query.get('mods'), () => snapshot, update),
     ...mockSaves(query.get('saves'), () => snapshot, update),
     ...automations.api,
+    async setPriceKey(key) {
+      await wait(400)
+      if (key.length < 16) return { ok: false, error: 'IsThereAnyDeal did not accept this key. Check it and try again.' }
+      update({ deals: { ...snapshot.deals, priceKey: 'connected' } })
+      return OK
+    },
+    async removePriceKey() {
+      update({ deals: { ...snapshot.deals, priceKey: 'none' } })
+      return OK
+    },
+    async clearSeenPrices() {
+      update({ deals: { ...snapshot.deals, seenGames: 0 } })
+      return OK
+    },
     async openDealLink() {
       return OK
     },

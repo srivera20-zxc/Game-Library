@@ -7,9 +7,10 @@ import { AppLibrary } from './app-library'
 import { Automations } from './automations/automations'
 import { createHosts } from './automations/command'
 import { createFinder, createStarter } from './automations/start'
-import { createSteamAccount, createStoreAccounts } from './auth'
+import { openPriceKey, createSteamAccount, createStoreAccounts } from './auth'
 import { steamIdFromActiveUser } from './auth/steam'
 import { Deals } from './deals/deals'
+import { PriceSource } from './deals/itad'
 import { Services } from './deals/service'
 import { DlssManager } from './dlss-manager'
 import { Emulators } from './emulators/emulators'
@@ -265,9 +266,12 @@ async function start(): Promise<void> {
         }
       })
     : undefined
+  const services = new Services({ system: realSystem, userAgent: `GameLibrary/${app.getVersion()}`, cache: store.deals, online: () => net.isOnline(), now: Date.now })
   const deals = await Deals.open({
-    services: new Services({ system: realSystem, userAgent: `GameLibrary/${app.getVersion()}`, cache: store.deals, online: () => net.isOnline(), now: Date.now }),
+    services,
     file: store.wishlist,
+    seenFile: store.seenPrices,
+    source: new PriceSource({ services, file: openPriceKey(directory), cache: store.priceCharts, now: Date.now, onChange: () => library.refresh() }),
     settings: () => library.currentSettings,
     publicTitles: () => library.games.filter(({ access }) => access === 'gamepass').map(({ title }) => title),
     steamId: () => readRegistry(realSystem.run, 'HKCU\\Software\\Valve\\Steam\\ActiveProcess', 'ActiveUser').then(steamIdFromActiveUser, () => undefined),

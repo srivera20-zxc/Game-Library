@@ -10,7 +10,7 @@ export type DealLink =
   | { to: 'steam'; appId: string }
   | { to: (typeof FIXED_PAGES)[number] }
 
-export const FIXED_PAGES = ['cheapshark', 'gamerpower', 'gamepass', 'rates'] as const
+export const FIXED_PAGES = ['cheapshark', 'gamerpower', 'gamepass', 'rates', 'itad', 'itadKeys'] as const
 
 /** What the user chose in the settings of the Deals tab. */
 export interface DealSettings {
@@ -18,13 +18,16 @@ export interface DealSettings {
   market?: string
   /** Prices in US dollars are also worked out in this currency. Missing: they stay as the stores give them. */
   currency?: string
+  /** Keep the prices that the app comes across, for the price history. Missing means yes. */
+  keepPrices?: false
 }
 
 export function parseDealSettings(value: unknown): DealSettings {
-  const { market, currency } = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
+  const { market, currency, keepPrices } = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
   return {
     ...(typeof market === 'string' && /^[A-Z]{2}$/.test(market) && { market }),
-    ...(typeof currency === 'string' && CURRENCIES.includes(currency) && { currency })
+    ...(typeof currency === 'string' && CURRENCIES.includes(currency) && { currency }),
+    ...(keepPrices === false && { keepPrices })
   }
 }
 
@@ -43,6 +46,10 @@ export interface DealsState {
   rates?: Rates
   /** Why there are none. */
   ratesProblem?: string
+  /** Whether there is a key for IsThereAnyDeal. The key itself never leaves the main process. */
+  priceKey?: 'none' | 'connected' | 'expired'
+  /** How many games have prices that the app saw itself. */
+  seenGames?: number
 }
 
 export interface Shop {

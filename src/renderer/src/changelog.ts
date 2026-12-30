@@ -14,6 +14,7 @@ export const CHANGELOG: Release[] = [
       'Deals also shows games that are free for now, with the day they end.',
       'The search for prices understands typing errors, missing words, another order, and short forms such as gta 5, re4 or bg3.',
       'Compare prices: search for any game to see what each store asks and the lowest price it ever had. It is also in the details of a Game Pass game that you do not have.',
+      'Price history: the prices of a game now have a chart, with the lowest price, the average of a year and how today compares. The app keeps the prices that it sees for your wishlist and the games you open. With your own free key for IsThereAnyDeal, you see every store over the years.',
       'Wishlist: select the heart on a game to follow its price, and set what you would pay. The Deals tab counts the ones with a good price. You can also bring in your Steam wishlist.',
       'Deals has its own Settings, next to the wishlist: choose the region for prices and a currency. Prices that are worked out from US dollars have the sign ≈ and show what the store asks.',
       'New: Storage, in its own tab. See how full each drive is, how much the games of each store take, and all installed games by size.',

@@ -26,6 +26,7 @@ import type { AddedGames } from './added/added-games'
 import { runAction, type ActionSystem } from './actions'
 import { MARKETS } from '../shared/markets'
 import type { AuthStatus, SteamKeyController, StoreAccountController } from './auth-contract'
+import type { PriceHistory } from '../shared/price-history'
 import { dealMarket } from '../shared/deals'
 import type { Comparison, DealLink, DealPage, DealQuery, Found, FoundGames, FreeGame, GameNumbers, WishChange } from '../shared/deals'
 import type { Deals } from './deals/deals'
@@ -81,7 +82,7 @@ export interface AppLibraryOptions {
   overlay?: Pick<Overlay, 'state' | 'show' | 'preview' | 'changePreview' | 'close'>
   overlayGames?: Pick<OverlayGames, 'answer'>
   focus?: { readonly problem?: string }
-  deals?: Pick<Deals, 'state' | 'settingsChanged' | 'wishlist' | 'findDeals' | 'findFreeGames' | 'findGames' | 'compare' | 'openLink' | 'changeWishlist' | 'refresh' | 'importFromSteam' | 'close'>
+  deals?: Pick<Deals, 'findHistory' | 'setPriceKey' | 'removePriceKey' | 'clearSeenPrices' | 'state' | 'settingsChanged' | 'wishlist' | 'findDeals' | 'findFreeGames' | 'findGames' | 'compare' | 'openLink' | 'changeWishlist' | 'refresh' | 'importFromSteam' | 'close'>
   storage?: Pick<Storage, 'state' | 'check' | 'measure' | 'findLeftovers' | 'openLeftover' | 'removeLeftovers' | 'close'>
   mods?: Pick<Mods, 'state' | 'check' | 'pick' | 'plan' | 'add' | 'drop' | 'change' | 'openLink' | 'close'>
   saves?: Pick<Saves, 'state' | 'check' | 'backUpNow' | 'stop' | 'change' | 'pickPlace' | 'pickFolder' | 'addFile' | 'remove' | 'inside' | 'planRestore' | 'pickRestorePlace' | 'restore' | 'openLink' | 'beforePlay' | 'close'>
@@ -420,6 +421,22 @@ export class AppLibrary implements LibraryApi {
 
   async comparePrices(game: GameNumbers): Promise<Found<Comparison>> {
     return this.options.deals?.compare(game) ?? NO_DEALS
+  }
+
+  async findHistory(game: GameNumbers & { title: string }): Promise<Found<PriceHistory>> {
+    return this.options.deals?.findHistory(game) ?? NO_DEALS
+  }
+
+  async setPriceKey(key: string): Promise<Result> {
+    return this.options.deals?.setPriceKey(key) ?? NO_DEALS
+  }
+
+  async removePriceKey(): Promise<Result> {
+    return this.options.deals?.removePriceKey() ?? NO_DEALS
+  }
+
+  async clearSeenPrices(): Promise<Result> {
+    return this.options.deals?.clearSeenPrices() ?? NO_DEALS
   }
 
   async openDealLink(link: DealLink): Promise<Result> {

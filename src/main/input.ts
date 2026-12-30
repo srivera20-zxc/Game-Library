@@ -1,4 +1,5 @@
 import { DEAL_SORTS, DISCOUNTS, FIXED_PAGES, parseDealSettings, isDealId, isGameNumber, isPageName, isWishId, TOP_PRICES, type DealLink, type DealQuery, type DealSort, type GameNumbers, type WishChange } from '../shared/deals'
+import { isPriceKey } from './deals/itad'
 import { parsePricedGame, parseTarget } from './deals/wishlist'
 import { parseCollection, parseCollectionName } from '../shared/collections'
 import { MAX_FOCUS_APPS, parseFocusApps } from '../shared/focus'
@@ -125,9 +126,9 @@ export function readSettingsPatch(value: unknown): Partial<Settings> {
     patch.market = upper
   }
   if (deals !== undefined) {
-    const fields = Object.entries(readFields(deals, ['market', 'currency'])).filter(([, one]) => one !== undefined)
+    const fields = Object.entries(readFields(deals, ['market', 'currency', 'keepPrices'])).filter(([, one]) => one !== undefined)
     patch.deals = parseDealSettings(deals)
-    if (Object.keys(patch.deals).length !== fields.length) throw new InvalidInput('That region or currency is not known.')
+    if (Object.keys(patch.deals).length !== fields.length) throw new InvalidInput('That choice for prices is not known.')
   }
   if (language !== undefined) {
     const lower = typeof language === 'string' ? language.toLowerCase() : language
@@ -194,6 +195,18 @@ export function readGameNumbers(value: unknown): GameNumbers {
   const ids = [gameId, steamAppId].filter((id) => id !== undefined)
   if (ids.length === 0 || !ids.every(isGameNumber)) throw new InvalidInput('Unknown game.')
   return { ...(isGameNumber(gameId) && { gameId }), ...(isGameNumber(steamAppId) && { steamAppId }) }
+}
+
+export function readTitledGame(value: unknown): GameNumbers & { title: string } {
+  const { title, ...numbers } = readFields(value, ['gameId', 'steamAppId', 'title'])
+  // Names in stores can be longer than the ones that the user types.
+  return { ...readGameNumbers(numbers), title: readTitle(typeof title === 'string' ? title.slice(0, 120) : title) }
+}
+
+export function readPriceKey(value: unknown): string {
+  const key = typeof value === 'string' ? value.trim() : ''
+  if (!isPriceKey(key)) throw new InvalidInput('That does not look like a key of IsThereAnyDeal. Copy the API key from the page of your app there.')
+  return key
 }
 
 /** The address is built from this later, and checked once more there. */
