@@ -13,6 +13,9 @@ export function Standing({ row, now }: { row: GameRow; now: number }) {
   return <span className="save-standing" data-standing={row.standing} title={text}>{icon && <Icon name={icon} />}<span>{text}</span></span>
 }
 
+/** Without its file, nobody knows whether a backup in the cloud has a note. */
+export const noteAction = ({ note, files }: Pick<Backup, 'note' | 'files'>): string => (files === undefined ? 'Add or change the note' : note ? 'Change the note' : 'Add a note')
+
 interface BackupProps {
   backup: Backup
   now: number
@@ -46,6 +49,7 @@ export function BackupRow({ backup, now, title, chosen, onChoose, busy, api, run
       <Menu label={`More for the backup of ${name}`} items={[
         ...(damaged ? [] : [{ label: 'Look inside', icon: 'search' as const, onSelect: () => onAsk({ kind: 'inside', backup }) }]),
         ...(damaged ? [] : [{ label: pinned ? 'Do not keep for good' : 'Keep for good', icon: 'star' as const, onSelect: () => void run('saves', () => api.changeSaves({ do: 'pin', backup: id, on: !pinned })) }]),
+        ...(damaged ? [] : [{ label: noteAction(backup), icon: 'edit' as const, onSelect: () => onAsk({ kind: 'editNote', backup }) }]),
         ...(onGame ? [{ label: 'All backups of this game', icon: 'list' as const, onSelect: onGame }] : []),
         { label: 'Show the file', icon: 'folder', onSelect: () => void run('savesLink', () => api.openSavesLink({ to: 'backup', id })) },
         { label: 'Delete', icon: 'trash', onSelect: () => onAsk({ kind: 'delete', backups: [backup] }) }

@@ -52,13 +52,31 @@ export class ZipWriter {
     } finally {
       read.destroy()
     }
+    await this.close(label, start, to, { method: packs ? 8 : 0, crc, bytes }, mtime)
+    return { bytes, hash: hash.digest('hex') }
+  }
+
+  /** Takes over content that is packed already, as it is in another .zip file. */
+  async copy(name: string, source: AsyncIterable<Buffer>, facts: { method: number; crc: number; bytes: number }, mtime: number): Promise<void> {
+    const label = Buffer.from(name)
+    const start = this.at
+    let to = start + 30 + label.length
+    for await (const chunk of source) {
+      await this.write(chunk, to)
+      to += chunk.length
+    }
+    await this.close(label, start, to, facts, mtime)
+  }
+
+  /** Writes what goes before the content of a file, once that is known, and keeps it for the list. */
+  private async close(label: Buffer, start: number, to: number, { method, crc, bytes }: { method: number; crc: number; bytes: number }, mtime: number): Promise<void> {
     const packed = to - start - 30 - label.length
     if (to > 0xfffffff0) throw new Error('too large for a backup')
     // Both lists have these fields one after the other.
     const facts = Buffer.alloc(26)
     facts.writeUInt16LE(VERSION, 0)
     facts.writeUInt16LE(UTF8, 2)
-    facts.writeUInt16LE(packs ? 8 : 0, 4)
+    facts.writeUInt16LE(method, 4)
     facts.writeUInt32LE(dosTime(mtime), 6)
     facts.writeUInt32LE(crc, 10)
     facts.writeUInt32LE(packed, 14)
@@ -73,7 +91,6 @@ export class ZipWriter {
     rest.writeUInt32LE(start, 10)
     this.list.push(entry, facts, rest, label)
     this.at = to
-    return { bytes, hash: hash.digest('hex') }
   }
 
   async finish(): Promise<void> {

@@ -2,6 +2,7 @@ import { LENGTHS, LIMITS, PLAYERS, VR } from '../../shared/collections'
 import { FIRST_FILTERS, parseDealFilters, type DealFilters } from './deals'
 import { STORE_IDS } from './format'
 import { FIXED_VIEWS, naturalSort, NO_FILTERS, PLAYTIMES, SORT_KEYS, type Filters, type SavedFilters, type Sort, type View } from './library'
+import { FIRST_SORTS, parseSaveSorts, type SaveSorts } from './saves'
 import { TILE_SCALES, USUAL_SCALE } from './windowing'
 
 export interface Prefs {
@@ -18,6 +19,8 @@ export interface Prefs {
   folds: Record<string, boolean>
   /** On the Deals page. */
   deals: DealFilters
+  /** On the Saves page. */
+  saveSorts: SaveSorts
   steamHintDismissed: boolean
   /** Whether the user has seen that things were moved to Tools and extras. */
   extrasHintDismissed: boolean
@@ -34,6 +37,7 @@ export const DEFAULT_PREFS: Prefs = {
   filters: {},
   folds: {},
   deals: FIRST_FILTERS,
+  saveSorts: FIRST_SORTS,
   steamHintDismissed: false,
   extrasHintDismissed: false
 }
@@ -116,6 +120,7 @@ export function parsePrefs(text: string | null): Prefs {
     filters: parseFilters(saved.filters),
     folds: isRecord(saved.folds) ? Object.fromEntries(Object.entries(saved.folds).filter((one): one is [string, boolean] => /^(side|settings|store|overlay):[a-z]+$/.test(one[0]) && typeof one[1] === 'boolean')) : {},
     deals: parseDealFilters(saved.deals),
+    saveSorts: parseSaveSorts(saved.saveSorts),
     steamHintDismissed: saved.steamHintDismissed === true,
     extrasHintDismissed: saved.extrasHintDismissed === true,
     seenNews: typeof saved.seenNews === 'string' ? saved.seenNews : ''

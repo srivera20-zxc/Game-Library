@@ -5,7 +5,7 @@ import type { Game } from '../../shared/types'
 import { makeFiles } from '../providers/testing'
 import { findPlaces, indexHomes } from './finder'
 import { fromPortable, portable, type Homes } from './homes'
-import { readSavesChange, readSavesLink } from './input'
+import { readPlaceChoice, readSavesChange, readSavesLink, readTypedPath } from './input'
 
 async function find(files: string[], game: Partial<Game>, expected = false) {
   const root = await realpath(await makeFiles(Object.fromEntries(['home/Documents/x', 'home/Saved Games/x', 'home/Local/x', 'home/Low/x', 'home/Roaming/x', 'Steam/x', ...files].map((path) => [path, path.endsWith('app.info') ? 'Maker\r\nBoat Two\r\n' : path.endsWith('.info') ? '{"clientId":"1234567890"}' : '']))))
@@ -45,9 +45,13 @@ it('writes a place without the name of the user', () => {
 })
 
 it('checks what the page sends', () => {
-  expect(readSavesChange({ do: 'keep', to: 20 })).toEqual({ do: 'keep', to: 20 })
+  for (const to of [0, 1, 7, 20, 1000]) expect(readSavesChange({ do: 'keep', to })).toEqual({ do: 'keep', to })
+  expect(readSavesChange({ do: 'note', backup: 'aaaaaaaaaaaa', note: '  the \n boss ' })).toEqual({ do: 'note', backup: 'aaaaaaaaaaaa', note: 'the boss' })
+  expect(readSavesChange({ do: 'note', backup: 'aaaaaaaaaaaa', note: ' ' })).toEqual({ do: 'note', backup: 'aaaaaaaaaaaa' })
+  expect([readPlaceChoice('file'), readPlaceChoice({ path: 'x' }), readTypedPath(undefined)]).toEqual(['file', { path: 'x' }, undefined])
+  for (const bad of ['folders', null, undefined, { path: 7 }, { path: 'x', is: 'file' }, { path: 'x'.repeat(20_000) }]) expect(() => readPlaceChoice(bad)).toThrow()
   expect(readSavesChange({ do: 'ignore', patterns: [' *.bak ', '*.bak', ''] })).toEqual({ do: 'ignore', patterns: ['*.bak'] })
   expect(readSavesLink({ to: 'place', id: 'gog:1', place: 'aaaaaaaaaaaa' })).toMatchObject({ to: 'place' })
-  for (const bad of [{ do: 'keep', to: 7 }, { do: 'ignore', patterns: ['*'] }, { do: 'game', id: 'x', on: true }, { do: 'place', id: 'gog:1', place: 'C:\\x', on: true }, { do: 'on' }, { do: 'folder', path: 'C:\\' }, null]) expect(() => readSavesChange(bad)).toThrow()
+  for (const bad of [{ do: 'keep', to: 1001 }, { do: 'keep', to: -1 }, { do: 'keep', to: 1.5 }, { do: 'keep', to: '7' }, { do: 'note', backup: '..', note: 'x' }, { do: 'note', backup: 'aaaaaaaaaaaa', note: 'x'.repeat(201) }, { do: 'ignore', patterns: ['*'] }, { do: 'game', id: 'x', on: true }, { do: 'place', id: 'gog:1', place: 'C:\\x', on: true }, { do: 'on' }, { do: 'folder', path: 'C:\\' }, null]) expect(() => readSavesChange(bad)).toThrow()
   expect(() => readSavesLink({ to: 'place', id: 'gog:1', place: '..' })).toThrow()
 })

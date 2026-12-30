@@ -78,9 +78,9 @@ export function SavesOfGame({ api, snapshot, rows, gameId, now, busy, run, block
 
         <section>
           <div className="mod-head"><h2>Where its saves are {saves.places.length > 0 && <span className="muted">{saves.places.length}</span>}</h2>
-            {canAdd && !saves.shared && <><button type="button" className="button" disabled={busy} onClick={() => pick('folder')}><Icon name="plus" />Add folder</button><button type="button" className="button" disabled={busy} onClick={() => pick('file')}>Add file</button></>}
+            {canAdd && !saves.shared && <><button type="button" className="button" disabled={busy} onClick={() => pick('folder')}><Icon name="plus" />Add folder</button><button type="button" className="button" disabled={busy} onClick={() => pick('file')}>Add file</button><button type="button" className="button" disabled={busy} onClick={() => onAsk({ kind: 'path', game: { id: gameId, title: saves.title } })}>Enter a path</button></>}
           </div>
-          {saves.places.length === 0 ? <div className="mod-empty"><p>{canAdd ? 'The app found no saves of this game. If you know where they are, add the folder or file.' : 'This game is not installed now.'}</p></div>
+          {saves.places.length === 0 ? <div className="mod-empty"><p>{canAdd ? 'The app found no saves of this game. If you know where they are, add the folder or file, or enter its path.' : 'This game is not installed now.'}</p></div>
             : <ul className="mod-list">{saves.places.map((place) => <PlaceRow key={place.id} {...{ place, now, busy }} onChange={(on) => change({ do: 'place', id: gameId, place: place.id, on })} onOpen={() => void run('savesLink', () => api.openSavesLink({ to: 'place', id: gameId, place: place.id }))} onLabel={() => onAsk({ kind: 'label', gameId, place })} onDrop={() => change({ do: 'dropPlace', id: gameId, place: place.id })} />)}</ul>}
         </section>
 

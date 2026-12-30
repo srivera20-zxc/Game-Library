@@ -113,12 +113,22 @@ async function* chunksOf(file: FileHandle, at: number, size: number): AsyncGener
   }
 }
 
-/** Gives what one file holds, and ends when that is more, less or something else than the list says. */
-export async function readEntry(file: FileHandle, size: number, entry: ZipEntry, take: (chunk: Buffer) => Promise<void> | void): Promise<void> {
+async function startOf(file: FileHandle, size: number, entry: ZipEntry): Promise<number> {
   const head = await read(file, entry.at, 30)
   if (head.readUInt32LE(0) !== LOCAL) throw cut()
   const start = entry.at + 30 + head.readUInt16LE(26) + head.readUInt16LE(28)
   if (start + entry.packed > size) throw cut()
+  return start
+}
+
+/** The content of one file as it is packed, which is not checked. */
+export async function* packedOf(file: FileHandle, size: number, entry: ZipEntry): AsyncGenerator<Buffer> {
+  yield* chunksOf(file, await startOf(file, size, entry), entry.packed)
+}
+
+/** Gives what one file holds, and ends when that is more, less or something else than the list says. */
+export async function readEntry(file: FileHandle, size: number, entry: ZipEntry, take: (chunk: Buffer) => Promise<void> | void): Promise<void> {
+  const start = await startOf(file, size, entry)
   let written = 0
   let crc = 0
   const packed = chunksOf(file, start, entry.packed)

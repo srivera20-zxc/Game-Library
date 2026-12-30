@@ -44,7 +44,7 @@ import { openMover } from './storage/move'
 import type { Storage } from './storage/storage'
 import type { IfChanged, ModAnswer, ModChange, ModLink, ModPickResult, ModPlanResult } from '../shared/mods'
 import type { Mods } from './mods/mods'
-import type { Extras, InsideResult, RestorePlanResult, SavesChange, SavesLink } from '../shared/saves'
+import type { Extras, InsideResult, PlaceChoice, RestorePlanResult, SavesChange, SavesLink } from '../shared/saves'
 import type { Saves } from './saves/saves'
 import type { EmulatorChange, EmulatorLink, PickedChoice, PickedResult, SavesResult } from '../shared/emulators'
 import type { Emulators, Launch } from './emulators/emulators'
@@ -485,12 +485,12 @@ export class AppLibrary implements LibraryApi {
     return this.options.saves?.change(change) ?? NO_STORAGE
   }
 
-  async pickSavePlace(gameId: string, is: 'folder' | 'file'): Promise<Result> {
-    return this.options.saves?.pickPlace(gameId, is) ?? NO_STORAGE
+  async pickSavePlace(gameId: string, choice: PlaceChoice): Promise<Result> {
+    return this.options.saves?.pickPlace(gameId, choice) ?? NO_STORAGE
   }
 
-  async pickSavesFolder(): Promise<Result> {
-    return this.options.saves?.pickFolder() ?? NO_STORAGE
+  async pickSavesFolder(typed?: string): Promise<Result> {
+    return this.options.saves?.pickFolder(typed) ?? NO_STORAGE
   }
 
   async addBackupFile(): Promise<Result> {
@@ -509,8 +509,8 @@ export class AppLibrary implements LibraryApi {
     return this.options.saves?.planRestore(id) ?? NO_STORAGE
   }
 
-  async pickRestorePlace(token: string, place: number): Promise<RestorePlanResult> {
-    return this.options.saves?.pickRestorePlace(token, place) ?? NO_STORAGE
+  async pickRestorePlace(token: string, place: number, typed?: string): Promise<RestorePlanResult> {
+    return this.options.saves?.pickRestorePlace(token, place, typed) ?? NO_STORAGE
   }
 
   async restoreSaves(token: string, extras: Extras): Promise<Result> {

@@ -91,7 +91,7 @@ export async function lookAt(root: string, path: string): Promise<{ hash: string
 const LOCKED = ['EPERM', 'EACCES', 'EBUSY']
 
 /** Something can hold a new file for a moment, such as a virus scanner. */
-async function patiently<T>(run: () => Promise<T>): Promise<T> {
+export async function patiently<T>(run: () => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await run()
@@ -127,7 +127,7 @@ export async function apply(root: string, vault: string, path: string, from: Con
   }
 }
 
-function inWords(error: unknown, path: string): unknown {
+export function inWords(error: unknown, path: string): unknown {
   const { code } = error as NodeJS.ErrnoException
   if (code && LOCKED.includes(code)) return new CannotChange(`Windows did not let the app change “${nameOf(path)}”. Either a program is using it, or its folder is protected.`)
   if (code === 'ENOSPC') return new CannotChange('The drive is full.')

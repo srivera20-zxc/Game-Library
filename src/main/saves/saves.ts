@@ -1,19 +1,19 @@
 import { randomBytes } from 'node:crypto'
-import { lstat, mkdir, open, readdir, realpath, rename, rm, statfs } from 'node:fs/promises'
+import { lstat, mkdir, open, readdir, realpath, rename, rm, stat, statfs } from 'node:fs/promises'
 import { win32 } from 'node:path'
-import { MOST_LISTED, USUAL_FOLDER, type Backup, type BackupInside, type Extras, type InsideResult, type RestorePlace, type RestorePlan, type RestorePlanResult, type SaveGame, type SaveKind, type SavePlace, type SavesChange, type SavesLink, type SavesState } from '../../shared/saves'
+import { MOST_LISTED, surplusOf, USUAL_FOLDER, type Backup, type BackupInside, type Extras, type InsideResult, type PlaceChoice, type RestorePlace, type RestorePlan, type RestorePlanResult, type SaveGame, type SaveKind, type SavePlace, type SavesChange, type SavesLink, type SavesState } from '../../shared/saves'
 import { titleKey } from '../../shared/titles'
 import type { Game, Result } from '../../shared/types'
 import type { EmulatedSaves } from '../emulators/emulators'
 import { describeError } from '../errors'
 import { isOnline } from '../mods/anti-cheat'
-import { CannotChange, copyWithHash, hashFile, PART } from '../mods/files'
+import { CannotChange, copyWithHash, hashFile, inWords, PART, patiently } from '../mods/files'
 import { folderName, keyOf } from '../mods/names'
 import { idOf } from '../mods/places'
 import { isMissing, type Run } from '../providers/system'
 import type { RecycleBin } from '../storage/recycle'
 import { isInside, samePath } from '../storage/steam-leftovers'
-import { BadBackup, checkBackup, digestOf, fileNameOf, isAway, partsOf, readFileName, withBackup, writeBackup, type Manifest, type Source } from './backup'
+import { BadBackup, checkBackup, digestOf, fileNameOf, isAway, partsOf, readFileName, withBackup, writeBackup, writeWithNote, type Manifest, type Source } from './backup'
 import { collect, printOf, type Collected } from './collect'
 import { findPlaces, gameRoot, indexHomes, type Found, type Index, type Where } from './finder'
 import { fetchFile } from './cloud'
@@ -22,6 +22,7 @@ import { emptyGame, type SavedGame, type SavedHead, type SavedSaves } from './re
 import { readUserKey, type FromRegistry } from './registry'
 import { compare, prepare, run, undo, type FileChange, type Target } from './restore'
 import { ignores, whyNotPlace, type Guarded } from './rules'
+import { pathOf, readTyped } from './typed'
 
 export interface SavesOptions {
   games(): Game[]
@@ -87,8 +88,6 @@ interface Look {
 interface Listed extends Backup {
   path: string
   digest?: string
-  /** The app has read it and knows that it made it. */
-  proven: boolean
 }
 
 interface Plan {
@@ -111,6 +110,8 @@ const ASK_EVERY_MS = 3_000
 /** From Play until the game is seen. */
 const LAUNCH_MS = 90_000
 const TELL_EVERY_MS = 200
+/** Whatever is still written to a file that is not complete changes it more often than this. */
+const LEFT_MS = 10 * 60_000
 const SPARE_BYTES = 200 * 1024 * 1024
 const GB = 1024 ** 3
 const LONG_WAIT = 'A game is open. Close it first.'
@@ -240,7 +241,7 @@ export class Saves {
 
   private view(): SavesState {
     const { seen, on, keep, limitGb, emulated, ignore, folder, old, work } = this.saved
-    const backups = this.list.map(({ path: _, digest: _digest, proven: _proven, ...one }): Backup => one)
+    const backups = this.list.map(({ path: _, digest: _digest, ...one }): Backup => one)
     const bytes = backups.reduce((sum, one) => sum + one.bytes, 0)
     const path = folder ?? this.options.usual
     const cloud = /\\(OneDrive|Google Drive|My Drive|Dropbox|iCloudDrive|Box|MEGA|pCloud ?Drive|Nextcloud)(?: - [^\\]+)?(?:\\|$)/i.exec(path)?.[1]
@@ -571,6 +572,7 @@ export class Saves {
     this.standing = await this.standingOfFolder(root)
     this.freeBytes = this.standing === 'gone' ? undefined : await freeOn(root)
     this.oldBackups = this.saved.old ? (await listFiles(this.saved.old)).length : 0
+    await removeLeftParts(root, this.now() - LEFT_MS)
     const all = [...this.subjects, ...this.options.games()]
     const owners: Owners = { all, byId: new Map(all.map((one) => [one.id, one])), byHash: new Map(all.map((one) => [idOf(one.id), one])) }
     const list = new Map<string, Listed>()
@@ -741,32 +743,16 @@ export class Saves {
 
   // Keeping and deleting
 
-  /** Deletes the oldest backups that are too many. Never a pinned one, the newest of a game, or one that the app cannot prove to be its own. */
+  /** Deletes the backups that are too many. */
   private async prune(gameId?: string, spare?: string): Promise<void> {
-    const { keep, limitGb } = this.saved
-    const usable = this.list.filter(({ damaged }) => !damaged)
-    const newest = new Set([...new Set(usable.map((one) => one.gameId))].map((id) => usable.find((one) => one.gameId === id)!.id))
-    const canGo = (one: Listed): boolean => one.proven && !one.pinned && !one.damaged && !newest.has(one.id) && one.id !== spare
     const gone = new Set<string>()
-    const drop = async (one: Listed): Promise<void> => {
-      if (await deleteBackup(one).then(() => true, () => false)) gone.add(one.id)
-    }
-    if (keep > 0) {
-      for (const id of gameId ? [gameId] : new Set(usable.map((one) => one.gameId))) {
-        for (const one of usable.filter((other) => other.gameId === id && !other.pinned).slice(keep)) if (canGo(one)) await drop(one)
-      }
-    }
-    if (limitGb > 0) {
-      let bytes = this.list.filter(({ id }) => !gone.has(id)).reduce((sum, one) => sum + one.bytes, 0)
-      for (const one of [...usable].reverse()) {
-        if (bytes <= limitGb * GB) break
-        if (gone.has(one.id) || !canGo(one)) continue
-        await drop(one)
-        if (gone.has(one.id)) bytes -= one.bytes
-      }
+    const stays = new Set(spare ? [spare] : [])
+    // Again, because another one can go for the space of a file that Windows did not delete.
+    for (let going = surplusOf(this.list, this.saved, gameId, stays); going.length > 0; going = surplusOf(this.list, this.saved, gameId, stays)) {
+      for (const one of going) (await deleteBackup(one).then(() => gone, () => stays)).add(one.id)
+      this.list = this.list.filter(({ id }) => !gone.has(id))
     }
     if (gone.size === 0) return
-    this.list = this.list.filter(({ id }) => !gone.has(id))
     await this.save({ heads: Object.fromEntries(Object.entries(this.saved.heads).filter(([id]) => !gone.has(id))) })
   }
 
@@ -827,6 +813,8 @@ export class Saves {
           return this.changePlace(change)
         case 'pin':
           return this.turn(() => this.pin(change.backup, change.on))
+        case 'note':
+          return this.turn(() => this.changeNote(change.backup, change.note))
         case 'usualFolder':
           return this.turn(() => this.useFolder(undefined))
         case 'forgetOld':
@@ -881,11 +869,64 @@ export class Saves {
     return OK
   }
 
+  /** The note is in the file, so that other PCs have it too. A new file takes the place of the old one, and only after all of it was read. */
+  private async changeNote(id: string, note: string | undefined): Promise<Result> {
+    if (await this.isPlaying()) return fail(LONG_WAIT)
+    const one = await this.here(id)
+    if (one.note === note) return OK
+    const part = `${one.path}${PART}`
+    try {
+      const before = await lstat(one.path)
+      await needSpace(win32.dirname(one.path), before.size)
+      this.work = { for: 'note', title: one.title, done: 0, total: (one.files ?? 0) * 2, stops: true }
+      this.tell()
+      // What an earlier try left when the app ended there.
+      await rm(part, { force: true })
+      const manifest = await writeWithNote(one.path, part, note, () => {
+        this.work = { ...this.work!, done: this.work!.done + 1 }
+        this.tell()
+      }, this.guard(true))
+      const [info, now] = [await lstat(part), await lstat(one.path)]
+      if (now.size !== before.size || now.mtimeMs !== before.mtimeMs) throw new CannotChange('Something else changed this backup in the meantime. Try again.')
+      await patiently(() => rename(part, one.path))
+      const { note: _, ...rest } = one
+      this.list = this.list.map((other) => (other === one ? { ...rest, bytes: info.size, ...(note && { note }) } : other))
+      // Without this, the app reads the file again.
+      await this.save({ heads: { ...this.saved.heads, [id]: headOf(manifest, info.size, info.mtimeMs) } }).catch(() => undefined)
+      return OK
+    } catch (error) {
+      await rm(part, { force: true }).catch(() => undefined)
+      throw new CannotChange(`${this.reason(inWords(error, win32.basename(one.path)))} The backup is as it was.`)
+    }
+  }
+
+  /** What the user typed for a folder or a file that is there. Nothing opens it before its words have passed. */
+  private async findTyped(text: string): Promise<{ path: string; is: 'folder' | 'file' }> {
+    const typed = readTyped(text)
+    const path = pathOf(typed, (await this.where()).homes)
+    try {
+      const info = await stat(path)
+      if (info.isDirectory() || info.isFile()) return { path, is: info.isFile() ? 'file' : 'folder' }
+    } catch (error) {
+      if (!isMissing(error)) throw new CannotChange(`Windows does not let the app open ${path}.`)
+      const drive = path.slice(0, 3)
+      throw new CannotChange(await stat(drive).then(() => `There is no ${path} on this PC.`, () => `The drive ${drive[0]}: is not there now.`))
+    }
+    throw new CannotChange('This is not a folder or a file.')
+  }
+
+  private async findTypedFolder(text: string): Promise<string> {
+    const { path, is } = await this.findTyped(text)
+    if (is === 'file') throw new CannotChange('This is a file. Enter a folder.')
+    return path
+  }
+
   /** The user chooses the folder with the saves of a game, or one file. */
-  async pickPlace(gameId: string, is: 'folder' | 'file'): Promise<Result> {
+  async pickPlace(gameId: string, choice: PlaceChoice): Promise<Result> {
     return this.words(async () => {
       const title = this.titleOf(gameId)
-      const chosen = is === 'folder' ? await this.options.chooseFolder(`Choose the folder with the saves of ${title}`) : await this.options.chooseFile(`Choose the file with the saves of ${title}`)
+      const { path: chosen, is } = typeof choice === 'object' ? await this.findTyped(choice.path)
+        : { is: choice, path: choice === 'folder' ? await this.options.chooseFolder(`Choose the folder with the saves of ${title}`) : await this.options.chooseFile(`Choose the file with the saves of ${title}`) }
       if (!chosen) return OK
       return this.turn(async () => {
         const path = await this.acceptPlace(chosen, is)
@@ -911,7 +952,7 @@ export class Saves {
 
   private async acceptPlace(chosen: string, is: 'folder' | 'file'): Promise<string> {
     await this.where()
-    const path = (await realpath(chosen)).replace(/\\+$/, '')
+    const path = (await realpath(chosen)).replace(/(?<!:)\\+$/, '')
     const folder = is === 'file' ? win32.dirname(path) : path
     const info = await lstat(path)
     if (is === 'file' ? !info.isFile() : !info.isDirectory()) throw new CannotChange(`Choose a ${is}.`)
@@ -922,9 +963,9 @@ export class Saves {
 
   // Another folder
 
-  async pickFolder(): Promise<Result> {
+  async pickFolder(typed?: string): Promise<Result> {
     return this.words(async () => {
-      const chosen = await this.options.chooseFolder('Choose the folder for backups of your saves', this.standing === 'ready' ? this.target : undefined)
+      const chosen = typed !== undefined ? await this.findTypedFolder(typed) : await this.options.chooseFolder('Choose the folder for backups of your saves', this.standing === 'ready' ? this.target : undefined)
       if (!chosen) return OK
       return this.turn(async () => this.useFolder(await this.acceptFolder(chosen)))
     })
@@ -1065,7 +1106,7 @@ export class Saves {
       const { path } = await this.here(id)
       return withBackup(path, async (manifest): Promise<InsideResult> => {
         const inside: BackupInside = {
-          id, places: partsOf(manifest), files: manifest.files.slice(0, MOST_LISTED).map(({ place, path: file, bytes }) => ({ place, path: file, bytes })),
+          id, ...(manifest.note && { note: manifest.note }), places: partsOf(manifest), files: manifest.files.slice(0, MOST_LISTED).map(({ place, path: file, bytes }) => ({ place, path: file, bytes })),
           total: manifest.files.length, missed: manifest.missed.slice(0, 100), left: manifest.left
         }
         return { ok: true, inside }
@@ -1078,11 +1119,11 @@ export class Saves {
   }
 
   /** The user chooses where a place of the backup is on this PC. */
-  async pickRestorePlace(token: string, place: number): Promise<RestorePlanResult> {
+  async pickRestorePlace(token: string, place: number, typed?: string): Promise<RestorePlanResult> {
     return this.words(async (): Promise<RestorePlanResult> => {
       const { plan } = this
       if (plan?.token !== token) return fail('Open the backup again.')
-      const chosen = await this.options.chooseFolder('Choose the folder that these saves go into')
+      const chosen = typed !== undefined ? await this.findTypedFolder(typed) : await this.options.chooseFolder('Choose the folder that these saves go into')
       if (!chosen) return { ok: true }
       return this.turn(async () => {
         const folder = await this.acceptPlace(chosen, 'folder')
@@ -1300,7 +1341,7 @@ function listedOf(facts: { id: string; at: number; kind: SaveKind; pinned: boole
   const system = owner?.system ?? head?.game.system
   return {
     id, path, gameId: owner?.id ?? head?.game.id ?? `other:unknown-${hash}`, title: owner?.title ?? head?.game.title ?? (folder.slice(0, -13).trim() || 'Unknown game'), ...(system && { system }),
-    at: head?.at ?? at, kind: head?.kind ?? kind, bytes, ...(pinned && { pinned: true as const }), ...(online && { online }), ...(damaged && { damaged }), proven: head !== undefined,
+    at: head?.at ?? at, kind: head?.kind ?? kind, bytes, ...(pinned && { pinned: true as const }), ...(online && { online }), ...(damaged && { damaged }),
     ...(head && { files: head.files, digest: head.digest, ...(head.note && { note: head.note }), ...(head.missed > 0 && { missed: head.missed }) })
   }
 }
@@ -1316,16 +1357,31 @@ function sameElsewhere({ game }: SavedHead, all: Owner[]): Owner | undefined {
   return new Set(same.map(({ id }) => id)).size === 1 ? same[0] : undefined
 }
 
+const IS_GAME_FOLDER = /(?:^| )[0-9a-f]{12}$/
+
 /** Files that are named like backups, in the folders of the games. A link is no folder here. */
 async function listFiles(root: string): Promise<{ path: string; folder: string }[]> {
   const found: { path: string; folder: string }[] = []
   for (const one of await readdir(root, { withFileTypes: true }).catch(() => [])) {
-    if (!one.isDirectory() || !/(?:^| )[0-9a-f]{12}$/.test(one.name)) continue
+    if (!one.isDirectory() || !IS_GAME_FOLDER.test(one.name)) continue
     for (const file of await readdir(win32.join(root, one.name), { withFileTypes: true }).catch(() => [])) {
       if (file.isFile() && readFileName(file.name)) found.push({ path: win32.join(root, one.name, file.name), folder: one.name })
     }
   }
   return found
+}
+
+/** Removes files that the app did not finish, because it or the PC ended there. Newer ones can be of another PC that uses the same folder. */
+async function removeLeftParts(root: string, before: number): Promise<void> {
+  for (const one of await readdir(root, { withFileTypes: true }).catch(() => [])) {
+    if (!one.isDirectory() || !IS_GAME_FOLDER.test(one.name)) continue
+    for (const name of await readdir(win32.join(root, one.name)).catch(() => [])) {
+      if (!name.endsWith(PART) || !readFileName(name.slice(0, -PART.length))) continue
+      const path = win32.join(root, one.name, name)
+      const info = await lstat(path).catch(() => undefined)
+      if (info?.isFile() && info.mtimeMs < before) await rm(path, { force: true }).catch(() => undefined)
+    }
+  }
 }
 
 /** Whether this is still the file that was listed. */
@@ -1335,7 +1391,7 @@ const isStillThere = (one: Listed): Promise<boolean> => lstat(one.path).then((in
 })
 
 async function deleteBackup(one: Listed): Promise<void> {
-  if (!one.proven || readFileName(win32.basename(one.path))?.id !== one.id) throw new Error('not a backup of this app')
+  if (one.files === undefined || readFileName(win32.basename(one.path))?.id !== one.id) throw new Error('not a backup of this app')
   if (await isStillThere(one)) await rm(one.path)
 }
 

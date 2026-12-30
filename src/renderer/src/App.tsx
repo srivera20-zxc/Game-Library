@@ -635,7 +635,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       ) : page === 'emulators' ? (
         <Emulators api={api} snapshot={snapshot} now={now} pending={pending} run={run} onPlay={(game) => act(game, 'play')} onShow={(game) => goTo({ kind: 'library' }, game.id)} onFavourite={(game) => setFlag([game.id], 'favourite', !userData[game.id]?.favourite)} onEdit={(id, part) => setDialog({ kind: 'emulated', id, part })} />
       ) : page === 'saves' ? (
-        <Saves api={api} snapshot={snapshot} gameId={savesOf} onGame={setSavesOf} onShow={(game) => goTo({ kind: 'library' }, game.id)} onAsk={setSaveAsking} now={now} pending={pending} run={run} />
+        <Saves api={api} snapshot={snapshot} gameId={savesOf} sorts={prefs.saveSorts} onSorts={(saveSorts) => patchPrefs({ saveSorts })} onGame={setSavesOf} onShow={(game) => goTo({ kind: 'library' }, game.id)} onAsk={setSaveAsking} now={now} pending={pending} run={run} />
       ) : page === 'storage' ? (
         <Storage api={api} snapshot={snapshot} now={now} pending={pending} run={run} isOpen={isOpen} onShow={(game) => goTo({ kind: 'library' }, game.id)} onUninstall={(game) => setDialog({ kind: 'uninstall', game })} />
       ) : page === 'settings' ? (

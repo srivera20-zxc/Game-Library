@@ -62,6 +62,13 @@
 .save-setting h2 { margin: 0; font-size: var(--body); }
 .save-setting .save-path { font-size: var(--body); }
 .save-setting textarea { width: 100%; resize: vertical; }
+.save-keep { display: grid; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: 10px; background: var(--surface); }
+.save-keep label { display: flex; align-items: center; gap: var(--space-3); }
+/* Under the choice, where a controller finds them. */
+.save-keep .save-buttons { justify-content: flex-end; }
+.save-keep input { width: 90px; font-variant-numeric: tabular-nums; }
+.save-keep .field-error { min-height: 0; margin: 0; font-size: var(--body); }
+.save-keep .removals-warning { display: flex; gap: var(--space-2); }
 
 /* Its dialogs. */
 .save-under { margin-top: var(--space-2); font-size: var(--small); }
@@ -71,6 +78,11 @@
 .save-parts .mod-words > :first-child { font-size: var(--body); }
 .save-parts li > .muted, .save-parts .button { flex: none; }
 .save-parts .button { background: var(--hover); }
+.save-parts li:has(.save-typed) { flex-wrap: wrap; }
+.save-parts li:has(.save-typed) > .mod-words { flex-basis: 50%; }
+.save-typed { display: flex; flex-basis: 100%; gap: var(--space-2); }
+.save-typed input { flex: 1; min-width: 0; }
+.save-note-link { display: block; margin-top: var(--space-1); }
 .save-parts [data-state='ask'] .mod-words > .muted, .save-parts [data-state='never'] .mod-words > .muted { white-space: normal; }
 .save-files-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-2); }
 .save-files-head h3 { margin: 0; }
