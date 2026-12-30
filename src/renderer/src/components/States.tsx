@@ -65,8 +65,9 @@ export const Notices = ({ notices, onSettings, onDismiss }: { notices: Notice[];
   </>
 )
 
-export const Toasts = ({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: number) => void }) => (
+export const Toasts = ({ toasts, onDismiss, children }: { toasts: Toast[]; onDismiss: (id: number) => void; children?: ReactNode }) => (
   <div className="toasts" aria-live="assertive">
+    {children}
     {toasts.map(({ id, kind, text, actions = [] }) => (
       <div key={id} className={`toast ${kind}`}>
         {kind === 'error' && <Icon name="warning" />}

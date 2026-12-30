@@ -167,6 +167,7 @@ async function start(): Promise<void> {
     screen: electronScreen(screen),
     settings: () => library.currentSettings,
     file: store.hdr,
+    isSeen: () => mainWindow()?.isMinimized() === false,
     // One question about the running programs serves both.
     processes: createProcessSource(undefined, (list, full) => playtime.hear(list, full))
   })

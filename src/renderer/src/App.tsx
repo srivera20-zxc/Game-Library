@@ -21,6 +21,7 @@ import { RandomGame } from './components/RandomGame'
 import { SelectionBar } from './components/SelectionBar'
 import { Settings } from './components/Settings'
 import { Sidebar, viewTitle } from './components/Sidebar'
+import { HdrCountdown } from './components/HdrCountdown'
 import { FirstRun, Loading, Notices, State, Toasts, type Notice } from './components/States'
 import { Toolbar } from './components/Toolbar'
 import { gameCount, itemCount, STORES } from './format'
@@ -799,7 +800,9 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
           <p>This opens {STORES[dialog.game.store].uninstalls}, where you finish the uninstall. Game Library does not delete game files itself.</p>
         </Dialog>
       )}
-      <Toasts toasts={toasts} onDismiss={dismiss} />
+      <Toasts toasts={toasts} onDismiss={dismiss}>
+        {snapshot.hdr?.offAt !== undefined && <HdrCountdown at={snapshot.hdr.offAt} api={api} busy={pending.has('hdr-countdown')} run={run} />}
+      </Toasts>
       {snapshot.gamepad && snapshot.settings.controller !== false && <Controller />}
     </div>
   )

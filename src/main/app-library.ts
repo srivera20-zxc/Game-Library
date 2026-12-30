@@ -58,7 +58,7 @@ export interface AppLibraryOptions {
   /** Adds how long games take. Needs the details from `lookup`. */
   lengths?: Pick<SteamLength, 'fill' | 'lookUp' | 'close'>
   /** Turns HDR on before a game opens, and off after it closes. */
-  hdr?: Pick<HdrController, 'beforeLaunch' | 'canTurnOn' | 'getState' | 'close'>
+  hdr?: Pick<HdrController, 'beforeLaunch' | 'canTurnOn' | 'answer' | 'getState' | 'close'>
   /** Counts the hours of games whose store gives none. */
   playtime?: Pick<PlaytimeCounter, 'beforeLaunch' | 'move' | 'fill' | 'count' | 'clear' | 'close'>
   /** Knows which games are open, whoever started them. */
@@ -238,6 +238,10 @@ export class AppLibrary implements LibraryApi {
 
   async checkHdr(): Promise<Result> {
     return (await this.options.hdr?.canTurnOn()) === false ? { ok: false, error: NO_HDR } : OK
+  }
+
+  async answerHdr(keep: boolean): Promise<Result> {
+    return (await this.options.hdr?.answer(keep)) ?? OK
   }
 
   async deleteCollection(name: string): Promise<Result> {

@@ -240,6 +240,8 @@ export interface HdrState {
   mainDisplay: 'on' | 'off' | 'unsupported' | 'unavailable'
   /** HDR is on because of this app. */
   turnedOn: boolean
+  /** The last game has closed, and HDR turns off then, in milliseconds since 1970. See `answerHdr`. */
+  offAt?: number
   /** Set when turning HDR off failed. */
   problem?: string
 }
@@ -361,6 +363,8 @@ export interface LibraryApi {
   deleteCollection(name: string): Promise<Result>
   /** Fails, with the reason, when the main monitor does not support HDR. */
   checkHdr(): Promise<Result>
+  /** While HDR is about to turn off after a game: keeps it on, or turns it off at once. */
+  answerHdr(keep: boolean): Promise<Result>
   updateSettings(patch: Partial<Settings>): Promise<Result>
   /** Deletes everything that this app counted itself. */
   clearPlaytime(): Promise<Result>

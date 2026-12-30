@@ -1,4 +1,4 @@
-import type { Game, HdrState, Settings } from '../../shared/types'
+import type { Game, HdrState, Result, Settings } from '../../shared/types'
 import { belongsTo, findGameFiles, type GameFiles } from './game-files'
 import { Refused, type Display, type Helper } from './helper'
 import { createProcessSource, type ProcessSource } from './processes'
@@ -19,6 +19,8 @@ export interface HdrOptions {
   screen: HdrScreen
   /** Read again each time, so a change during a game counts. */
   settings(): Pick<Settings, 'hdrOffAfter'>
+  /** Whether the user can see the app now. Then a countdown comes before HDR turns off, so they can keep it on. */
+  isSeen?(): boolean
   /** The saved record. Fits JsonFile<HdrRecord | null>. */
   file: { load(): Promise<HdrRecord | null>; save(record: HdrRecord | null): Promise<void> }
   openHelper(): Helper
@@ -37,6 +39,8 @@ export const NOTES = {
   notTurnedOff: 'HDR could not be turned off after the last game. You can turn it off in Windows display settings.'
 } as const
 
+/** Enough to look at the app after a game and press a button. */
+export const COUNTDOWN_MS = 10_000
 const TURN_ON_LIMIT_MS = 3_000
 const HELPER_LIMIT_MS = 5_000
 const CONFIRM_EVERY_MS = 100
@@ -89,6 +93,9 @@ export class HdrController {
   private steamClosedAt = 0
   private queue: Promise<unknown> = Promise.resolve()
   private pollTimer?: NodeJS.Timeout
+  /** The games have closed, and HDR turns off at this time unless the user keeps it. */
+  private offAt?: number
+  private offTimer?: NodeJS.Timeout
   private screenTimer?: NodeJS.Timeout
   /** Apart from screenTimer, because a display change starts that one again. Windows reports one at almost every start. */
   private resumeTimer?: NodeJS.Timeout
@@ -120,7 +127,17 @@ export class HdrController {
   getState(): HdrState {
     const main = this.options.screen.main()
     const mainDisplay = main.hdr ? 'on' : main.id === this.unsupported ? 'unsupported' : this.unavailable ? 'unavailable' : 'off'
-    return { mainDisplay, turnedOn: this.displays.length > 0, ...(this.problem && { problem: this.problem }) }
+    return { mainDisplay, turnedOn: this.displays.length > 0, ...(this.offAt !== undefined && { offAt: this.offAt }), ...(this.problem && { problem: this.problem }) }
+  }
+
+  /** The user's answer to the countdown. Without one, HDR turns off when it ends. */
+  answer(keep: boolean): Promise<Result> {
+    return this.inTurn(async (): Promise<Result> => {
+      if (this.offAt === undefined) return keep ? { ok: false, error: 'HDR has already been turned off.' } : { ok: true }
+      if (keep) await this.release([])
+      else await this.turnOff(false)
+      return this.problem ? { ok: false, error: this.problem } : { ok: true }
+    })
   }
 
   /** Whether the main display can show HDR. True when that cannot be found out, because Play still tries then. Never rejects. */
@@ -159,6 +176,9 @@ export class HdrController {
     let added = false
     const work = this.inTurn(async () => {
       if (this.closed) return undefined
+      const counting = this.offAt !== undefined
+      if (counting && wanted) this.stopCountdown()
+      else if (counting) await this.turnOff(false)
       const files = await (this.options.findFiles ?? findGameFiles)(game).catch((): GameFiles => ({ folders: [], programs: [] }))
       const known = this.games.some(({ id }) => id === game.id)
       // HDR may have been turned off while this launch waited for its turn.
@@ -167,6 +187,11 @@ export class HdrController {
       const note = turnOn && !limit.signal.aborted ? await this.turnOn(game.id, files, limit.signal) : undefined
       await this.follow(game.id, files)
       added = !known && this.games.some(({ id }) => id === game.id)
+      if (counting && wanted && this.games.length === 0) {
+        // Nothing would turn it off after this game.
+        await this.release([])
+        return NOTES.staysOn
+      }
       return note
     }).catch(() => NOTES.failed)
     const note = await Promise.race([work, late])
@@ -184,6 +209,7 @@ export class HdrController {
 
   /** Leaves HDR as it is, because a game may still be running. The next start() continues. */
   async close(): Promise<void> {
+    if (this.offAt !== undefined) void this.inTurn(() => this.turnOff(false)).catch(() => undefined)
     this.closed = true
     this.stopScreen()
     clearTimeout(this.pollTimer)
@@ -322,7 +348,7 @@ export class HdrController {
       // No answer says nothing about the games, so ask again later.
       return this.pollIn(RUNNING_POLL_MS)
     }
-    if (this.games.length === 0) return this.turnOff(false)
+    if (this.games.length === 0) return this.finish()
     this.activeAt = now
     if (now - this.savedAt >= SAVE_EVERY_MS) await this.save()
     const closing = this.games.filter(({ running, seen, launchedAt }) => running.length === 0 && seen && seen.last >= launchedAt)
@@ -330,10 +356,31 @@ export class HdrController {
     this.pollIn(ending ? CLOSING_POLL_MS : closing.length > 0 ? HANDOVER_POLL_MS : this.games.every((game) => game.running.length > 0) ? RUNNING_POLL_MS : STARTING_POLL_MS)
   }
 
+  /** The last game has closed. */
+  private async finish(): Promise<void> {
+    if (this.offAt !== undefined) return
+    if (!this.options.isSeen?.() || !this.displays.some(({ state }) => state === 'on') || !this.mayTurnOff()) return this.turnOff(false)
+    this.offAt = Date.now() + COUNTDOWN_MS
+    this.offTimer = setTimeout(() => void this.inTurn(async () => {
+      // A game may have been started while this waited for its turn.
+      if (this.offAt !== undefined) await this.turnOff(false)
+    }), COUNTDOWN_MS)
+    await this.save()
+  }
+
+  private stopCountdown(): void {
+    clearTimeout(this.offTimer)
+    this.offAt = undefined
+  }
+
+  private mayTurnOff(): boolean {
+    return this.options.settings().hdrOffAfter && Date.now() - this.activeAt < FORGET_AFTER_MS
+  }
+
   /** `undo`: the game never opened, so the setting for afterwards does not matter. */
   private async turnOff(undo: boolean): Promise<void> {
     const mine = this.displays.filter(({ state }) => state === 'on')
-    const allowed = undo || (this.options.settings().hdrOffAfter && Date.now() - this.activeAt < FORGET_AFTER_MS)
+    const allowed = undo || this.mayTurnOff()
     if (mine.length === 0 || !allowed) return this.release([])
 
     const helper = this.open()
@@ -359,6 +406,7 @@ export class HdrController {
   }
 
   private async release(left: HeldDisplay[], problem?: string): Promise<void> {
+    this.stopCountdown()
     this.displays = left
     this.games = []
     clearTimeout(this.pollTimer)
