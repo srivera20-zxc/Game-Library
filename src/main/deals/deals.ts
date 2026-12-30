@@ -1,11 +1,11 @@
 import { normalise } from '../../shared/collections'
-import { dealMarket, findWish, isGameNumber, MOST_WISHES, wishId, type Comparison, type DealLink, type DealPage, type DealQuery, type DealsState, type Found, type FoundGame, type FoundGames, type FreeGame, type GameNumbers, type PricedGame, type Shop, type SteamPrice, type Wish, type WishChange, type Wishlist, type WishPrice } from '../../shared/deals'
+import { dealMarket, FIRST_QUERY, findWish, isGameNumber, MOST_WISHES, wishId, type Candidate, type Comparison, type DealLink, type DealPage, type DealQuery, type DealsState, type Found, type FoundGame, type FoundGames, type FreeGame, type GameNumbers, type PricedGame, type Shop, type SteamPrice, type Wish, type WishChange, type Wishlist, type WishPrice } from '../../shared/deals'
 import { correct, GOOD_FIT, rankTitles, spellOut, tellingWord } from '../../shared/find'
 import { KNOWN_TITLES } from '../../shared/known-titles'
 import type { PriceHistory } from '../../shared/price-history'
 import { plainTitle, titleKey } from '../../shared/titles'
 import type { Result, Settings } from '../../shared/types'
-import { mapSteamStoreItems, type SteamStoreItem } from '../providers/steam'
+import { detailsOf, mapSteamStoreItems, readTagNames, TAG_LIST, type SteamStoreItem } from '../providers/steam'
 import { asArray, asObject, chunk } from '../providers/system'
 import { dealsOnSteamUrl, dealsUrl, GAMES_AT_ONCE, gamesUrl, groupDeals, PAGE_SIZE, readDeals, readGames, readSearch, readShops, searchUrl, shopNames, SHOPS_URL, type GamePrices, type ShopName } from './cheapshark'
 import { GIVEAWAYS_URL, readGiveaways } from './free-games'
@@ -14,7 +14,7 @@ import type { PriceSource } from './itad'
 import { linkAddress } from './links'
 import { RATES_URL, readRates } from './rates'
 import { ServiceError, type Answer, type Services } from './service'
-import { changeWishes } from './wishes'
+import { changePassed, changeWishes, isPassChange } from './wishes'
 import type { SavedWishlist } from './wishlist'
 
 const HOUR_MS = 60 * 60 * 1000
@@ -30,6 +30,10 @@ const MOST_ROWS = 30
 const STEAM_AT_ONCE = 50
 /** Each can have a line for every shop, and an answer has 60. */
 const UNKNOWN_AT_ONCE = 10
+/** The lists to recommend from, which are the ones of the Deals page. */
+const CANDIDATE_LISTS = ['best', 'popular'] as const
+const CANDIDATE_PAGES = 3
+const CANDIDATE_HOURS = 6
 const FIRST_LOOK_MS = 90_000
 const LOOK_EVERY_MS = 12 * HOUR_MS
 
@@ -162,6 +166,36 @@ export class Deals {
     const items = await this.onSteam(games, noted)
     void this.lookAhead(games, shopNames(shops))
     return { deals: games.map((deal) => this.dressed(deal, items)), shops, ...(more && { next: page }) }
+  }
+
+  /** Good and popular games on sale, with their genres. Nothing about the user is in the questions. */
+  findCandidates(): Promise<Found<Candidate[]>> {
+    return this.found(async (noted) => {
+      const shop = shopNames(await this.shops())
+      const deals: ReturnType<typeof readDeals> = []
+      let failure: unknown
+      for (const sort of CANDIDATE_LISTS) {
+        for (let page = 0; page < CANDIDATE_PAGES; page++) {
+          const answer = await this.cheapShark(dealsUrl({ ...FIRST_QUERY, sort }, page), CANDIDATE_HOURS).catch((error: unknown) => void (failure = error))
+          if (!answer) break
+          deals.push(...readDeals(noted(answer).body, shop))
+          if (asArray(answer.body).length < PAGE_SIZE) break
+        }
+      }
+      if (deals.length === 0 && failure) throw failure
+      // The two lists have the same games in them.
+      const games = groupDeals([...new Map(deals.map((deal) => [deal.offer.dealId, deal])).values()]).filter(({ steamAppId }) => steamAppId)
+      const [items, tags] = await Promise.all([
+        this.steamItems(games.map(({ steamAppId }) => steamAppId!), noted, { include_basic_info: true, include_release: true, include_tag_count: 20 }),
+        this.options.services.get('Steam', TAG_LIST, { hours: 5 * 24 }).then(({ body }) => readTagNames(body), () => new Map<number, string>())
+      ])
+      return games.flatMap((game): Candidate[] => {
+        const item = items.get(game.steamAppId!)
+        const deal = this.dressed(game, items)
+        // Programs and extra content are on sale too.
+        return item?.type === 0 && deal.steamAppId ? [{ ...deal, ...detailsOf(item, tags) }] : []
+      })
+    })
   }
 
   findFreeGames(): Promise<Found<FreeGame[]>> {
@@ -307,6 +341,10 @@ export class Deals {
   }
 
   async changeWishlist(change: WishChange): Promise<Result> {
+    if (isPassChange(change)) {
+      this.list = { ...this.list, passed: changePassed(this.list.passed ?? [], change) }
+      return this.keep()
+    }
     const changed = changeWishes(this.list.wishes, change, new Date(this.now()))
     if (!changed.ok) return changed
     const isNew = changed.wishes.length > this.list.wishes.length
@@ -425,7 +463,7 @@ export class Deals {
 
   private async keep(wishes = this.list.wishes): Promise<Result> {
     const ids = new Set(wishes.map(({ id }) => id))
-    this.list = { wishes, prices: Object.fromEntries(Object.entries(this.list.prices).filter(([id]) => ids.has(id))) }
+    this.list = { ...this.list, wishes, prices: Object.fromEntries(Object.entries(this.list.prices).filter(([id]) => ids.has(id))) }
     this.options.onChange()
     return this.options.file.save(this.list).then((): Result => ({ ok: true }), () => ({ ok: false, error: 'Your wishlist could not be saved.' }))
   }
@@ -440,11 +478,11 @@ export class Deals {
   }
 
   /** `noted`: the answers may come from before, and are kept. The wishlist keeps its prices itself. */
-  private async steamItems(appIds: string[], noted?: (answer: Answer) => Answer): Promise<Map<string, SteamStoreItem>> {
+  private async steamItems(appIds: string[], noted?: (answer: Answer) => Answer, more: Record<string, unknown> = {}): Promise<Map<string, SteamStoreItem>> {
     const items = new Map<string, SteamStoreItem>()
     const market = this.market()
     for (const part of chunk([...new Set(appIds)], STEAM_AT_ONCE)) {
-      const input = { ids: part.map((id) => ({ appid: Number(id) })), context: { language: 'english', country_code: market }, data_request: { include_assets: true } }
+      const input = { ids: part.map((id) => ({ appid: Number(id) })), context: { language: 'english', country_code: market }, data_request: { include_assets: true, ...more } }
       const url = `https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?${new URLSearchParams({ input_json: JSON.stringify(input) })}`
       const { body, at } = noted ? noted(await this.options.services.get('Steam', url, { hours: PRICE_HOURS })) : { body: await this.options.services.ask('Steam', url), at: this.now() }
       for (const [appId, item] of mapSteamStoreItems(body)) {

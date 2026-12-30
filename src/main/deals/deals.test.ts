@@ -96,6 +96,24 @@ it('never sends a title of the library in place of what was typed', async () => 
   expect(world.asked.filter((url) => url.includes('title')).map((url) => new URL(url).searchParams.get('title'))).toEqual(['secrit gardn', 'secrit'])
 })
 
+it('gives games to recommend from public lists, and remembers the ones that the user does not want', async () => {
+  const tags = { response: { tags: [{ tagid: 19, name: 'Action' }] } }
+  const item = { ...onSteam(20, 'Quiet Harbour'), type: 0, tags: [{ tagid: 19, weight: 9 }], categories: { supported_player_categoryids: [2] } }
+  const items = { response: { store_items: [item, { ...item, id: 30, name: 'Harbour Soundtrack', type: 11 }] } }
+  const { deals, world } = await setUp({ '/stores': SHOPS, 'sortBy=DealRating': [line('1', 'Quiet Harbour', '20'), line('2', 'Harbour Soundtrack', '30'), line('3', 'No Number', null)], 'sortBy=ReviewCount': [line('1', 'Quiet Harbour', '20')], GetItems: items, GetTagList: tags })
+  const found = await deals.findCandidates()
+  expect(found).toMatchObject({ ok: true, data: [{ title: 'Quiet Harbour', genres: ['Action'], modes: ['single'], others: 0 }] })
+  expect(found.ok && found.data).toHaveLength(1)
+  expect(world.asked.filter((url) => url.includes('/deals'))).toHaveLength(2)
+
+  expect(await deals.changeWishlist({ pass: HARBOUR })).toEqual({ ok: true })
+  await deals.changeWishlist({ add: { gameId: '5', title: 'Other' } })
+  expect(world.saved).toMatchObject({ wishes: [{ title: 'Other' }], passed: [{ id: 'steam:20', title: 'Quiet Harbour' }] })
+  expect(parseWishlist(JSON.parse(JSON.stringify(world.saved)))!.passed).toEqual(world.saved.passed)
+  await deals.changeWishlist({ unpass: 'steam:20' })
+  expect(world.saved.passed).toEqual([])
+})
+
 it('finds deals for a name with a typing error, also on the next page', async () => {
   const { deals, world } = await setUp({ '/stores': SHOPS, 'title=ELDEN+RING': [line('1', 'ELDEN RING', null)], '/deals': [] })
   expect(await deals.findDeals({ ...QUERY, title: 'eldin ring' })).toMatchObject({ ok: true, data: { instead: 'ELDEN RING', deals: [{ title: 'ELDEN RING' }] } })

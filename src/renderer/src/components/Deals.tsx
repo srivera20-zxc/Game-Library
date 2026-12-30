@@ -3,19 +3,21 @@ import { DEAL_SORTS, dealMarket, DISCOUNTS, findWish, TOP_PRICES, type DealLink,
 import { searchTitles } from '../../../shared/find'
 import type { LibraryApi, LibrarySnapshot } from '../../../shared/types'
 import { dealsShown, goodWishes, haveGames, moneyOf, type DealFilters, type Money } from '../deals'
-import { formatDate, formatSince, gameCount } from '../format'
+import { formatReleased, formatSince, gameCount } from '../format'
 import { useDeals, useFound, useSettled } from '../useFound'
 import type { Run } from '../useLibrary'
 import { DealSettings } from './DealSettings'
 import { DealCard, FoundRow, FreeCard, type CardActions } from './DealCards'
 import { Icon, type IconName } from './Icon'
 import type { PriceSubject } from './Prices'
+import { Recommended } from './Recommended'
 import { State } from './States'
 import { Wishes } from './Wishes'
 
-type Tab = 'deals' | 'free' | 'compare' | 'wishlist' | 'settings'
+type Tab = 'deals' | 'foryou' | 'free' | 'compare' | 'wishlist' | 'settings'
 const TABS: { id: Tab; label: string; icon: IconName; /** Missing where there is nothing to look for. */ search?: string }[] = [
   { id: 'deals', label: 'Deals', icon: 'tag', search: 'Search deals' },
+  { id: 'foryou', label: 'For you', icon: 'star' },
   { id: 'free', label: 'Free games', icon: 'gift', search: 'Search free games' },
   { id: 'compare', label: 'Compare prices', icon: 'search', search: 'Search any game' },
   { id: 'wishlist', label: 'Wishlist', icon: 'heart', search: 'Search your wishlist' },
@@ -24,7 +26,7 @@ const TABS: { id: Tab; label: string; icon: IconName; /** Missing where there is
 /** A long list helps nobody. A search finds the rest. */
 const MOST_CARDS = 240
 
-type Api = Pick<LibraryApi, 'updateSettings' | 'setPriceKey' | 'removePriceKey' | 'clearSeenPrices' | 'findDeals' | 'findFreeGames' | 'findPrices' | 'openDealLink' | 'changeWishlist' | 'refreshWishlist' | 'importSteamWishlist'>
+type Api = Pick<LibraryApi, 'updateSettings' | 'findCandidates' | 'setPriceKey' | 'removePriceKey' | 'clearSeenPrices' | 'findDeals' | 'findFreeGames' | 'findPrices' | 'openDealLink' | 'changeWishlist' | 'refreshWishlist' | 'importSteamWishlist'>
 
 /** What the cards need. Also for the prices that open from the details of a game. */
 export function useCardActions(api: Pick<LibraryApi, 'openDealLink' | 'changeWishlist'>, snapshot: LibrarySnapshot, run: Run): Omit<CardActions, 'onPrices'> {
@@ -105,6 +107,10 @@ export function Deals({ api, snapshot, now, pending, run, filters, onFilters, on
       <div className="deals-body">
         {ratesProblem && <p className="old" role="status">{ratesProblem} Prices stay in US dollars until then.</p>}
         {tab === 'deals' && <DealList api={api} search={search} now={now} filters={filters} onFilters={onFilters} actions={actions} onCompare={() => show('compare', true)} source={link('cheapshark', 'Prices from CheapShark')} />}
+        {tab === 'foryou' && (
+          <Recommended {...{ api, snapshot, now, run, actions }} waiting={<Waiting label="Looking for games that you might like" />} failed={(why, retry) => <Failed title="There are no recommendations right now" why={why} onRetry={retry} />}
+            head={({ at, old }) => <><p className="currency"><Currency money={actions.money} /> Prices on Steam are for your region.</p>{old && <Old why={old} at={at} now={now} />}</>} source={link('cheapshark', 'Prices from CheapShark')} />
+        )}
         {tab === 'free' && <FreeList api={api} search={text} now={now} actions={actions} source={link('gamerpower', 'Free games from GamerPower.com')} />}
         {tab === 'compare' && <SearchList api={api} search={search} actions={actions} source={link('cheapshark', 'Prices from CheapShark')} />}
         {tab === 'wishlist' && <Wishes list={list} market={market} search={text} now={now} pending={pending} api={api} run={run} actions={actions} onPrices={onPrices} />}
@@ -117,7 +123,7 @@ export function Deals({ api, snapshot, now, pending, run, filters, onFilters, on
 const Instead = ({ typed, instead }: { typed: string; instead: string }) => <p role="status">Nothing is called “{typed}”. These are the results for <strong>{instead}</strong>.</p>
 
 /** Says what the amounts are. */
-const Currency = ({ money }: { money: Money }) => <>{money.on ? `Prices with ≈ are worked out from US dollars with the rate of ${formatDate(money.on)}. The store asks its own price.` : 'Prices are in US dollars.'}</>
+const Currency = ({ money }: { money: Money }) => <>{money.on ? `Prices with ≈ are worked out from US dollars with the rate of ${formatReleased(money.on)}. The store asks its own price.` : 'Prices are in US dollars.'}</>
 
 const Waiting = ({ label, rows = false }: { label: string; rows?: boolean }) => (
   <ul className={rows ? 'deal-rows' : 'deal-grid'} role="status" aria-label={label}>

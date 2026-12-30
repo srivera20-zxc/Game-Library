@@ -117,6 +117,7 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
   handle('disconnectStore', async (store) => library.disconnectStore(readAccountStore(store)))
 
   handle('findDeals', async (query) => library.findDeals(readDealQuery(query)))
+  handle('findCandidates', async () => library.findCandidates())
   handle('findFreeGames', async () => library.findFreeGames())
   handle('findPrices', async (title) => library.findPrices(readTitle(title)))
   handle('comparePrices', async (game) => library.comparePrices(readGameNumbers(game)))

@@ -45,7 +45,7 @@ export function WishButton({ game, wishes, onWish }: { game: PricedGame } & Pick
   )
 }
 
-export function DealCard({ deal, first, actions }: { deal: Deal; first: boolean; actions: CardActions }) {
+export function DealCard({ deal, first, actions, why, onPass }: { deal: Deal; first: boolean; actions: CardActions; /** Why it is recommended. */ why?: string; onPass?: () => void }) {
   const { offer, others, rating, steam } = deal
   const price = priceOf(offer, steam, actions.money)
   const beside = steamBeside(offer, steam)
@@ -57,10 +57,12 @@ export function DealCard({ deal, first, actions }: { deal: Deal; first: boolean;
         <span className="deal-meta">
           {[others > 0 ? `${offer.shop.name} and ${others} more` : offer.shop.name, rating && `${rating}% like it`].filter(Boolean).join(' · ')}
         </span>
+        {why && <span className="deal-why" title={why}>{why}</span>}
       </button>
       <div className="deal-buy">
         <span className="deal-price"><Price price={price} />{beside && <small title="Steam's price in your region">Steam {beside}</small>}</span>
         <WishButton game={deal} wishes={actions.wishes} onWish={actions.onWish} />
+        {onPass && <button type="button" className="button square not-this" aria-label={`Not interested in ${deal.title}`} title="Not interested" onClick={onPass}><Icon name="close" /></button>}
         <button type="button" className="button square" aria-label={`Open ${deal.title} at ${offer.shop.name}`} title={`Open at ${offer.shop.name}`} onClick={() => actions.onOpen({ to: 'deal', id: offer.dealId })}><Icon name="open" /></button>
       </div>
     </li>

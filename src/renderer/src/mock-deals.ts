@@ -1,4 +1,4 @@
-import type { Comparison, Deal, DealPage, DealQuery, Found, FoundGames, FreeGame, Offer, Rates, Shop, SteamPrice, Wish, Wishlist } from '../../shared/deals'
+import type { Candidate, Comparison, Deal, DealPage, DealQuery, Found, FoundGames, FreeGame, Offer, Rates, Shop, SteamPrice, Wish, Wishlist } from '../../shared/deals'
 import type { PriceHistory, PriceLine, PricePoint } from '../../shared/price-history'
 import { normalise } from '../../shared/collections'
 import { wishId } from '../../shared/deals'
@@ -91,6 +91,8 @@ function sampleHistory(kind: string | null, connected: boolean): PriceHistory {
   return { seen, itad: { title: 'Hades', market: 'DE', at: now - 3 * 3_600_000, lines: [line('itad:61:EUR', 'Steam', 1500, 2450, 74, 612, 'EUR'), line('itad:35:EUR', 'GOG', 1200, 2499, 91, 749, 'EUR'), line('itad:16:EUR', 'Epic Game Store', 1100, 2499, 120, 899, 'EUR')] } }
 }
 
+const SAMPLE_GENRES = [['Role-playing', 'Open World', 'Action'], ['Roguelite', 'Action'], ['Platformer', 'Indie'], ['Sandbox', 'Survival'], ['Strategy', 'Turn-Based'], ['Adventure', 'Story Rich'], ['Puzzle', 'Exploration']]
+
 export const SAMPLE_RATES: Rates = { on: '2026-12-30', perDollar: { EUR: 0.94, GBP: 0.79, SEK: 10.6, JPY: 162.5 } }
 
 const problemOf = (kind: string | null, who = 'CheapShark'): string | undefined =>
@@ -113,6 +115,7 @@ export function mockDeals(kind: string | null, connected: () => boolean) {
       const deals = kind === 'empty' ? [] : page === 0 ? found : found.map((deal) => ({ ...deal, gameId: `${deal.gameId}${page}`, title: `${deal.title}: More` }))
       return answer({ deals, shops: SHOPS, ...(page < 1 && found.length > 12 && { next: page + 1 }) })
     },
+    findCandidates: (): Promise<Found<Candidate[]>> => answer(kind === 'empty' ? [] : DEALS.map((deal, index) => ({ ...deal, genres: SAMPLE_GENRES[index % SAMPLE_GENRES.length], modes: ['single'], indie: index % 3 === 1 }))),
     findFreeGames: (): Promise<Found<FreeGame[]>> => answer(kind === 'empty' ? [] : FREE, 'GamerPower'),
     findPrices(typed: string): Promise<Found<FoundGames>> {
       const found = rankTitles(typed, DEALS)

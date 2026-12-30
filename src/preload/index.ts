@@ -47,6 +47,7 @@ const api: LibraryApi = {
   connectStore: call('connectStore'),
   disconnectStore: call('disconnectStore'),
   findDeals: call('findDeals'),
+  findCandidates: call('findCandidates'),
   findFreeGames: call('findFreeGames'),
   findPrices: call('findPrices'),
   comparePrices: call('comparePrices'),

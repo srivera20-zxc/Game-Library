@@ -4,7 +4,7 @@
  */
 
 import type { AutomationsApi, AutomationsState } from './automations'
-import type { Comparison, DealLink, DealPage, DealSettings, DealsState, DealQuery, Found, FoundGames, FreeGame, GameNumbers, WishChange, Wishlist } from './deals'
+import type { Candidate, Comparison, DealLink, DealPage, DealSettings, DealsState, DealQuery, Found, FoundGames, FreeGame, GameNumbers, WishChange, Wishlist } from './deals'
 import type { EmulatorChange, EmulatorLink, EmulatorsState, PickedChoice, PickedResult, SavesResult } from './emulators'
 import type { FocusApp } from './focus'
 import type { GameAnswer, LayoutConfig, OverlayConfig, OverlayLayout, OverlayState } from './overlay'
@@ -440,6 +440,8 @@ export interface LibraryApi extends AutomationsApi {
   /** Deletes the saved sign-in and the online library of that store. */
   disconnectStore(store: AccountStore): Promise<Result>
   findDeals(query: DealQuery): Promise<Found<DealPage>>
+  /** Games on sale from public lists, the same for everybody. The interface picks from them. */
+  findCandidates(): Promise<Found<Candidate[]>>
   /** Games for PC that cost nothing for now. */
   findFreeGames(): Promise<Found<FreeGame[]>>
   /** Games that shops sell, by their name. */

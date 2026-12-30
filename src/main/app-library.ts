@@ -28,7 +28,7 @@ import { MARKETS } from '../shared/markets'
 import type { AuthStatus, SteamKeyController, StoreAccountController } from './auth-contract'
 import type { PriceHistory } from '../shared/price-history'
 import { dealMarket } from '../shared/deals'
-import type { Comparison, DealLink, DealPage, DealQuery, Found, FoundGames, FreeGame, GameNumbers, WishChange } from '../shared/deals'
+import type { Candidate, Comparison, DealLink, DealPage, DealQuery, Found, FoundGames, FreeGame, GameNumbers, WishChange } from '../shared/deals'
 import type { Deals } from './deals/deals'
 import type { DlssManager } from './dlss-manager'
 import { describeError } from './errors'
@@ -82,7 +82,7 @@ export interface AppLibraryOptions {
   overlay?: Pick<Overlay, 'state' | 'show' | 'preview' | 'changePreview' | 'close'>
   overlayGames?: Pick<OverlayGames, 'answer'>
   focus?: { readonly problem?: string }
-  deals?: Pick<Deals, 'findHistory' | 'setPriceKey' | 'removePriceKey' | 'clearSeenPrices' | 'state' | 'settingsChanged' | 'wishlist' | 'findDeals' | 'findFreeGames' | 'findGames' | 'compare' | 'openLink' | 'changeWishlist' | 'refresh' | 'importFromSteam' | 'close'>
+  deals?: Pick<Deals, 'findCandidates' | 'findHistory' | 'setPriceKey' | 'removePriceKey' | 'clearSeenPrices' | 'state' | 'settingsChanged' | 'wishlist' | 'findDeals' | 'findFreeGames' | 'findGames' | 'compare' | 'openLink' | 'changeWishlist' | 'refresh' | 'importFromSteam' | 'close'>
   storage?: Pick<Storage, 'state' | 'check' | 'measure' | 'findLeftovers' | 'openLeftover' | 'removeLeftovers' | 'close'>
   mods?: Pick<Mods, 'state' | 'check' | 'pick' | 'plan' | 'add' | 'drop' | 'change' | 'openLink' | 'close'>
   saves?: Pick<Saves, 'state' | 'check' | 'backUpNow' | 'stop' | 'change' | 'pickPlace' | 'pickFolder' | 'addFile' | 'remove' | 'inside' | 'planRestore' | 'pickRestorePlace' | 'restore' | 'openLink' | 'beforePlay' | 'close'>
@@ -409,6 +409,10 @@ export class AppLibrary implements LibraryApi {
 
   async findDeals(query: DealQuery): Promise<Found<DealPage>> {
     return this.options.deals?.findDeals(query) ?? NO_DEALS
+  }
+
+  async findCandidates(): Promise<Found<Candidate[]>> {
+    return this.options.deals?.findCandidates() ?? NO_DEALS
   }
 
   async findFreeGames(): Promise<Found<FreeGame[]>> {

@@ -120,12 +120,12 @@ export function figuresOf(view: ChartView): Figures {
 }
 
 /** How today compares, in a sentence or two. */
-export function verdict({ now, lowest, yearLowest, average }: Figures, text: (cents: number) => string): string {
+export function verdict({ now, lowest, yearLowest, average }: Figures, text: (cents: number) => string, /** The history is only what the app saw. */ seen = false): string {
   if (!now || now.cents === null) return 'No store has it for sale right now.'
   if (!lowest || !yearLowest) return ''
   const cents = now.cents
   const above = (low: number): string => (low === 0 ? `${text(cents)} more than when it was free` : `${Math.max(1, Math.round((cents / low - 1) * 100))}% above`)
-  const first = cents <= lowest.cents! ? 'Today’s price is the lowest in this history.' : cents <= yearLowest.cents! ? `Today’s price is the lowest of the last 12 months, and ${above(lowest.cents!)}${lowest.cents === 0 ? '' : ' the lowest ever'}.` : `Today’s price is ${above(lowest.cents!)}${lowest.cents === 0 ? '' : ` the lowest, ${text(lowest.cents!)}`}.`
+  const first = cents <= lowest.cents! ? `Today’s price is the lowest ${seen ? 'that this app has seen' : 'in this history'}.` : cents <= yearLowest.cents! ? `Today’s price is the lowest of the last 12 months, and ${above(lowest.cents!)}${lowest.cents === 0 ? '' : ' the lowest ever'}.` : `Today’s price is ${above(lowest.cents!)}${lowest.cents === 0 ? '' : ` the lowest${seen ? ' that this app has seen' : ''}, ${text(lowest.cents!)}`}.`
   const off = average ? Math.round((1 - cents / average) * 100) : 0
   return Math.abs(off) < 5 ? first : `${first} It is ${Math.abs(off)}% ${off > 0 ? 'below' : 'above'} the average of the last 12 months.`
 }

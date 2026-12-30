@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { dealMarket, type DealSettings as Choices } from '../../../shared/deals'
 import type { LibraryApi, LibrarySnapshot } from '../../../shared/types'
 import { currencies, nameOfRegion, regions } from '../deals'
-import { formatDate, gameCount } from '../format'
+import { formatReleased, gameCount } from '../format'
 import type { Run } from '../useLibrary'
 import type { CardActions } from './DealCards'
 
 interface Props {
-  api: Pick<LibraryApi, 'updateSettings' | 'setPriceKey' | 'removePriceKey' | 'clearSeenPrices'>
+  api: Pick<LibraryApi, 'updateSettings' | 'changeWishlist' | 'setPriceKey' | 'removePriceKey' | 'clearSeenPrices'>
   snapshot: LibrarySnapshot
   pending: ReadonlySet<string>
   run: Run
@@ -17,6 +17,7 @@ interface Props {
 /** What concerns only this tab. */
 export function DealSettings({ api, snapshot, pending, run, actions }: Props) {
   const { settings, deals } = snapshot
+  const passed = snapshot.wishlist?.passed ?? []
   const choices = settings.deals ?? {}
   const busy = pending.has('dealSettings')
   const change = (patch: { [K in keyof Choices]: Choices[K] | undefined }) => void run('dealSettings', () => {
@@ -41,7 +42,7 @@ export function DealSettings({ api, snapshot, pending, run, actions }: Props) {
         </select>
         <p className="muted">
           {choices.currency
-            ? <>Amounts in US dollars show in this currency with ≈, because they are worked out and not what the store asks. Steam’s own price for your region stays as it is. {deals?.rates && <>Rate of {formatDate(deals.rates.on)} from the <button type="button" className="link" onClick={() => actions.onOpen({ to: 'rates' })}>European Central Bank</button>.</>}</>
+            ? <>Amounts in US dollars show in this currency with ≈, because they are worked out and not what the store asks. Steam’s own price for your region stays as it is. {deals?.rates && <>Rate of {formatReleased(deals.rates.on)} from the <button type="button" className="link" onClick={() => actions.onOpen({ to: 'rates' })}>European Central Bank</button>.</>}</>
             : 'With another currency, the app asks the European Central Bank for its rates, and shows amounts in US dollars as about that much.'}
         </p>
       </div>
@@ -57,6 +58,14 @@ export function DealSettings({ api, snapshot, pending, run, actions }: Props) {
         </div>
         <input type="checkbox" role="switch" id="keep-prices" aria-describedby="keep-prices-help" checked={choices.keepPrices !== false} disabled={busy} onChange={({ target }) => change({ keepPrices: target.checked ? undefined : false })} />
       </div>
+      {passed.length > 0 && (
+        <details className="fallback">
+          <summary>Games that you are not interested in ({passed.length.toLocaleString('en')})</summary>
+          <ul className="passed-list">
+            {passed.toReversed().map(({ id, title }) => <li key={id}><span>{title}</span><button type="button" className="link" aria-label={`Recommend ${title} again`} disabled={pending.has(`unpass:${id}`)} onClick={() => void run(`unpass:${id}`, () => api.changeWishlist({ unpass: id }))}>Recommend again</button></li>)}
+          </ul>
+        </details>
+      )}
     </section>
   )
 }

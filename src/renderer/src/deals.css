@@ -52,6 +52,9 @@
 .deal-price { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
 .deal-price small { display: block; overflow: hidden; color: var(--muted); font-size: var(--small); text-overflow: ellipsis; white-space: nowrap; }
 .price { white-space: nowrap; }
+/* Amounts in some currencies are long, and then the old price goes above the new one. */
+.deal .price { white-space: normal; }
+.price :is(s, strong) { display: inline-block; white-space: nowrap; }
 .price s { margin-right: 6px; color: var(--muted); font-size: var(--small); }
 .price strong { font-size: var(--large); font-weight: 700; }
 /* The first one gets the room of four. */
@@ -117,6 +120,17 @@
 .offer-shop small { display: block; color: var(--muted); font-weight: 400; }
 .prices .source { font-size: var(--small); }
 
+.deal-why { display: -webkit-box; margin-top: var(--space-1); padding: 0 var(--space-1); overflow: hidden; min-height: 3em; color: var(--text); font-size: var(--small); line-height: 1.5; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.picks .cover-title { padding-top: 40px; }
+/* On the picture, because the price needs the room below. */
+.picks .deal { position: relative; }
+.deal .button.not-this { position: absolute; top: var(--space-3); left: var(--space-3); width: 28px; min-height: 0; height: 28px; background: var(--scrim-strong); color: var(--text); }
+.deal .button.not-this:hover { background: var(--pressed); }
+.deal.passed .button { background: var(--hover); }
+.deal.passed { justify-content: center; align-items: center; gap: var(--space-3); text-align: center; }
+.passed-list { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
+.passed-list li { display: flex; justify-content: space-between; gap: var(--space-3); }
+
 .history { display: grid; gap: var(--space-3); padding-top: var(--space-4); border-top: 1px solid var(--line); }
 .history-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .history-head h3 { flex: 1; margin: 0; white-space: nowrap; }
@@ -139,7 +153,7 @@
 .chart .cursor { stroke: var(--muted); }
 .chart circle { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
 /* As wide as the lines above it. */
-.chart input { width: calc(100% * 506 / 572); margin-left: calc(100% * 58 / 572); }
+.chart input { padding: 0; accent-color: var(--accent); width: calc(100% * 506 / 572); margin-left: calc(100% * 58 / 572); }
 .chart-key { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); color: var(--muted); font-size: var(--small); }
 .chart-key i { display: inline-block; width: 18px; margin-right: 6px; border-top: 2px dashed var(--good); vertical-align: 4px; }
 .chart-key .wanted i { border-top: 2px dotted var(--warn); }

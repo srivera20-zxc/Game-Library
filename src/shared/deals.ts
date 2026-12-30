@@ -1,4 +1,5 @@
 import { CURRENCIES } from './markets'
+import type { Game } from './types'
 
 /** Prices, free games and the wishlist. Shared by the main process and the interface. */
 
@@ -106,6 +107,9 @@ export interface Deal extends PricedGame {
   heroUrl?: string
 }
 
+/** A deal with what is known about the game, to work out who would like it. */
+export type Candidate = Deal & Pick<Game, 'genres' | 'modes' | 'vr' | 'indie' | 'released'>
+
 export interface FoundGame extends PricedGame {
   /** Lowest price now, in US cents. */
   cents: number
@@ -196,12 +200,22 @@ export interface Wishlist {
   wishes: Wish[]
   /** By the id of the wish. */
   prices: Record<string, WishPrice>
+  /** Never recommended again. The latest comes last. */
+  passed?: Passed[]
   refreshing?: boolean
   /** Why the prices are not up to date. */
   problem?: string
 }
 
-export type WishChange = { add: PricedGame } | { remove: string } | { target: Target | null; of: string }
+/** A game that the user is not interested in. `id`: made like the one of a wish. */
+export interface Passed {
+  id: string
+  title: string
+}
+/** The oldest go first. */
+export const MOST_PASSED = 1000
+
+export type WishChange = { add: PricedGame } | { pass: PricedGame } | { unpass: string } | { remove: string } | { target: Target | null; of: string }
 
 export const MOST_WISHES = 500
 /** 100,000 in any currency. */

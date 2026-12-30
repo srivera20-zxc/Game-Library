@@ -3,7 +3,7 @@ import { findWish, type Comparison, type Deal, type GameNumbers, type Offer } fr
 import { titleKey } from '../../../shared/titles'
 import type { Game, LibraryApi } from '../../../shared/types'
 import { isSteam, priceOf, usd, type ShownPrice } from '../deals'
-import { formatDate } from '../format'
+import { formatDate, formatReleased } from '../format'
 import { useFound } from '../useFound'
 import { Art, Discount, FoundRow, HaveMark, Price, WishButton, type CardActions } from './DealCards'
 import { Dialog } from './Dialog'
@@ -123,7 +123,7 @@ function Offers({ game, old, waiting = false, actions, gamePass }: { game: Compa
         {steam && steamAppId && !offers.some(isSteam) && row('steam', 'Steam', { now: steam.text, discount: steam.discount, ...(steam.wasText && { was: steam.wasText }) }, () => actions.onOpen({ to: 'steam', appId: steamAppId }), 'In your region')}
         {waiting && Array.from({ length: 3 }, (_, i) => <li key={`waiting${i}`} className="waiting" aria-hidden="true" />)}
       </ul>
-      <p className="source">{money.on ? <>≈ is worked out from US dollars with the rate of {formatDate(money.on)} from the <button type="button" className="link" onClick={() => actions.onOpen({ to: 'rates' })}>European Central Bank</button>. </> : 'In US dollars, except the price on Steam. '}Your store can ask another price in your country. <button type="button" className="link" onClick={() => actions.onOpen({ to: 'cheapshark' })}>Prices from CheapShark</button></p>
+      <p className="source">{money.on ? <>≈ is worked out from US dollars with the rate of {formatReleased(money.on)} from the <button type="button" className="link" onClick={() => actions.onOpen({ to: 'rates' })}>European Central Bank</button>. </> : 'In US dollars, except the price on Steam. '}Your store can ask another price in your country. <button type="button" className="link" onClick={() => actions.onOpen({ to: 'cheapshark' })}>Prices from CheapShark</button></p>
     </>
   )
 }

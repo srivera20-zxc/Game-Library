@@ -29,7 +29,7 @@ const STORE_TYPE_MUSIC = 11
 /** Games, demos and mods are played. Films, extra content, software, betas and tools are not games. */
 const PLAYED_TYPES = [0, 1, 2]
 const EXTRA_TYPES = [3, 4, 5, STORE_TYPE_SOFTWARE, 7, 8, 9, 10, 12, 13, 14]
-const TAG_LIST = 'https://api.steampowered.com/IStoreService/GetTagList/v1/?language=english'
+export const TAG_LIST = 'https://api.steampowered.com/IStoreService/GetTagList/v1/?language=english'
 const NOT_GAMES = new Set(['228980', '250820'])
 const NOT_GAME_NAME =
   /^Proton (?:\d|Experimental|Hotfix|Next|EasyAntiCheat|BattlEye)|^Steam Linux Runtime|^Steamworks Common|\bSoundtrack$/i
@@ -185,16 +185,18 @@ export async function fetchSteamStoreItems(
   return new Map(batches.flat())
 }
 
+export const readTagNames = (answer: unknown): Map<number, string> =>
+  new Map(
+    asArray(asObject(asObject(answer).response).tags).flatMap((raw): [number, string][] => {
+      const { tagid, name } = asObject(raw)
+      return typeof tagid === 'number' && typeof name === 'string' ? [[tagid, name]] : []
+    })
+  )
+
 /** Tag names by id, or an empty map when Steam did not answer. */
 export async function fetchSteamTagNames(system: System): Promise<Map<number, string>> {
   try {
-    const answer = asObject(await fetchJson(system, TAG_LIST, { attempts: 2, timeoutMs: 8_000 }))
-    return new Map(
-      asArray(asObject(answer.response).tags).flatMap((raw): [number, string][] => {
-        const { tagid, name } = asObject(raw)
-        return typeof tagid === 'number' && typeof name === 'string' ? [[tagid, name]] : []
-      })
-    )
+    return readTagNames(await fetchJson(system, TAG_LIST, { attempts: 2, timeoutMs: 8_000 }))
   } catch {
     return new Map()
   }

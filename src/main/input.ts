@@ -221,10 +221,13 @@ export function readDealLink(value: unknown): DealLink {
 }
 
 export function readWishChange(value: unknown): WishChange {
-  const { add, remove, target, of } = readFields(value, ['add', 'remove', 'target', 'of'])
+  const { add, remove, target, of, pass, unpass } = readFields(value, ['add', 'remove', 'target', 'of', 'pass', 'unpass'])
   const game = add !== undefined ? parsePricedGame(add) : undefined
   if (game) return { add: game }
   if (isWishId(remove)) return { remove }
+  const passed = pass !== undefined ? parsePricedGame(pass) : undefined
+  if (passed) return { pass: passed }
+  if (isWishId(unpass)) return { unpass }
   const wanted = target === null ? null : parseTarget(target)
   if (isWishId(of) && wanted !== undefined) return { target: wanted, of }
   throw new InvalidInput('That change is not valid.')

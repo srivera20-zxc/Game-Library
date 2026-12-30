@@ -46,6 +46,7 @@ describe('input from the interface', () => {
 
   it('accepts the region and currency for prices', () => {
     expect(readSettingsPatch({ deals: { market: 'SE', currency: 'EUR' } })).toEqual({ deals: { market: 'SE', currency: 'EUR' } })
+    expect([{ pass: { gameId: '1', title: 'A', note: 'x' } }, { unpass: 'steam:1' }].map(readWishChange)).toEqual([{ pass: { gameId: '1', title: 'A' } }, { unpass: 'steam:1' }])
     expect(readTitledGame({ gameId: '1', title: 'A'.repeat(150) })).toEqual({ gameId: '1', title: 'A'.repeat(120) })
     expect(readPriceKey(' made-up-key-for-this-test ')).toBe('made-up-key-for-this-test')
     expect(readSettingsPatch({ deals: {} })).toEqual({ deals: {} })

@@ -102,7 +102,7 @@ function Chart({ view, range, wanted, ever }: { view: ChartView; range: RangeId;
 
   return (
     <>
-      <p className="history-verdict">{verdict(figures, text)}</p>
+      <p className="history-verdict">{verdict(figures, text, view.source === 'seen')}</p>
       <dl>
         {now && <div><dt>Last price</dt><dd>{text(now.cents!)}<small>{view.best ? now.shop : now.discount > 0 ? `${now.discount}% off` : ''}</small></dd></div>}
         {lowest && <div><dt>{ever ? 'Lowest seen here' : 'Lowest ever'}</dt><dd>{text(lowest.cents!)}<small>{day(lowest)}</small></dd></div>}

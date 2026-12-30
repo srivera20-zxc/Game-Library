@@ -48,6 +48,12 @@ function wordsOf(text: string): string[] {
   return telling.length > 0 ? telling : all
 }
 
+/** The same for a game and its editions. */
+export const baseKey = (title: string): string => {
+  const words = wordsOf(title)
+  return words.filter((word) => !EDITION.has(word)).join(' ') || words.join(' ')
+}
+
 /** How many letters to change, add, leave out or swap. Stops counting above `most`. */
 function distance(a: string, b: string, most: number): number {
   if (Math.abs(a.length - b.length) > most) return most + 1
