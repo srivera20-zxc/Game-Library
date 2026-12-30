@@ -1,0 +1,253 @@
+import { useEffect, useRef, useState } from 'react'
+import { blockText, isRefusal, type FoundMod, type IfChanged, type ModChange, type ModLink, type OpenMods, type OwnMod, type PickedMod } from '../../../shared/mods'
+import type { Game, LibrarySnapshot, Result } from '../../../shared/types'
+import { formatSize, modCount } from '../format'
+import type { Run } from '../useLibrary'
+import { Cover } from './Cover'
+import { Dialog, NameDialog } from './Dialog'
+import { Icon } from './Icon'
+import { AddMod, ChangedFiles } from './ModDialogs'
+import { sizeLine, type ModsApi } from './Mods'
+import { Menu, type MenuItem } from './Popup'
+import { State } from './States'
+
+interface Props {
+  api: ModsApi
+  snapshot: LibrarySnapshot
+  gameId: string
+  onBack: () => void
+  onShow: (game: Game) => void
+  pending: ReadonlySet<string>
+  run: Run
+}
+
+type Asking =
+  | { kind: 'add'; picked: PickedMod }
+  | { kind: 'remove'; mod: OwnMod }
+  | { kind: 'changed'; change: ModChange; files: string[] }
+  | { kind: 'set' | 'forget' }
+
+const FEW = 8
+
+export function ModsOfGame({ api, snapshot, gameId, onBack, onShow, pending, run }: Props) {
+  const game = snapshot.games.find(({ id }) => id === gameId)
+  const open = snapshot.mods?.open?.gameId === gameId ? snapshot.mods.open : undefined
+  const work = snapshot.mods?.work?.gameId === gameId ? snapshot.mods.work : undefined
+  const [asking, setAsking] = useState<Asking>()
+  const [failed, setFailed] = useState<string>()
+  const back = useRef<HTMLButtonElement>(null)
+  const look = useRef(() => {
+    api.checkMods(gameId).then((result) => setFailed(result.ok ? undefined : result.error), () => setFailed('Something went wrong. Try again.'))
+  })
+  useEffect(() => {
+    back.current?.focus({ focusVisible: false })
+    look.current()
+    // The user can change mods in Steam and come back.
+    window.addEventListener('focus', look.current)
+    return () => window.removeEventListener('focus', look.current)
+  }, [])
+  const title = game?.title ?? open?.title ?? 'Mods'
+  const busy = pending.has('mods') || pending.has('pickMod') || work !== undefined
+  const close = () => setAsking(undefined)
+
+  /** Asks first when something else has changed files. */
+  const change = (wanted: ModChange, ifChanged?: IfChanged) => run('mods', async (): Promise<Result> => {
+    const answer = await api.changeMods(gameId, wanted, ifChanged)
+    if (answer.ok || !answer.changed) return answer
+    setAsking({ kind: 'changed', change: wanted, files: answer.changed })
+    return { ok: true }
+  })
+  const pick = () => void run('pickMod', async () => {
+    const answer = await api.pickMod(gameId)
+    if (answer.ok && answer.picked) setAsking({ kind: 'add', picked: answer.picked })
+    return answer
+  })
+  const follow = (link: ModLink) => void run('modLink', () => api.openModLink(gameId, link))
+  const own = open?.own ?? []
+  const on = own.filter((mod) => mod.on).length
+  const canAdd = open !== undefined && !open.block && !open.stuck && game?.installed === true
+  const more: MenuItem[] = [
+    ...(open?.folder ? [{ label: 'Open the folder of the game', icon: 'folder' as const, onSelect: () => follow({ to: 'folder' }) }] : []),
+    ...(own.length > 0 ? [
+      { label: 'Kept files', icon: 'drive' as const, onSelect: () => follow({ to: 'kept' }) },
+      { label: 'Save what is on as a set', icon: 'plus' as const, onSelect: () => setAsking({ kind: 'set' }) }
+    ] : []),
+    ...(on > 0 ? [{ label: 'Turn all off', icon: 'power' as const, onSelect: () => void change({ do: 'allOff' }) }] : []),
+    ...(game ? [{ label: 'Show in library', icon: 'library' as const, onSelect: () => onShow(game) }] : []),
+    ...(!game?.installed && open ? [{ label: 'Remove these mods from the app', icon: 'trash' as const, onSelect: () => setAsking({ kind: 'forget' }) }] : [])
+  ]
+
+  return (
+    <main className="settings deals mods">
+      <div className="deals-head">
+        <div className="mod-title">
+          <button ref={back} type="button" className="icon-button" aria-label="Back to all games" title="Back to all games" onClick={onBack}><Icon name="chevron" className="left" /></button>
+          {game && <Cover game={game} titled={false} />}
+          <div><h1 title={title}>{title}</h1><p className="muted">{own.length === 0 ? 'Mods' : `${on} of ${modCount(own.length)} on`}</p></div>
+          <span className="toolbar-gap" />
+          {open && !isRefusal(open.block) && <button type="button" className="button" title="Opens Nexus Mods in your browser" onClick={() => follow({ to: 'nexus' })}>Nexus Mods<Icon name="open" /></button>}
+          {game?.store === 'steam' && <button type="button" className="button" title="Opens the Workshop of this game in Steam" onClick={() => follow({ to: 'workshop' })}>Workshop<Icon name="open" /></button>}
+          {canAdd && <button type="button" className="button primary" disabled={busy} onClick={pick}><Icon name="plus" />{pending.has('pickMod') ? 'Reading the file' : 'Add a mod'}</button>}
+          {more.length > 0 && <Menu label="More" items={more} />}
+        </div>
+      </div>
+      <div className="deals-body">
+        {failed && !open ? <State alert title="This did not work" text={failed}><button type="button" className="button primary" onClick={() => { setFailed(undefined); look.current() }}>Try again</button></State>
+          : !open || (open.looking && !open.folder && !open.block) ? <State title="Looking for mods" text="The app also checks if this game has an anti-cheat." />
+          : <OpenGame open={open} online={game?.modes?.some((mode) => mode === 'multiplayer' || mode === 'coop') === true} canAdd={canAdd} busy={busy} onAdd={pick} onRetry={() => look.current()} onChange={(wanted) => void change(wanted)} onRemove={(mod) => setAsking({ kind: 'remove', mod })} onFollow={follow} />}
+      </div>
+      {work && <div className="mod-work" role="status"><p>Changing files <span className="muted">{work.done} of {work.total}</span></p><progress max={work.total} value={work.done} /></div>}
+      {asking?.kind === 'add' && <AddMod api={api} title={title} picked={asking.picked} pending={pending} run={run} onClose={(isAdded) => { close(); if (!isAdded) void api.dropMod().catch(() => undefined) }} />}
+      {asking?.kind === 'changed' && <ChangedFiles files={asking.files} onChoose={(how) => { close(); void change(asking.change, how) }} onClose={close} />}
+      {asking?.kind === 'remove' && (
+        <Dialog danger title={`Remove ${asking.mod.name}?`} confirm="Remove" onClose={close} onConfirm={() => { close(); void change({ do: 'remove', id: asking.mod.id }) }}>
+          <p>{asking.mod.on ? 'Its files leave the game, and the files that it replaced come back. ' : ''}The app’s own copy of the mod goes to the Recycle Bin.</p>
+        </Dialog>
+      )}
+      {asking?.kind === 'forget' && (
+        <Dialog danger title="Remove these mods from the app?" confirm="Remove" onClose={close} onConfirm={() => { close(); void change({ do: 'forget' }).then((ok) => { if (ok) onBack() }) }}>
+          <p>The app’s copies of these mods, and all files that it kept for {title}, go to the Recycle Bin.</p>
+        </Dialog>
+      )}
+      {asking?.kind === 'set' && (
+        <NameDialog title="Save as a set" confirm="Save" onClose={close} check={checkSetName} onSubmit={(name) => { close(); void change({ do: 'saveSet', name }) }}>
+          <p>A set remembers which mods are on and in which order, so that you can switch between sets. A set with the same name is replaced.</p>
+        </NameDialog>
+      )}
+    </main>
+  )
+}
+
+const checkSetName = (text: string) => {
+  const name = text.replace(/\s+/g, ' ').trim()
+  return name && name.length <= 80 ? { ok: true as const, name } : { ok: false as const, error: 'Names need 1 to 80 characters.' }
+}
+
+interface OpenProps {
+  open: OpenMods
+  online: boolean
+  canAdd: boolean
+  busy: boolean
+  onAdd: () => void
+  onRetry: () => void
+  onChange: (change: ModChange) => void
+  onRemove: (mod: OwnMod) => void
+  onFollow: (link: ModLink) => void
+}
+
+function OpenGame({ open, online, canAdd, busy, onAdd, onRetry, onChange, onRemove, onFollow }: OpenProps) {
+  const { block, own, found, sets, manager, stuck } = open
+  const changed = own.reduce((sum, mod) => sum + (mod.changed ?? 0), 0)
+  const locked = busy || stuck !== undefined
+  const set = sets.find(({ current }) => current)
+  const move = (at: number, by: number) => {
+    const ids = own.map(({ id }) => id)
+    ;[ids[at], ids[at + by]] = [ids[at + by]!, ids[at]!]
+    onChange({ do: 'order', ids })
+  }
+  const places = [...new Set(found.map(({ from }) => from))]
+  const [blockTitle, blockWords] = block ? blockText(block) : []
+  return (
+    <>
+      {block && (
+        <div className="mod-block" role="status">
+          <Icon name={isRefusal(block) ? 'shield' : 'warning'} />
+          <div><h2>{blockTitle}</h2><p>{blockWords}</p>{isRefusal(block) && own.some((mod) => mod.on) && <p>You can still turn off and remove the mods that are on.</p>}</div>
+          {!isRefusal(block) && <button type="button" className="button" disabled={open.looking} onClick={onRetry}>Look again</button>}
+        </div>
+      )}
+      {stuck && (
+        <div className="mod-block" role="alert">
+          <Icon name="warning" />
+          <div><h2>A change is not finished</h2><p>{stuck}</p></div>
+          <button type="button" className="button primary" disabled={busy || open.looking} onClick={onRetry}>Try again</button>
+        </div>
+      )}
+      {changed > 0 && !stuck && !block && (
+        <div className="mod-block" role="status">
+          <Icon name="warning" />
+          <div><h2>{changed === 1 ? '1 file of your mods has changed' : `${changed} files of your mods have changed`}</h2><p>An update of the game or another app did this. The mods may not work until you put their files back.</p></div>
+          <button type="button" className="button primary" disabled={locked} onClick={() => onChange({ do: 'repair' })}>Put back</button>
+        </div>
+      )}
+      {!block && online && <p className="old">You can also play this game online. Mods can get your account banned there, so turn them off first.</p>}
+      {!block && manager && <p className="old">{manager} also puts mods into this game. Use only one app for the same mod, or they undo each other’s work.</p>}
+
+      {(own.length > 0 || !block) && (
+        <section>
+          <div className="mod-head">
+            <h2>Your mods {own.length > 0 && <span className="muted">{own.length}</span>}</h2>
+            {sets.length > 0 && (
+              <select aria-label="Set of mods" disabled={locked} value={set?.id ?? ''} onChange={({ target }) => { if (target.value) onChange({ do: 'useSet', id: target.value }) }}>
+                {!set && <option value="">Choose a set</option>}
+                {sets.map(({ id, name, on }) => <option key={id} value={id}>{name} ({on} on)</option>)}
+              </select>
+            )}
+            {set && <button type="button" className="icon-button" aria-label={`Delete the set ${set.name}`} title="Delete this set. Its mods stay." disabled={locked} onClick={() => onChange({ do: 'deleteSet', id: set.id })}><Icon name="trash" /></button>}
+          </div>
+          {own.length > 1 && <p className="muted mod-hint">If two mods have the same file, the lower one in this list wins.</p>}
+          {own.length === 0
+            ? <div className="mod-empty"><p>Download a mod as a .zip or .7z file, and add it here. The app shows what goes where before it changes anything, and keeps every file that a mod replaces.</p>{canAdd && <button type="button" className="button" disabled={busy} onClick={onAdd}><Icon name="plus" />Choose a file</button>}</div>
+            : <ol className="mod-list">{own.map((mod, at) => <ModRow key={mod.id} mod={mod} first={at === 0} last={at === own.length - 1} locked={locked} blocked={block !== undefined} onSwitch={(on) => onChange({ do: 'switch', id: mod.id, on })} onMove={(by) => move(at, by)} onRemove={() => onRemove(mod)} />)}</ol>}
+        </section>
+      )}
+      {places.map((from) => <FoundMods key={from} from={from} mods={found.filter((mod) => mod.from === from)} onFollow={onFollow} />)}
+    </>
+  )
+}
+
+interface RowProps {
+  mod: OwnMod
+  first: boolean
+  last: boolean
+  locked: boolean
+  /** Mods can only be turned off and removed here. */
+  blocked: boolean
+  onSwitch: (on: boolean) => void
+  onMove: (by: number) => void
+  onRemove: () => void
+}
+
+function ModRow({ mod, first, last, locked, blocked, onSwitch, onMove, onRemove }: RowProps) {
+  const active = mod.shares.filter(({ on }) => on && mod.on)
+  return (
+    <li data-off={mod.on ? undefined : true}>
+      <input type="checkbox" role="switch" aria-label={`Use ${mod.name}`} checked={mod.on} disabled={locked || (blocked && !mod.on)} onChange={({ target }) => onSwitch(target.checked)} />
+      <div className="mod-words">
+        <span className="deal-title" title={mod.file}>{mod.name}</span>
+        <span className="muted">{sizeLine(mod.files, mod.bytes)}, in {mod.into || 'the folder of the game'}</span>
+        {active.map(({ name, files, wins }) => <span key={name} className="mod-share" data-wins={wins || undefined}><Icon name={wins ? 'check' : 'layers'} />{files === 1 ? '1 file is' : `${files} files are`} also in {name}. {wins ? 'This mod wins.' : `${name} wins.`}</span>)}
+        {mod.changed && <span className="mod-share"><Icon name="warning" />{mod.changed === 1 ? '1 file has' : `${mod.changed} files have`} changed</span>}
+      </div>
+      {!(first && last) && (
+        <span className="mod-order">
+          <button type="button" className="icon-button" aria-label={`Move ${mod.name} up`} title="Up" disabled={locked || blocked || first} onClick={() => onMove(-1)}><Icon name="arrow" className="up" /></button>
+          <button type="button" className="icon-button" aria-label={`Move ${mod.name} down`} title="Down" disabled={locked || blocked || last} onClick={() => onMove(1)}><Icon name="arrow" /></button>
+        </span>
+      )}
+      <button type="button" className="icon-button" aria-label={`Remove ${mod.name}`} title="Remove" disabled={locked} onClick={onRemove}><Icon name="trash" /></button>
+    </li>
+  )
+}
+
+function FoundMods({ from, mods, onFollow }: { from: string; mods: FoundMod[]; onFollow: (link: ModLink) => void }) {
+  const [all, setAll] = useState(false)
+  const isWorkshop = mods[0]!.item !== undefined
+  return (
+    <section>
+      <h2>{isWorkshop ? 'Steam Workshop' : from} <span className="muted">{mods.length}</span></h2>
+      <p className="muted mod-hint">{isWorkshop ? 'Steam downloads and updates these. To remove one, open its page in Steam and unsubscribe.' : 'You or another app put these in this folder of the game. Game Library only shows them.'}</p>
+      <ul className="mod-found">
+        {(all ? mods : mods.slice(0, FEW)).map(({ id, name, item, bytes, off }) => (
+          <li key={id}>
+            <span className="deal-title" title={name}>{name}</span>
+            {off && <span className="badge">Off</span>}
+            {bytes !== undefined && <span className="muted">{formatSize(bytes)}</span>}
+            {item && <button type="button" className="icon-button" aria-label={`Open ${name} in Steam`} title="Open its page in Steam" onClick={() => onFollow({ to: 'item', item })}><Icon name="open" /></button>}
+          </li>
+        ))}
+      </ul>
+      {mods.length > FEW && <button type="button" className="link mod-more" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${mods.length}`}</button>}
+    </section>
+  )
+}

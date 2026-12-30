@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_OVERLAY, layoutOf } from '../shared/overlay'
 import { describeError } from './errors'
-import { InvalidInput, readAction, readCollection, readCollectionName, readDealLink, readDealQuery, readGameAnswer, readGameNumbers, readLeftoverId, readLeftoverIds, readWishChange, readGameId, readGameIds, readOverlayLook, readProgram, readSettingsPatch, readSteamApiKey, readStore, readUserDataChange } from './input'
+import { InvalidInput, readAction, readCollection, readCollectionName, readDealLink, readDealQuery, readGameAnswer, readGameNumbers, readIfChanged, readLeftoverId, readLeftoverIds, readModChange, readModId, readModLink, readModName, readModPlace, readWishChange, readGameId, readGameIds, readOverlayLook, readProgram, readSettingsPatch, readSteamApiKey, readStore, readUserDataChange } from './input'
 
 describe('input from the interface', () => {
   it('accepts and tidies valid values', () => {
@@ -9,6 +9,10 @@ describe('input from the interface', () => {
     expect(readStore('epic')).toBe('epic')
     expect(readLeftoverIds(['0123456789abcdef0123', '0123456789abcdef0123'])).toEqual(['0123456789abcdef0123'])
     expect(readGameId('steam:570')).toBe('steam:570')
+    expect([readModPlace('other'), readModName(' Better   Map '), readIfChanged(undefined), readIfChanged('keep')]).toEqual(['other', 'Better Map', undefined, 'keep'])
+    expect(readModChange({ do: 'order', ids: ['0123456789ab'] })).toEqual({ do: 'order', ids: ['0123456789ab'] })
+    expect(readModChange({ do: 'saveSet', name: 'Mine' })).toEqual({ do: 'saveSet', name: 'Mine' })
+    expect(readModLink({ to: 'item', item: '123' })).toEqual({ to: 'item', item: '123' })
     expect(readAction('openFolder')).toBe('openFolder')
     expect(readCollectionName('  Co-op ')).toBe('Co-op')
     expect(readUserDataChange({ noFocus: true })).toEqual({ noFocus: true })
@@ -103,6 +107,15 @@ describe('input from the interface', () => {
     ['program that is another file', () => readProgram('Global')],
     ['program that is a device', () => readProgram('con.exe')],
     ['answer for a game', () => readGameAnswer('delete')],
+    ['mod', () => readModId('..\\mods')],
+    ['place for a mod', () => readModPlace('C:\\Windows')],
+    ['name of a mod', () => readModName('  ')],
+    ['change of mods', () => readModChange({ do: 'format' })],
+    ['change of mods without an id', () => readModChange({ do: 'remove' })],
+    ['order of mods', () => readModChange({ do: 'order', ids: ['../x'] })],
+    ['answer about changed files', () => readIfChanged('yes')],
+    ['page about mods', () => readModLink({ to: 'https://example.com' })],
+    ['item of the Workshop', () => readModLink({ to: 'item', item: '1/../2' })],
     ['key', () => readSteamApiKey('short')]
   ])('rejects a bad %s', (_name, read) => {
     expect(read).toThrow(InvalidInput)

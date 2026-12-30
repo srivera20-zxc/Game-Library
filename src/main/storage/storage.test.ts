@@ -193,3 +193,8 @@ it('opens the place in each store where games move', async () => {
   expect(await openMover('gog', provider(false), system)).toMatchObject({ ok: false })
   expect(await openMover('steam', provider(false), system)).toMatchObject({ ok: false })
 })
+
+it('says when mods of this app are in a leftover folder', async () => {
+  const { look } = await setUp(OLD, undefined, { modsIn: (folder) => (folder.endsWith('Old Game') ? 2 : 0) })
+  expect((await look()).items.map(({ kind, mods }) => [kind, mods])).toEqual(expect.arrayContaining([['folder', 2], ['shaders', undefined]]))
+})

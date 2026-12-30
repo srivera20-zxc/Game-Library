@@ -4,6 +4,7 @@ import { parseCollection, parseCollectionName } from '../shared/collections'
 import { MAX_FOCUS_APPS, parseFocusApps } from '../shared/focus'
 import { GAME_ANSWERS, isLayoutId, isProgram, isShortcut, parseLayoutConfig, parseLayouts, parseOverlay, type GameAnswer, type LayoutConfig } from '../shared/overlay'
 import { isCoverEffect } from '../shared/covers'
+import { isModId, OTHER_PLACE, type IfChanged, type ModChange, type ModLink } from '../shared/mods'
 import { isLeftoverId } from '../shared/storage'
 import { isAccent, isThemeChoice } from '../shared/themes'
 import type { AccountStore, Collection, GameAction, Settings, SyncedStore, UserDataChange } from '../shared/types'
@@ -210,6 +211,53 @@ export function readLeftoverId(value: unknown): string {
 export function readLeftoverIds(value: unknown): string[] {
   if (!Array.isArray(value) || value.length === 0 || value.length > MAX_GAMES) throw new InvalidInput('Select at least one item.')
   return [...new Set(value.map(readLeftoverId))]
+}
+
+/** Stands for a mod, a set, a place or a chosen archive. */
+export function readModId(value: unknown): string {
+  if (!isModId(value)) throw new InvalidInput('This list is not up to date. Try again.')
+  return value
+}
+export const readModPlace = (value: unknown): string => (value === OTHER_PLACE ? value : readModId(value))
+
+export function readModName(value: unknown): string {
+  const name = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : ''
+  if (name === '' || name.length > 80 || /[\x00-\x1f]/.test(name)) throw new InvalidInput('Names need 1 to 80 characters.')
+  return name
+}
+
+export function readModChange(value: unknown): ModChange {
+  const { do: what, id, on, ids, name } = readFields(value, ['do', 'id', 'on', 'ids', 'name'])
+  switch (what) {
+    case 'switch':
+      return { do: what, id: readModId(id), on: readBoolean(on) }
+    case 'remove':
+    case 'useSet':
+    case 'deleteSet':
+      return { do: what, id: readModId(id) }
+    case 'order':
+      if (!Array.isArray(ids) || ids.length > MAX_GAMES) break
+      return { do: what, ids: ids.map(readModId) }
+    case 'saveSet':
+      return { do: what, name: readModName(name) }
+    case 'allOff':
+    case 'repair':
+    case 'forget':
+      return { do: what }
+  }
+  throw new InvalidInput('That change is not valid.')
+}
+
+export function readIfChanged(value: unknown): IfChanged | undefined {
+  if (value !== undefined && value !== 'keep' && value !== 'replace') throw new InvalidInput('That choice is not valid.')
+  return value
+}
+
+export function readModLink(value: unknown): ModLink {
+  const { to, item } = readFields(value, ['to', 'item'])
+  if (to === 'item' && typeof item === 'string' && /^[1-9]\d{0,19}$/.test(item)) return { to, item }
+  if (to === 'nexus' || to === 'workshop' || to === 'folder' || to === 'kept') return { to }
+  throw new InvalidInput('That page cannot be opened.')
 }
 
 export function readSteamApiKey(value: unknown): string {

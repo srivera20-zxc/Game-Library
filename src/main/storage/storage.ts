@@ -21,6 +21,8 @@ export interface StorageOptions {
   games(): Game[]
   /** Every folder that a store has a game in, also of stores that the user turned off. */
   folders(): string[]
+  /** How many mods the app has put into this folder. */
+  modsIn?(folder: string): number
   /** Whether a game is open. Heavy disk work then waits. */
   gameOpen(): Promise<boolean>
   steamRoot(): Promise<string | undefined>
@@ -204,7 +206,8 @@ export class Storage {
 
   private toItem({ id, kind, name, path, usedOn }: SteamSearchResult['found'][number]): Leftover {
     const title = kind === 'folder' ? name : (this.options.games().find((game) => game.id === `steam:${name}`)?.title ?? `Steam game ${name}`)
-    return { id, kind, name: title, path, letter: letterOf(path), ...(usedOn && { usedOn }) }
+    const mods = this.options.modsIn?.(path)
+    return { id, kind, name: title, path, letter: letterOf(path), ...(usedOn && { usedOn }), ...(mods && { mods }) }
   }
 
   private async look(): Promise<void> {

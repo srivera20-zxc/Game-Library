@@ -2,12 +2,13 @@ import type { AppUpdate, Game } from '../../../shared/types'
 import { Icon, type IconName } from './Icon'
 
 /** Everything beside the library has a tab of its own. */
-export type Page = 'deals' | 'storage' | 'overlay' | 'settings'
+export type Page = 'deals' | 'storage' | 'mods' | 'overlay' | 'settings'
 
 const TABS: { page?: Page; label: string; icon: IconName }[] = [
   { label: 'Library', icon: 'library' },
   { page: 'deals', label: 'Deals', icon: 'tag' },
   { page: 'storage', label: 'Storage', icon: 'drive' },
+  { page: 'mods', label: 'Mods', icon: 'puzzle' },
   { page: 'overlay', label: 'Overlay', icon: 'gauge' }
 ]
 
@@ -28,7 +29,7 @@ interface Props {
 
 export function Tabs({ page, onPage, goodWishes, running, onShow, version, onVersion, update, onUpdate }: Props) {
   const tab = ({ page: target, label, icon }: (typeof TABS)[number]) => (
-    <button key={label} type="button" className="tab" data-view aria-current={page === target ? 'page' : undefined} onClick={() => page !== target && onPage(target)}>
+    <button key={label} type="button" className="tab" data-view aria-current={page === target ? 'page' : undefined} onClick={() => (page !== target || target === 'mods') && onPage(target)}>
       <Icon name={icon} />{label}
       {target === 'deals' && goodWishes > 0 && <span className="count-badge" title="On your wishlist with a good price" aria-label={`${goodWishes} on your wishlist with a good price`}>{goodWishes}</span>}
     </button>
@@ -45,7 +46,7 @@ export function Tabs({ page, onPage, goodWishes, running, onShow, version, onVer
       )}
       {update && (
         <button type="button" className="tab tab-update" title={`Version ${update.version} is available`} onClick={onUpdate}>
-          <Icon name="installed" />{update.progress === undefined ? 'Update available' : `Updating ${Math.round(update.progress * 100)}%`}
+          <Icon name="installed" />{update.progress === undefined ? <span>Update<span className="tab-more"> available</span></span> : `Updating ${Math.round(update.progress * 100)}%`}
         </button>
       )}
       {tab({ page: 'settings', label: 'Settings', icon: 'settings' })}

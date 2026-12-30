@@ -7,6 +7,7 @@ import type { Comparison, DealLink, DealPage, DealQuery, Found, FoundGame, FreeG
 import type { FocusApp } from './focus'
 import type { GameAnswer, LayoutConfig, OverlayConfig, OverlayLayout, OverlayState } from './overlay'
 import type { SourceCheck, SourceFix } from './sources'
+import type { IfChanged, ModAnswer, ModChange, ModLink, ModPickResult, ModPlanResult, ModsState } from './mods'
 import type { StorageState } from './storage'
 import type { CoverEffect } from './covers'
 import type { Accent, ThemeChoice } from './themes'
@@ -336,6 +337,8 @@ export interface LibrarySnapshot {
   wishlist?: Wishlist
   /** How full the drives are. Missing until `checkStorage`. */
   storage?: StorageState
+  /** The mods of installed games. Missing until `checkMods`. */
+  mods?: ModsState
   /** Problems with saved data that the user should know about, in plain language. */
   notices?: string[]
 }
@@ -435,6 +438,18 @@ export interface LibraryApi {
   removeLeftovers(ids: string[]): Promise<Result>
   /** Opens the place in the store's own app where games move to another drive. */
   openMover(store: SyncedStore): Promise<Result>
+  /** Looks which installed games have mods, or at all mods of one game. What it finds arrives in the snapshot. */
+  checkMods(gameId?: string): Promise<Result>
+  /** Lets the user choose an archive and says what is in it. The game is not changed. */
+  pickMod(gameId: string): Promise<ModPickResult>
+  /** Says where the files of the chosen archive would go. With `OTHER_PLACE`, the user chooses a folder first. */
+  planMod(token: string, place: string, strip: boolean): Promise<ModPlanResult>
+  addMod(token: string, place: string, strip: boolean, name: string, on: boolean): Promise<ModAnswer>
+  /** Forgets the chosen archive. */
+  dropMod(): Promise<Result>
+  /** Does nothing and gives the names if something else has changed files and `ifChanged` does not say what to do. */
+  changeMods(gameId: string, change: ModChange, ifChanged?: IfChanged): Promise<ModAnswer>
+  openModLink(gameId: string, link: ModLink): Promise<Result>
   /** Returns an unsubscribe function. */
   onSnapshot(listener: (snapshot: LibrarySnapshot) => void): () => void
 }

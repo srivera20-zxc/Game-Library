@@ -23,6 +23,7 @@ import { RandomGame } from './components/RandomGame'
 import { SelectionBar } from './components/SelectionBar'
 import { Settings } from './components/Settings'
 import { Sidebar, viewTitle } from './components/Sidebar'
+import { Mods } from './components/Mods'
 import { Storage } from './components/Storage'
 import { Tabs, type Page } from './components/Tabs'
 import { HdrCountdown, HdrIsOff } from './components/HdrCountdown'
@@ -125,6 +126,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const [menu, setMenu] = useState<GameMenu>()
   /** Shown in place of the games. */
   const [page, setPage] = useState<Page>()
+  /** The game whose mods show on the Mods page. */
+  const [modsOf, setModsOf] = useState<string>()
   /** The game that the user cannot see the overlay in. */
   const [help, setHelp] = useState<Help>()
   const guard = useRef<Leave>(undefined)
@@ -249,7 +252,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       if (page) {
         // The same press would close the question that it opens.
         event.preventDefault()
-        leave(() => setPage(undefined))
+        if (page === 'mods' && modsOf) setModsOf(undefined)
+        else leave(() => setPage(undefined))
       } else if (selecting) stopSelecting()
       else if (openId) {
         setOpenId(undefined)
@@ -557,7 +561,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     <div className="app" data-page={page}>
       <Tabs
         page={page}
-        onPage={(next) => leave(() => setPage(next))}
+        onPage={(next) => leave(() => { setModsOf(undefined); setPage(next) })}
         goodWishes={snapshot.wishlist ? goodWishes(snapshot.wishlist, snapshot.settings.market) : 0}
         running={games.filter(isOpen)}
         onShow={(game) => goTo({ kind: 'library' }, game.id)}
@@ -593,6 +597,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         <OverlayEditor guard={guard} folds={prefs.folds} onFold={fold} api={api} snapshot={snapshot} run={run} help={help} onHelp={setHelp} />
       ) : page === 'deals' ? (
         <Deals api={api} snapshot={snapshot} now={now} pending={pending} run={run} actions={cards} filters={prefs.deals} onFilters={(deals) => patchPrefs({ deals })} onPrices={(subject) => setDialog({ kind: 'prices', subject })} />
+      ) : page === 'mods' ? (
+        <Mods api={api} snapshot={snapshot} gameId={modsOf} onGame={setModsOf} onShow={(game) => goTo({ kind: 'library' }, game.id)} now={now} pending={pending} run={run} />
       ) : page === 'storage' ? (
         <Storage api={api} snapshot={snapshot} now={now} pending={pending} run={run} isOpen={isOpen} onShow={(game) => goTo({ kind: 'library' }, game.id)} onUninstall={(game) => setDialog({ kind: 'uninstall', game })} />
       ) : page === 'settings' ? (
@@ -700,6 +706,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
                 added={addedActions(open)}
                 onUninstall={() => setDialog({ kind: 'uninstall', game: open })}
                 onPrices={open.access === 'gamepass' ? () => setDialog({ kind: 'prices', subject: { title: open.title } }) : undefined}
+                onMods={open.installed ? () => { setModsOf(open.id); setPage('mods') } : undefined}
                 onFlag={(flag, on) => setFlag([open.id], flag, on)}
                 onHdr={(on) => setHdr([open.id], on)}
                 onRemove={(target) => removeFromCollection([open.id], target)}
@@ -822,6 +829,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       {dialog?.kind === 'uninstall' && (
         <Dialog title={`Uninstall ${dialog.game.title}?`} confirm={`Open ${STORES[dialog.game.store].uninstalls.replace('the ', '')}`} onClose={closeDialog} onConfirm={() => { act(dialog.game, 'uninstall'); closeDialog() }}>
           <p>This opens {STORES[dialog.game.store].uninstalls}, where you finish the uninstall. Game Library does not delete game files itself.</p>
+          {(snapshot.mods?.games[dialog.game.id]?.on ?? 0) > 0 && <p className="removals-warning"><Icon name="warning" /><span>Mods from Game Library are on. Turn them off first, in Mods, or some of their files may stay in the folder. The app keeps its own copies of the mods either way.</span></p>}
         </Dialog>
       )}
       <Toasts toasts={toasts} onDismiss={dismiss}>
