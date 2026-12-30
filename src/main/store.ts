@@ -6,6 +6,8 @@ import { isLayoutId, isShortcut, parseLayouts, upgradeOverlay } from '../shared/
 import { isCoverEffect } from '../shared/covers'
 import { isAccent, isThemeChoice } from '../shared/themes'
 import type { Access, InstalledGame, LibraryGame, Settings, StoreId, SyncedStore } from '../shared/types'
+import { parseSavedAnswers, type SavedAnswers } from './deals/service'
+import { emptyWishlist, parseWishlist, type SavedWishlist } from './deals/wishlist'
 import type { AddedGame } from './added/added-games'
 import { isLocalProgram } from './added/folder'
 import { parseHdrRecord, type HdrRecord } from './hdr/record'
@@ -167,6 +169,9 @@ export interface AppStore {
   playtime: JsonFile<PlaytimeRecord>
   /** Games that may not show the overlay, and what was done about it. */
   overlayGames: JsonFile<GameRecords>
+  wishlist: JsonFile<SavedWishlist>
+  /** Answers about prices. Losing them only means asking again. */
+  deals: JsonFile<SavedAnswers>
   /** null until the window has been open once. */
   window: JsonFile<WindowState | null>
   /** True when no earlier run saved anything. Ask before loading, which sets damaged files aside. */
@@ -206,6 +211,8 @@ export function openStore(directory: string): AppStore {
   const playtime = new JsonFile<PlaytimeRecord>(join(directory, 'playtime.json'), parsePlaytime, emptyPlaytime, 'the hours that this app counted')
   const overlayGames = new JsonFile<GameRecords>(join(directory, 'overlay-games.json'), parseGameRecords, () => ({}), 'what was changed for the overlay')
   const window = new JsonFile<WindowState | null>(join(directory, 'window.json'), parseWindowState, () => null, 'the window position')
+  const wishlist = new JsonFile<SavedWishlist>(join(directory, 'wishlist.json'), parseWishlist, emptyWishlist, 'your wishlist')
+  const deals = new JsonFile<SavedAnswers>(join(directory, 'deals.json'), parseSavedAnswers, () => ({}), 'prices')
   const userFiles = [...Object.values(library), added, userData, settings]
   return {
     library,
@@ -219,10 +226,12 @@ export function openStore(directory: string): AppStore {
     hdr,
     playtime,
     overlayGames,
+    wishlist,
+    deals,
     window,
     isFirstRun: async () => !(await Promise.all(userFiles.map((file) => file.exists()))).includes(true),
-    notices: () => [...userFiles, playtime, overlayGames].flatMap((file) => file.notice ?? []),
-    flush: async () => void (await Promise.all([...userFiles, gamePass, xboxSizes, steamLookups, steamLengths, hdr, playtime, overlayGames, window].map((file) => file.flush())))
+    notices: () => [...userFiles, playtime, overlayGames, wishlist].flatMap((file) => file.notice ?? []),
+    flush: async () => void (await Promise.all([...userFiles, gamePass, xboxSizes, steamLookups, steamLengths, hdr, playtime, overlayGames, wishlist, deals, window].map((file) => file.flush())))
   }
 }
 

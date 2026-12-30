@@ -2,6 +2,9 @@
  * Stand-in for the main process, for running the interface in an ordinary browser.
  * Development only. Try ?state=first-run|empty|loading|error|notice, ?hdr=on|off|closing|ended|unsupported|unavailable|problem, ?games=2000, ?collections=30, ?sources=fallback|closed|setting|missing|hwinfo|denied|sign-out|failed, ?overlay=none|one|two|starting|waiting|absent|doubtful|closed|refused|restart|fixed|still|lost, and ?invented for no real titles.
  */
+import { changeWishes } from '../../main/deals/wishes'
+import type { Wish } from '../../shared/deals'
+import { mockDeals, mockWishlist } from './mock-deals'
 import { TRAILER_HOST } from '../../shared/trailers'
 import { CLIPS } from './mock-clips'
 import { changeGames, createCollection, deleteCollection, updateCollection, type Change, type UserData } from '../../main/user-data'
@@ -220,7 +223,7 @@ export function createMock(): LibraryApi {
           status('ea', { connection: 'expired', lastSyncAt: ago(4), lastError: state === 'notice' ? 'Your EA sign-in has ended. Sign in again in Settings to update these games.' : undefined }),
           status('battlenet', { launcherInstalled: false, lastSyncAt: ago(4) })
         ],
-    settings: { market: 'US', language: 'en-us', hdrOffAfter: true, gameLengths: true, animatedArt: query.has('clips') },
+    settings: { market: 'DE', language: 'en-us', hdrOffAfter: true, gameLengths: true, animatedArt: query.has('clips') },
     version: query.get('version') ?? '0.0.0',
     startsWithWindows: false,
     dlssManager: true,
@@ -254,7 +257,27 @@ export function createMock(): LibraryApi {
     return OK
   }
 
+  const prices = mockDeals(query.get('deals'))
+  if (!fresh) snapshot = { ...snapshot, wishlist: mockWishlist(query.get('deals')) }
+  const setWishes = (wishes: Wish[]) => update({ wishlist: { ...snapshot.wishlist, wishes, prices: snapshot.wishlist?.prices ?? {} } })
   return {
+    ...prices,
+    async openDealLink() {
+      return OK
+    },
+    async changeWishlist(change) {
+      const changed = changeWishes(snapshot.wishlist?.wishes ?? [], change, new Date())
+      if (changed.ok) setWishes(changed.wishes)
+      return changed.ok ? OK : changed
+    },
+    async refreshWishlist() {
+      return OK
+    },
+    async importSteamWishlist() {
+      await wait(800)
+      if (query.get('deals') === 'nowishes') setWishes(mockWishlist(null).wishes)
+      return { ok: true, note: '5 games were added from your Steam wishlist.' }
+    },
     async getSnapshot() {
       if (state === 'loading') await new Promise(() => {})
       await wait(300)

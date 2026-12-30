@@ -1,10 +1,13 @@
 import { spawn } from 'node:child_process'
 import { basename, join } from 'node:path'
-import { app, BrowserWindow, globalShortcut, Menu, nativeImage, nativeTheme, screen, session, Tray, dialog, type Rectangle } from 'electron'
+import { app, BrowserWindow, globalShortcut, Menu, nativeImage, nativeTheme, screen, net, session, Tray, dialog, type Rectangle } from 'electron'
 import trayIcon from '../../build/icon.ico?asset'
 import { AddedGames } from './added/added-games'
 import { AppLibrary } from './app-library'
 import { createSteamAccount, createStoreAccounts } from './auth'
+import { steamIdFromActiveUser } from './auth/steam'
+import { Deals } from './deals/deals'
+import { Services } from './deals/service'
 import { DlssManager } from './dlss-manager'
 import { describeError } from './errors'
 import { FocusMode } from './focus'
@@ -25,7 +28,7 @@ import { Pads } from './pads'
 import { isAppUrl, isDev, PAGE_URL, registerScheme, servePage } from './page'
 import { PlaytimeCounter } from './playtime/counter'
 import { createProviders } from './providers'
-import { realSystem } from './providers/system'
+import { readRegistry, realSystem } from './providers/system'
 import { SteamLength } from './providers/steam-length'
 import { SteamClips } from './providers/steam-clips'
 import { SteamLookup } from './providers/steam-lookup'
@@ -207,6 +210,14 @@ async function start(): Promise<void> {
         }
       })
     : undefined
+  const deals = await Deals.open({
+    services: new Services({ system: realSystem, userAgent: `GameLibrary/${app.getVersion()}`, cache: store.deals, online: () => net.isOnline(), now: Date.now }),
+    file: store.wishlist,
+    market: () => library.currentSettings.market,
+    steamId: () => readRegistry(realSystem.run, 'HKCU\\Software\\Valve\\Steam\\ActiveProcess', 'ActiveUser').then(steamIdFromActiveUser, () => undefined),
+    open: windowsSystem.openUri,
+    onChange: () => library.refresh()
+  })
   const pads = new Pads({ any: () => anyPad(native), isFront: () => BrowserWindow.getFocusedWindow() !== null, onChange: () => library.refresh() })
   const library: AppLibrary = await AppLibrary.open({
     store,
@@ -236,6 +247,7 @@ async function start(): Promise<void> {
     overlay,
     overlayGames,
     focus,
+    deals,
     // This app shows itself no black.
     listOpenApps: async () => (await listApps(native)).filter(({ file }) => file !== basename(process.execPath).toLowerCase()),
     overlaySetup: new OverlaySetup({ run: realSystem.run, start: windowsSystem.openFolder, open: windowsSystem.openUri }),
@@ -266,6 +278,7 @@ async function start(): Promise<void> {
   void hdr.start().catch(() => undefined)
   playtime.onChange = () => library.refresh()
   playtime.start()
+  deals.start()
   if (updater) {
     updater.onChange = () => library.refresh()
     updater.start()

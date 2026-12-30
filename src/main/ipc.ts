@@ -1,4 +1,5 @@
 import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import type { Found } from '../shared/deals'
 import type { AddResult, LibraryApi, PickResult, Result, SearchResult } from '../shared/types'
 import { callChannel, SNAPSHOT_CHANNEL } from './channels'
 import { describeError } from './errors'
@@ -8,8 +9,11 @@ import {
   readAction,
   readCollection,
   readCollectionName,
+  readDealLink,
+  readDealQuery,
   readGameId,
   readGameIds,
+  readGameNumbers,
   readBoolean,
   readSettingsPatch,
   readSteamApiKey,
@@ -20,7 +24,8 @@ import {
   readProgram,
   readTitle,
   readToken,
-  readUserDataChange
+  readUserDataChange,
+  readWishChange
 } from './input'
 import { readSourceFix } from './overlay/setup'
 
@@ -33,7 +38,7 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
     }
   }
 
-  const handle = (method: keyof LibraryApi, run: (...args: unknown[]) => Promise<Result | PickResult | SearchResult | AddResult>): void => {
+  const handle = (method: keyof LibraryApi, run: (...args: unknown[]) => Promise<Result | PickResult | SearchResult | AddResult | Found<unknown>>): void => {
     ipcMain.handle(callChannel(method), async (event, ...args: unknown[]) => {
       assertTrusted(event)
       try {
@@ -103,6 +108,15 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
   handle('disconnectSteam', async () => library.disconnectSteam())
   handle('connectStore', async (store) => library.connectStore(readAccountStore(store)))
   handle('disconnectStore', async (store) => library.disconnectStore(readAccountStore(store)))
+
+  handle('findDeals', async (query) => library.findDeals(readDealQuery(query)))
+  handle('findFreeGames', async () => library.findFreeGames())
+  handle('findPrices', async (title) => library.findPrices(readTitle(title)))
+  handle('comparePrices', async (game) => library.comparePrices(readGameNumbers(game)))
+  handle('openDealLink', async (link) => library.openDealLink(readDealLink(link)))
+  handle('changeWishlist', async (change) => library.changeWishlist(readWishChange(change)))
+  handle('refreshWishlist', async () => library.refreshWishlist())
+  handle('importSteamWishlist', async () => library.importSteamWishlist())
 
   const unsubscribe = library.onSnapshot((snapshot) => {
     if (!contents.isDestroyed()) contents.send(SNAPSHOT_CHANNEL, snapshot)

@@ -10,6 +10,7 @@ import { Changelog } from './components/Changelog'
 import { Controller } from './components/Controller'
 import { UpdateDialog } from './components/Update'
 import { ExcludedGames } from './components/ExcludedGames'
+import { Deals, useCardActions } from './components/Deals'
 import { Details } from './components/Details'
 import { Dialog, NameDialog } from './components/Dialog'
 import { Games } from './components/Games'
@@ -17,6 +18,7 @@ import { Icon } from './components/Icon'
 import { MenuList, type Anchor, type MenuItem } from './components/Popup'
 import { OverlayEditor, type Leave } from './components/OverlayEditor'
 import type { Help } from './components/OverlayStatus'
+import { Prices, type PriceSubject } from './components/Prices'
 import { RandomGame } from './components/RandomGame'
 import { SelectionBar } from './components/SelectionBar'
 import { Settings } from './components/Settings'
@@ -24,6 +26,7 @@ import { Sidebar, viewTitle } from './components/Sidebar'
 import { HdrCountdown, HdrIsOff } from './components/HdrCountdown'
 import { FirstRun, Loading, Notices, State, Toasts, type Notice } from './components/States'
 import { Toolbar } from './components/Toolbar'
+import { goodWishes } from './deals'
 import { gameCount, itemCount, STORES } from './format'
 import { noticeOf } from './overlay-help'
 import {
@@ -75,6 +78,7 @@ type OpenDialog =
   /** Once after an update. */
   | { kind: 'news'; releases: Release[] }
   | { kind: 'update' }
+  | { kind: 'prices'; subject: PriceSubject }
   /** `games`: as they were when it opened, so that a sync does not change them during the spin. */
   | { kind: 'random'; games: Game[] }
 
@@ -118,7 +122,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const [selected, setSelected] = useState<Selection>()
   const [menu, setMenu] = useState<GameMenu>()
   /** Shown in place of the games. */
-  const [page, setPage] = useState<'settings' | 'overlay'>()
+  const [page, setPage] = useState<'settings' | 'overlay' | 'deals'>()
   /** The game that the user cannot see the overlay in. */
   const [help, setHelp] = useState<Help>()
   const guard = useRef<Leave>(undefined)
@@ -128,6 +132,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     const releases = newsSince(prefs.seenNews, snapshot.version)
     return releases.length > 0 ? { kind: 'news', releases } : undefined
   })
+  const cards = useCardActions(api, snapshot, run)
   const [dismissed, setDismissed] = useState<string[]>([])
   const searchRef = useRef<HTMLInputElement>(null)
   const now = useNow()
@@ -564,6 +569,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         onView={goTo}
         onSettings={() => leave(() => setPage('settings'))}
         onOverlay={() => setPage('overlay')}
+        onDeals={() => leave(() => setPage('deals'))}
+        goodWishes={snapshot.wishlist ? goodWishes(snapshot.wishlist, snapshot.settings.market) : 0}
         onVersion={() => setDialog({ kind: 'changelog' })}
         running={games.filter(isOpen)}
         onShow={(game) => (page ? goTo({ kind: 'library' }, game.id) : setOpenId(game.id))}
@@ -579,6 +586,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       />
       {page === 'overlay' ? (
         <OverlayEditor guard={guard} folds={prefs.folds} onFold={fold} api={api} snapshot={snapshot} run={run} help={help} onHelp={setHelp} />
+      ) : page === 'deals' ? (
+        <Deals api={api} snapshot={snapshot} now={now} pending={pending} run={run} actions={cards} filters={prefs.deals} onFilters={(deals) => patchPrefs({ deals })} onPrices={(subject) => setDialog({ kind: 'prices', subject })} />
       ) : page === 'settings' ? (
         <Settings onOverlay={() => setPage('overlay')} folds={prefs.folds} onFold={fold} api={api} snapshot={snapshot} pending={pending} now={now} run={run} theme={theme} onUpdate={() => setDialog({ kind: 'update' })} onChangelog={() => setDialog({ kind: 'changelog' })} />
       ) : (
@@ -683,6 +692,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
                 {...(snapshot.settings.animatedArt !== false && (isGameOpen(snapshot) ? { clipNote: 'Game running, animation paused' } : { findClip: api.findClip }))}
                 added={addedActions(open)}
                 onUninstall={() => setDialog({ kind: 'uninstall', game: open })}
+                onPrices={open.access === 'gamepass' ? () => setDialog({ kind: 'prices', subject: { title: open.title } }) : undefined}
                 onFlag={(flag, on) => setFlag([open.id], flag, on)}
                 onHdr={(on) => setHdr([open.id], on)}
                 onRemove={(target) => removeFromCollection([open.id], target)}
@@ -741,6 +751,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       {dialog?.kind === 'news' && <Changelog version={snapshot.version} news={dialog.releases} onAll={() => { readNews(); setDialog({ kind: 'changelog' }) }} onClose={() => { readNews(); closeDialog() }} />}
       {dialog?.kind === 'changelog' && <Changelog version={snapshot.version} onClose={closeDialog} />}
       {dialog?.kind === 'update' && snapshot.update && <UpdateDialog update={snapshot.update} version={snapshot.version} playing={(snapshot.running?.length ?? 0) > 0} onUpdate={() => void run('installUpdate', () => api.installUpdate())} onClose={closeDialog} />}
+      {dialog?.kind === 'prices' && <Prices subject={dialog.subject} api={api} actions={cards} onClose={closeDialog} />}
       {dialog?.kind === 'random' && <RandomGame games={dialog.games} from={viewTitle(view)} now={now} onPlay={(game) => { closeDialog(); act(game, 'play') }} onClose={closeDialog} />}
       {dialog?.kind === 'excluded' && dialog.collection.automatic && (
         <ExcludedGames

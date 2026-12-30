@@ -24,6 +24,8 @@ import type { AddedGames } from './added/added-games'
 import { runAction, type ActionSystem } from './actions'
 import { MARKETS } from '../shared/markets'
 import type { AuthStatus, SteamKeyController, StoreAccountController } from './auth-contract'
+import type { Comparison, DealLink, DealPage, DealQuery, Found, FoundGame, FreeGame, GameNumbers, WishChange } from '../shared/deals'
+import type { Deals } from './deals/deals'
 import type { DlssManager } from './dlss-manager'
 import { describeError } from './errors'
 import type { HdrController } from './hdr/controller'
@@ -68,6 +70,7 @@ export interface AppLibraryOptions {
   overlay?: Pick<Overlay, 'state' | 'show' | 'preview' | 'changePreview' | 'close'>
   overlayGames?: Pick<OverlayGames, 'answer'>
   focus?: { readonly problem?: string }
+  deals?: Pick<Deals, 'wishlist' | 'findDeals' | 'findFreeGames' | 'findGames' | 'compare' | 'openLink' | 'changeWishlist' | 'refresh' | 'importFromSteam' | 'close'>
   listOpenApps?(): Promise<FocusApp[]>
   /** Finds what the overlay can read on this PC, and repairs it. */
   overlaySetup?: Pick<OverlaySetup, 'check' | 'fix'>
@@ -88,6 +91,7 @@ export interface AppLibraryOptions {
 const NOT_HERE = { ok: false, error: 'Games cannot be added here.' } as const
 const NO_ACCOUNT = { ok: false, error: 'You cannot sign in to this store here.' } as const
 const OK: Result = { ok: true }
+const NO_DEALS = { ok: false, error: 'Prices are not available here.' } as const
 const NO_HDR = 'Your main monitor does not support HDR, so it stays off.'
 const STEAM_KEY_PAGE = 'https://steamcommunity.com/dev/apikey'
 
@@ -349,6 +353,40 @@ export class AppLibrary implements LibraryApi {
     return this.options.dlssManager?.show() ?? { ok: false, error: 'DLSS 5 Manager was not found on this PC.' }
   }
 
+  async findDeals(query: DealQuery): Promise<Found<DealPage>> {
+    return this.options.deals?.findDeals(query) ?? NO_DEALS
+  }
+
+  async findFreeGames(): Promise<Found<FreeGame[]>> {
+    return this.options.deals?.findFreeGames() ?? NO_DEALS
+  }
+
+  async findPrices(title: string): Promise<Found<FoundGame[]>> {
+    return this.options.deals?.findGames(title) ?? NO_DEALS
+  }
+
+  async comparePrices(game: GameNumbers): Promise<Found<Comparison>> {
+    return this.options.deals?.compare(game) ?? NO_DEALS
+  }
+
+  async openDealLink(link: DealLink): Promise<Result> {
+    return this.options.deals?.openLink(link) ?? NO_DEALS
+  }
+
+  async changeWishlist(change: WishChange): Promise<Result> {
+    return this.options.deals?.changeWishlist(change) ?? NO_DEALS
+  }
+
+  async refreshWishlist(): Promise<Result> {
+    // The page has the last prices, and gets the new ones in a snapshot.
+    void this.options.deals?.refresh(1)
+    return OK
+  }
+
+  async importSteamWishlist(): Promise<Result> {
+    return this.options.deals?.importFromSteam() ?? NO_DEALS
+  }
+
   async openSteamKeyPage(): Promise<Result> {
     return this.attempt(async () => {
       await this.options.system.openUri(STEAM_KEY_PAGE)
@@ -394,6 +432,7 @@ export class AppLibrary implements LibraryApi {
     this.options.updater?.close()
     this.options.lookup?.close()
     this.options.lengths?.close()
+    this.options.deals?.close()
     await Promise.all([this.options.hdr?.close(), this.options.playtime?.close(), this.options.overlay?.close()])
     await Promise.all([this.options.store.flush(), this.options.steamKey.close(), ...Object.values(this.options.accounts ?? {}).map((account) => account.close())])
   }
@@ -449,6 +488,7 @@ export class AppLibrary implements LibraryApi {
       ...(this.options.focus?.problem && { focusProblem: this.options.focus.problem }),
       ...(this.options.dlssManager?.installed && { dlssManager: true }),
       ...(this.options.startup && { startsWithWindows: this.options.startup.isOn() }),
+      ...(this.options.deals && { wishlist: this.options.deals.wishlist }),
       ...(notices.length > 0 && { notices })
     }
   }

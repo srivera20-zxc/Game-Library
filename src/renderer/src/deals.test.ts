@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest'
+import { wishState, type Deal, type Offer, type SteamPrice, type Wish } from '../../shared/deals'
+import type { Game } from '../../shared/types'
+import { DEFAULT_PREFS, parsePrefs } from './prefs'
+import { amountText, dealsShown, endOf, FIRST_FILTERS, haveGames, parseAmount, priceOf, usd, wishesShown } from './deals'
+
+const game = (title: string, patch: Partial<Game> = {}): Game => ({ id: `epic:${title}`, store: 'epic', storeGameId: title, title, access: 'owned', installed: false, ...patch })
+const have = (games: Game[], settings = {}) => haveGames({ games, userData: {}, settings: { market: 'SE', language: 'sv-se', hdrOffAfter: true, gameLengths: true, ...settings } })
+
+describe('games that the user has', () => {
+  const library = [game('Quiet Harbour®'), game('Night Train', { store: 'xbox', access: 'gamepass' }), game('Loud Harbour (PC)', { store: 'steam', storeGameId: '20' }), game('Old Oak', { access: 'gamepass', store: 'xbox' }), game('Old Oak'), game('Salt & Sail'), game('Quiet Harbour Soundtrack', { kind: 'extra' })]
+  it.each<[string, string | undefined, string | undefined]>([
+    ['quiet harbour', undefined, 'owned'], ['Night Train - Windows Edition', undefined, 'gamepass'], ['Loud Harbour', undefined, 'owned'], ['Another Name', '20', 'owned'],
+    ['Old Oak', undefined, 'owned'], ['Salt and Sail', undefined, 'owned'], ['Quiet Harbour 2', undefined, undefined], ['Quiet Harbour Soundtrack', undefined, undefined], ['™', undefined, undefined]
+  ])('%s (%s): %s', (title, steamAppId, expected) => expect(have(library)({ title, steamAppId })).toBe(expected))
+  it('forgets Game Pass for those who turned it off', () => expect(have(library, { gamePassCatalogue: false })({ title: 'Night Train' })).toBeUndefined())
+  it('hides them from the deals, but not what is in Game Pass', () => {
+    const deals = ['Quiet Harbour', 'Night Train', 'New Game', 'New Game'].map((title, i) => ({ gameId: String(Math.min(i, 2)), title }) as Deal)
+    expect(dealsShown(deals, have(library), false).map(({ title }) => title)).toEqual(['Night Train', 'New Game'])
+    expect(dealsShown(deals, have(library), true)).toHaveLength(3)
+  })
+})
+
+const offer: Offer = { shop: { id: '7', name: 'GOG' }, dealId: 'x', cents: 749, was: 1499, discount: 50 }
+const steam: SteamPrice = { market: 'SE', cents: 739, text: '7,39€', wasText: '14,79€', discount: 50 }
+
+it('says prices in the money that they are in', () => {
+  expect([0, 749, 123456].map(usd)).toEqual(['Free', '$7.49', '$1,234.56'])
+  expect(priceOf(offer, steam)).toEqual({ now: '$7.49', was: '$14.99', discount: 50 })
+  expect(priceOf({ ...offer, shop: { id: '1', name: 'Steam' } }, steam)).toEqual({ now: '7,39€', was: '14,79€', discount: 50 })
+})
+
+it('reads the amounts that people type', () => {
+  expect(['12', ' 12,5 ', '9.99', '0'].map(parseAmount)).toEqual([1200, 1250, 999, 0])
+  expect(['', 'x', '-1', '1.234', '9999999', '100001'].map(parseAmount)).toEqual(Array(6).fill(undefined))
+  expect([1200, 1250].map(amountText)).toEqual(['12', '12.50'])
+})
+
+it('says when a giveaway ends, by the day here', () => {
+  const now = new Date(2026, 11, 30, 23, 30).getTime()
+  expect(['2026-12-30', '2026-12-31', '2027-01-02', undefined].map((day) => endOf(day, now))).toEqual([
+    { text: 'Ends today', soon: true }, { text: 'Ends tomorrow', soon: true }, { text: 'Free until 2 Jan 2027', soon: false }, { text: 'No end date given', soon: false }
+  ])
+})
+
+describe('the wishlist', () => {
+  const wish = (title: string, target?: Wish['target']): Wish => ({ id: `game:${title}`, title, gameId: '1', addedAt: '2026-12-01T00:00:00.000Z', ...(target && { target }) })
+  it.each<[string, Wish['target'], boolean]>([
+    ['the best price in dollars', { cents: 749 }, true], ['too little', { cents: 748 }, false], ['the price on Steam here', { cents: 739, market: 'SE' }, true], ['a price for another region', { cents: 9999, market: 'NO' }, false], ['no price of their own', undefined, false]
+  ])('reaches %s', (_, target, reached) => expect(wishState(wish('A', target), { at: 1, best: offer, steam }, 'SE')).toEqual({ onSale: true, reached }))
+  it('has nothing to say without prices', () => expect(wishState(wish('A', { cents: 100 }), undefined, 'SE')).toEqual({ onSale: false, reached: false }))
+  it('starts with the games worth a look', () => {
+    const wishes = [wish('Apple'), wish('Banana'), wish('Cherry', { cents: 800 })]
+    const prices = { 'game:Banana': { at: 1, best: offer }, 'game:Cherry': { at: 1, best: offer }, 'game:Apple': { at: 1 } }
+    expect(wishesShown({ wishes, prices }, 'SE').map((one) => one.wish.title)).toEqual(['Cherry', 'Banana', 'Apple'])
+    expect(wishesShown({ wishes, prices }, 'SE', 'APP').map((one) => one.wish.title)).toEqual(['Apple'])
+  })
+})
+
+it('remembers the choices on the page, except damaged ones', () => {
+  const deals = { shopId: '25', minDiscount: 50, topPrice: 10, sort: 'price', showOwned: true } as const
+  expect(parsePrefs(JSON.stringify({ ...DEFAULT_PREFS, deals })).deals).toEqual(deals)
+  expect(parsePrefs(JSON.stringify({ deals: { shopId: 'x', minDiscount: 51, topPrice: '10', sort: 'constructor', showOwned: 1 } })).deals).toEqual(FIRST_FILTERS)
+})

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_OVERLAY, layoutOf } from '../shared/overlay'
 import { describeError } from './errors'
-import { InvalidInput, readAction, readCollection, readCollectionName, readGameAnswer, readGameId, readGameIds, readOverlayLook, readProgram, readSettingsPatch, readSteamApiKey, readStore, readUserDataChange } from './input'
+import { InvalidInput, readAction, readCollection, readCollectionName, readDealLink, readDealQuery, readGameAnswer, readGameNumbers, readWishChange, readGameId, readGameIds, readOverlayLook, readProgram, readSettingsPatch, readSteamApiKey, readStore, readUserDataChange } from './input'
 
 describe('input from the interface', () => {
   it('accepts and tidies valid values', () => {
@@ -37,7 +37,26 @@ describe('input from the interface', () => {
     expect(readSteamApiKey(` ${'aB'.repeat(16)} `)).toBe('aB'.repeat(16))
   })
 
+  it('accepts what the Deals page asks', () => {
+    const query = { title: ' witcher ', shopId: '25', minDiscount: 75, topPrice: 10, sort: 'discount', page: 1 }
+    expect(readDealQuery(query)).toEqual({ ...query, title: 'witcher' })
+    expect(readDealQuery({ title: '', minDiscount: 0, topPrice: 0, sort: 'best', page: 0 })).toEqual({ title: '', minDiscount: 0, topPrice: 0, sort: 'best', page: 0 })
+    expect(readGameNumbers({ steamAppId: '570' })).toEqual({ steamAppId: '570' })
+    expect([{ to: 'deal', id: 'aB3+/'.repeat(8) + '=' }, { to: 'giveaway', page: 'a-game' }, { to: 'cheapshark' }].map(readDealLink)).toHaveLength(3)
+    expect(readWishChange({ add: { gameId: '1', title: 'A', steamAppId: '570', pictureUrl: 'http://x.example/a.jpg', note: 'x' } })).toEqual({ add: { gameId: '1', title: 'A', steamAppId: '570' } })
+    expect([{ remove: 'steam:570' }, { target: null, of: 'game:1' }, { target: { cents: 999, market: 'SE' }, of: 'game:1' }].map(readWishChange)).toEqual([{ remove: 'steam:570' }, { target: null, of: 'game:1' }, { target: { cents: 999, market: 'SE' }, of: 'game:1' }])
+  })
+
   it.each<[string, () => unknown]>([
+    ['deal query', () => readDealQuery({ title: '', minDiscount: 10, topPrice: 0, sort: 'best', page: 0 })],
+    ['deal order', () => readDealQuery({ title: '', minDiscount: 0, topPrice: 0, sort: 'constructor', page: 0 })],
+    ['deal page', () => readDealQuery({ title: '', minDiscount: 0, topPrice: 0, sort: 'best', page: 50 })],
+    ['deal address', () => readDealLink({ to: 'deal', id: 'https://evil.example/' })],
+    ['address instead of a place', () => readDealLink({ to: 'https://evil.example/' })],
+    ['game without a number', () => readGameNumbers({})],
+    ['wish without a title', () => readWishChange({ add: { gameId: '1', title: '' } })],
+    ['price below nothing', () => readWishChange({ target: { cents: -1 }, of: 'game:1' })],
+    ['wish of no game', () => readWishChange({ remove: 'epic:x' })],
     ['store', () => readStore('itch')],
     ['inherited name as a store', () => readStore('constructor')],
     ['game id', () => readGameId('__proto__')],

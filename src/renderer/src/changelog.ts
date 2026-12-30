@@ -8,6 +8,10 @@ export const CHANGELOG: Release[] = [
   {
     version: '0.11.1',
     changes: [
+      'New: Deals, in the sidebar. See what is on sale in more than ten stores, with filters for store, discount and price. Games you have are hidden, and games in Game Pass are marked.',
+      'Deals also shows games that are free for now, with the day they end.',
+      'Compare prices: search for any game to see what each store asks and the lowest price it ever had. It is also in the details of a Game Pass game that you do not have.',
+      'Wishlist: select the heart on a game to follow its price, and set what you would pay. The sidebar counts the ones with a good price. You can also bring in your Steam wishlist.',
       'EA games that you bought on Epic now start through Epic, so the EA app does not keep asking for your password. They show as Epic games, and keep their hours, favourites, collections and HDR.',
       'An open game cannot be started a second time. Its Play button is now Close game. Force quit ends it at once, as Task Manager does.',
       'Now running, above Add game, shows the open game and lets you close it.',

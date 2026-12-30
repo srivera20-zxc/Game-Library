@@ -1,0 +1,94 @@
+import type { ReactNode } from 'react'
+import { findWish, type Deal, type DealLink, type FreeGame, type FoundGame, type PricedGame, type Wish } from '../../../shared/deals'
+import { endOf, HAVING_TEXT, priceOf, steamBeside, usd, type Having, type ShownPrice } from '../deals'
+import { hueFor } from '../format'
+import { useImage } from './Cover'
+import { Icon } from './Icon'
+
+/** Wide art. A picture in another shape keeps its shape. */
+export function Art({ game: { title, pictureUrl }, big, whole = false, children }: { game: Pick<PricedGame, 'title' | 'pictureUrl'>; /** Sharper, for a large place. */ big?: string; whole?: boolean; children?: ReactNode }) {
+  const [url, fail] = useImage([big, pictureUrl])
+  return (
+    <span className={`art ${whole ? 'whole' : ''}`} style={{ '--hue': hueFor(title) } as React.CSSProperties}>
+      {url ? <img key={url} src={url} alt="" loading="lazy" decoding="async" draggable={false} referrerPolicy="no-referrer" onError={fail} /> : <span className="cover-title" aria-hidden="true">{title}</span>}
+      {children}
+    </span>
+  )
+}
+
+export const Discount = ({ percent }: { percent: number }) => (percent > 0 ? <span className="discount">-{percent}%</span> : null)
+
+export const Price = ({ price: { now, was } }: { price: ShownPrice }) => (
+  <span className="price">
+    {was && <><span className="sr-only">Before </span><s>{was}</s><span className="sr-only">, now </span></>}
+    <strong>{now}</strong>
+  </span>
+)
+
+export const HaveMark = ({ have }: { have: Having | undefined }) => have && <span className={`have ${have}`}>{have === 'owned' && <Icon name="check" />}{HAVING_TEXT[have]}</span>
+
+export interface CardActions {
+  have: (game: PricedGame) => Having | undefined
+  wishes: Wish[]
+  onWish: (game: PricedGame) => void
+  onPrices: (game: PricedGame) => void
+  onOpen: (link: DealLink) => void
+}
+
+export function WishButton({ game, wishes, onWish }: { game: PricedGame } & Pick<CardActions, 'wishes' | 'onWish'>) {
+  const wished = findWish(wishes, game) !== undefined
+  return (
+    <button type="button" className="button square wish" aria-pressed={wished} aria-label={wished ? `Remove ${game.title} from your wishlist` : `Add ${game.title} to your wishlist`} title={wished ? 'Remove from wishlist' : 'Add to wishlist'} onClick={() => onWish(game)}>
+      <Icon name="heart" />
+    </button>
+  )
+}
+
+export function DealCard({ deal, first, actions }: { deal: Deal; first: boolean; actions: CardActions }) {
+  const { offer, others, rating, steam } = deal
+  const price = priceOf(offer, steam)
+  const beside = steamBeside(offer, steam)
+  return (
+    <li className={`deal ${first ? 'first' : ''}`}>
+      <button type="button" className="deal-game" title={`Compare prices for ${deal.title}`} onClick={() => actions.onPrices(deal)}>
+        <span className="deal-art"><Art game={deal} big={first ? deal.heroUrl : undefined} whole={!deal.steamAppId}><HaveMark have={actions.have(deal)} /></Art><Discount percent={price.discount} /></span>
+        <span className="deal-title">{deal.title}</span>
+        <span className="deal-meta">
+          {[others > 0 ? `${offer.shop.name} and ${others} more` : offer.shop.name, rating && `${rating}% like it`].filter(Boolean).join(' · ')}
+        </span>
+      </button>
+      <div className="deal-buy">
+        <span className="deal-price"><Price price={price} />{beside && <small title="Steam's price in your region">Steam {beside}</small>}</span>
+        <WishButton game={deal} wishes={actions.wishes} onWish={actions.onWish} />
+        <button type="button" className="button square" aria-label={`Open ${deal.title} at ${offer.shop.name}`} title={`Open at ${offer.shop.name}`} onClick={() => actions.onOpen({ to: 'deal', id: offer.dealId })}><Icon name="open" /></button>
+      </div>
+    </li>
+  )
+}
+
+export function FreeCard({ game, now, actions }: { game: FreeGame; now: number; actions: CardActions }) {
+  const end = endOf(game.until, now)
+  const have = actions.have({ gameId: '', title: game.title })
+  return (
+    <li className="deal free">
+      <Art game={game}><HaveMark have={have} /></Art>
+      <span className="deal-title" title={game.title}>{game.title}</span>
+      <span className="deal-meta">{game.shop} · <span className={end.soon ? 'soon' : ''}>{end.text}</span></span>
+      <div className="deal-buy">
+        <span className="deal-price"><Price price={{ now: 'Free', discount: 100, ...(game.worth && { was: usd(game.worth) }) }} /></span>
+        <button type="button" className={`button ${have === 'owned' ? '' : 'primary'}`} aria-label={`Get ${game.title}`} onClick={() => actions.onOpen({ to: 'giveaway', page: game.page })}>Get it<Icon name="open" /></button>
+      </div>
+    </li>
+  )
+}
+
+export const FoundRow = ({ game, actions }: { game: FoundGame; actions: CardActions }) => (
+  <li className="deal-row">
+    <button type="button" className="deal-game" onClick={() => actions.onPrices(game)}>
+      <Art game={game} whole={!game.steamAppId} />
+      <span className="deal-words"><span className="deal-title">{game.title}</span><HaveMark have={actions.have(game)} /></span>
+      <span className="deal-price"><small>from</small><strong>{usd(game.cents)}</strong></span>
+    </button>
+    <WishButton game={game} wishes={actions.wishes} onWish={actions.onWish} />
+  </li>
+)

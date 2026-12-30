@@ -1,0 +1,123 @@
+import { expect, it, vi } from 'vitest'
+import type { PricedGame, Wish } from '../../shared/deals'
+import { Deals } from './deals'
+import { ServiceError } from './service'
+import { emptyWishlist, parseWishlist, type SavedWishlist } from './wishlist'
+
+const ID = 'HbFcJnIgpBCSwS4Qb%2B7mXtKwv8%2BMkRyOmH6v3Rng4Gw%3D'
+const HOUR = 3_600_000
+const START = Date.parse('2026-12-30T12:00:00Z')
+const line = (gameID: string, title: string, steamAppID: string | null, salePrice = '5.00', storeID = '7') => ({ gameID, title, steamAppID, dealID: ID, storeID, salePrice, normalPrice: '10.00' })
+const onSteam = (id: number, name: string, cents = 450) => ({ id, success: 1, name, best_purchase_option: { final_price_in_cents: String(cents), formatted_final_price: `${cents / 100}€`, formatted_original_price: '9€', discount_pct: 50 } })
+
+/** Answers by what is in the address. */
+async function setUp(answers: Record<string, unknown>, list: SavedWishlist = emptyWishlist(), steamId: string | undefined = '76561197960265729') {
+  const world = { now: START, asked: [] as string[], saved: list, opened: [] as string[], answers }
+  const answer = async (name: string, url: string) => {
+    const asked = decodeURIComponent(url)
+    world.asked.push(asked)
+    const found = Object.entries(world.answers).find(([part]) => asked.includes(part))?.[1]
+    if (found === undefined) throw new ServiceError(`${name} did not answer.`)
+    return typeof found === 'function' ? (found as (asked: string) => unknown)(asked) : found
+  }
+  const deals = await Deals.open({
+    services: { get: async (name, url) => ({ body: await answer(name, url), at: world.now }), ask: answer },
+    file: { load: async () => list, save: async (saved) => void (world.saved = structuredClone(saved)) },
+    market: () => 'SE',
+    steamId: async () => steamId,
+    open: async (address) => void world.opened.push(address),
+    onChange: () => {},
+    now: () => world.now
+  })
+  return { deals, world }
+}
+const QUERY = { title: '', minDiscount: 0, topPrice: 0, sort: 'best', page: 0 } as const
+const SHOPS = [{ storeID: '7', storeName: 'GOG', isActive: 1 }, { storeID: '1', storeName: 'Steam', isActive: 1 }]
+
+it('finds deals, and adds the price on Steam only for the same game', async () => {
+  const items = { response: { store_items: [onSteam(20, 'Quiet Harbour™'), onSteam(30, 'Some Pack'), onSteam(40, 'Loud Harbour')] } }
+  const { deals, world } = await setUp({ '/stores': SHOPS, '/deals': [line('1', 'Quiet Harbour', '20'), line('2', 'Night Train', '30'), line('3', 'Loud Harbour Deluxe Edition', '40'), line('4', 'Cheap', null, '1.00')], GetItems: items })
+  const found = await deals.findDeals(QUERY)
+  expect(found.ok && found.data.deals.map(({ title, steam, steamAppId, offer }) => [title, steam?.text, steamAppId, offer.shop.name])).toEqual([
+    ['Quiet Harbour', '4.5€', '20', 'GOG'], ['Night Train', undefined, undefined, 'GOG'], ['Loud Harbour Deluxe Edition', undefined, '40', 'GOG'], ['Cheap', undefined, undefined, 'GOG']
+  ])
+  const strict = await deals.findDeals({ ...QUERY, minDiscount: 75 })
+  expect(strict.ok && strict.data.deals.map(({ title }) => title)).toEqual(['Cheap'])
+  expect(world.asked.find((url) => url.includes('GetItems'))).toContain('"country_code":"SE"')
+})
+
+it('still has the deals when Steam or the names of the stores are away', async () => {
+  const { deals, world } = await setUp({ '/deals': [line('1', 'Quiet Harbour', '20')] })
+  expect(await deals.findDeals(QUERY)).toMatchObject({ ok: true, data: { shops: [], deals: [{ title: 'Quiet Harbour', offer: { shop: { name: 'Another store' } } }] } })
+  world.answers = {}
+  expect(await deals.findDeals(QUERY)).toEqual({ ok: false, error: 'CheapShark did not answer.' })
+  expect(await deals.findFreeGames()).toEqual({ ok: false, error: 'GamerPower did not answer.' })
+})
+
+it('asks for more pages until there is enough to show', async () => {
+  const page = (asked: string) => { const at = /pageNumber=(\d+)/.exec(asked)![1]; return Array.from({ length: 60 }, (_, i) => line(`1${at}${i % 10}`, `Game ${at}${i % 10}`, null, '5.00', String(1 + (i % 6)))) }
+  const { deals, world } = await setUp({ '/stores': SHOPS, '/deals': page })
+  const found = await deals.findDeals(QUERY)
+  expect(found.ok && [found.data.deals.length, found.data.next]).toEqual([30, 3])
+  expect(world.asked.filter((url) => url.includes('/deals'))).toHaveLength(3)
+})
+
+const HARBOUR: PricedGame = { gameId: '1', title: 'Quiet Harbour', steamAppId: '20' }
+const prices = (price: string) => ({ 1: { info: { title: 'Quiet Harbour', steamAppID: '20' }, cheapestPriceEver: { price: '2.99', date: 1712840581 }, deals: [{ storeID: '7', dealID: ID, price, retailPrice: '10.00' }] } })
+
+it('keeps the wishlist with its prices, and asks again only when they are old', async () => {
+  const { deals, world } = await setUp({ '/stores': SHOPS, '/games?ids': prices('5.00'), GetItems: { response: { store_items: [onSteam(20, 'Quiet Harbour')] } } })
+  expect(await deals.changeWishlist({ add: HARBOUR })).toEqual({ ok: true })
+  await deals.changeWishlist({ add: { ...HARBOUR, title: 'The same again' } })
+  await deals.refresh(1)
+  expect(deals.wishlist).toMatchObject({ wishes: [{ id: 'steam:20', title: 'Quiet Harbour' }], prices: { 'steam:20': { best: { cents: 500 }, lowest: 299, steam: { cents: 450, market: 'SE' } } } })
+  // What was saved comes back the same after a restart.
+  expect(parseWishlist(JSON.parse(JSON.stringify(world.saved)))).toEqual(world.saved)
+
+  const asked = world.asked.length
+  await deals.refresh(1)
+  expect(world.asked).toHaveLength(asked)
+  world.now += 2 * HOUR
+  world.answers['/games?ids'] = prices('4.00')
+  await deals.refresh(1)
+  expect(deals.wishlist.prices['steam:20']!.best!.cents).toBe(400)
+
+  expect(await deals.changeWishlist({ target: { cents: 450 }, of: 'steam:20' })).toEqual({ ok: true })
+  expect(world.saved.wishes[0]!.target).toEqual({ cents: 450 })
+  await deals.changeWishlist({ target: null, of: 'steam:20' })
+  expect(world.saved.wishes[0]).not.toHaveProperty('target')
+  await deals.changeWishlist({ remove: 'steam:20' })
+  expect(world.saved).toEqual(emptyWishlist())
+  expect(await deals.changeWishlist({ target: null, of: 'steam:20' })).toMatchObject({ ok: false })
+})
+
+it('keeps the last prices and says why there are no new ones', async () => {
+  const wish: Wish = { id: 'steam:20', title: 'Quiet Harbour', gameId: '1', steamAppId: '20', addedAt: '2026-12-01T00:00:00.000Z' }
+  const { deals } = await setUp({ '/stores': SHOPS }, { wishes: [wish], prices: { 'steam:20': { at: START - 5 * HOUR, lowest: 299 } } })
+  await deals.refresh(1)
+  expect(deals.wishlist).toEqual({ wishes: [wish], prices: { 'steam:20': { at: START - 5 * HOUR, lowest: 299 } }, problem: expect.stringContaining('did not answer') })
+})
+
+it('adds the Steam wishlist of the account on this PC once', async () => {
+  const { deals, world } = await setUp({
+    GetWishlist: { response: { items: [{ appid: 30, priority: 0, date_added: 1712840581 }, { appid: 20, priority: 1 }, { appid: 'x' }, { appid: 99 }] } },
+    GetItems: { response: { store_items: [onSteam(20, 'Quiet Harbour'), onSteam(30, 'Night Train')] } },
+    '/stores': SHOPS, steamAppID: [line('7', 'Quiet Harbour Soundtrack Edition', '20'), line('1', 'Quiet Harbour', '20')], '/games?ids': prices('5.00')
+  })
+  expect(await deals.importFromSteam()).toEqual({ ok: true, note: '2 games were added from your Steam wishlist.' })
+  await deals.refresh(1)
+  expect(deals.wishlist.wishes.map(({ title, gameId, addedAt }) => [title, gameId, addedAt.slice(0, 4)])).toEqual([['Quiet Harbour', '1', '2026'], ['Night Train', undefined, '2024']])
+  // The number of the account goes to Steam and to nobody else.
+  expect(world.asked.filter((url) => url.includes('76561197960265729')).every((url) => url.startsWith('https://api.steampowered.com/IWishlistService/'))).toBe(true)
+  world.answers.GetWishlist = { response: {} }
+  expect(await deals.importFromSteam()).toMatchObject({ ok: false, error: expect.stringContaining('privacy') })
+})
+
+it('says what to do when nobody is signed in to Steam', async () => {
+  const { deals, world } = await setUp({})
+  vi.spyOn(deals['options'], 'steamId').mockResolvedValue(undefined)
+  expect(await deals.importFromSteam()).toEqual({ ok: false, error: 'Open Steam and sign in, then try again.' })
+  expect(world.asked).toEqual([])
+})
+
+it.each([null, [], { wishes: 'x' }, { wishes: [{ id: 'steam:1', title: 'No numbers', addedAt: '2026-12-01' }] }])('knows a damaged wishlist: %j', (raw) => expect(parseWishlist(raw)).toBeUndefined())
