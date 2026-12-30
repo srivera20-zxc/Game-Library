@@ -27,7 +27,7 @@ The first `npm run dist` downloads Electron and the installer tools. The install
 
 ## Updates
 
-The installed app asks GitHub once a day for the newest release of this repository, and shows **Update available** in the sidebar when there is one. Nothing is downloaded until you choose **Update now**. The app then compares the installer's size and SHA-256 with what GitHub says, closes, installs it and opens again. A switch in Settings turns the daily check off.
+The installed app asks GitHub once a day for the newest release of this repository, and shows **Update available** at the top when there is one. Nothing is downloaded until you choose **Update now**. The app then compares the installer's size and SHA-256 with what GitHub says, closes, installs it and opens again. A switch in Settings turns the daily check off.
 
 A release needs the tag `v<version>` and the file `Game-Library-Setup-<version>.exe`. The first list in its notes is what the app shows as new. Add the same installer again as `Game-Library-Setup.exe`: the download button at the top of this page needs that name.
 
@@ -155,7 +155,7 @@ No store says how long a game takes, so the app works it out from what players r
 
 ### Deals, free games and prices
 
-**Deals** in the sidebar shows what is on sale, games that are free for now, the price of a game in each store, and a wishlist. The app asks these services, without a key or an account. None of them gets your library, your name or an account, except for the Steam wishlist below. Each sees your internet address, as with any request.
+The **Deals** tab shows what is on sale, games that are free for now, the price of a game in each store, and a wishlist. The app asks these services, without a key or an account. None of them gets your library, your name or an account, except for the Steam wishlist below. Each sees your internet address, as with any request.
 
 | Service | What it is for | What it gets |
 | --- | --- | --- |
@@ -166,7 +166,7 @@ No store says how long a game takes, so the app works it out from what players r
 - **Prices are in US dollars**, because CheapShark has no others. Prices on Steam are in the money of your region, which is the one chosen for Game Pass in Settings.
 - **Open** goes through CheapShark or GamerPower to the store, in your browser. CheapShark asks apps to link that way. The app adds nothing of its own to a link and earns nothing. It opens only addresses that it builds itself, for these two sites and Steam.
 - **Hide games I have** compares titles and Steam numbers on this PC. Your library is not sent.
-- **Wishlist.** It stays on this PC. The app looks at its prices when you open it, and twice a day while the app runs. **Set my price** marks a game once it costs that or less, and the sidebar counts the games that are on sale or at your price.
+- **Wishlist.** It stays on this PC. The app looks at its prices when you open it, and twice a day while the app runs. **Set my price** marks a game once it costs that or less, and the tab counts the games that are on sale or at your price.
 - **Get my Steam wishlist** asks Steam for the public wishlist of the account that is signed in to Steam on this PC. It sends the public number of that account, only to Steam, only when you press it, and does not use your Steam key. A wishlist that your Steam privacy settings hide cannot be read.
 - Pictures come from the servers that these answers name, over https: mostly Steam's, else the store's or GamerPower's. They are not told which page asks.
 - Answers are kept for an hour, and each service gets one request at a time. Without an answer, the page shows the last one and says how old it is.
@@ -186,7 +186,7 @@ These can change or stop without notice. If a sync fails, the app keeps the last
 
 ## Storage
 
-**Storage**, in the sidebar, shows each drive that holds games: how full it is, and how much the games of each store take. A drive counts as nearly full with less than 10% and less than 100 GB free. Below are all installed games, by size, drive, store or last played.
+The **Storage** tab shows each drive that holds games: how full it is, and how much the games of each store take. A drive counts as nearly full with less than 10% and less than 100 GB free. Below are all installed games, by size, drive, store or last played.
 
 Steam, Epic, EA and Xbox games have a size already. The app measures the folders of the others itself, one at a time, only while no game is open, and keeps the result for a week. **Stop** ends it.
 
@@ -245,7 +245,7 @@ Syncing uses Windows PowerShell: the app asks it for the list of installed Xbox 
 
 ## Performance overlay
 
-**Performance overlay** in the sidebar puts one thin line of text in the game, for example `FPS: 118 | GPU: 92% 66°C | CPU: 38%`. **Ctrl + Shift + F9** turns it on and off, and you can choose another shortcut. It also works in games that switch off the shortcuts of other programs: while a window fills the screen, the app asks Windows 50 times a second whether the keys of its own shortcuts are down, and no other keys than those and Ctrl, Alt, Shift and Windows. It stays on after a restart until you turn it off. The numbers are in ready-made groups. Each has a switch. Open a group to choose what it shows, drag the groups into another order, and colour each one or all of them at once. Click a number in the preview to go straight to its setting. The sliders icon next to a number, or a right-click on it, opens its own decimals, period, refresh rate, colour and unit. The background and the text each have their own alpha (see-through) slider under **Look**, and all spaces follow the size of the text. **Preview on screen** shows it with example numbers, also without a game. The arrows next to the preview undo and redo your changes, and so do **Ctrl + Z** and **Ctrl + Y**.
+The **Overlay** tab sets up the performance overlay. It puts one thin line of text in the game, for example `FPS: 118 | GPU: 92% 66°C | CPU: 38%`. **Ctrl + Shift + F9** turns it on and off, and you can choose another shortcut. It also works in games that switch off the shortcuts of other programs: while a window fills the screen, the app asks Windows 50 times a second whether the keys of its own shortcuts are down, and no other keys than those and Ctrl, Alt, Shift and Windows. It stays on after a restart until you turn it off. The numbers are in ready-made groups. Each has a switch. Open a group to choose what it shows, drag the groups into another order, and colour each one or all of them at once. Click a number in the preview to go straight to its setting. The sliders icon next to a number, or a right-click on it, opens its own decimals, period, refresh rate, colour and unit. The background and the text each have their own alpha (see-through) slider under **Look**, and all spaces follow the size of the text. **Preview on screen** shows it with example numbers, also without a game. The arrows next to the preview undo and redo your changes, and so do **Ctrl + Z** and **Ctrl + Y**.
 
 Changes to the look, the numbers and the place wait until you press **Save** or **Ctrl + S**. Until then, games keep the saved overlay, and only the preview and **Preview on screen** show the change. A game that starts ends that preview. **Save** also changes the saved look that you are using, whose name is at the top, and **Save as new** keeps that one as it was. **Discard** goes back, and undo brings the changes back again. Leaving the page or choosing another saved look with unsaved changes asks first. Nothing asks when the app closes or updates: the changes are there, still unsaved, when you open the page again. The shortcut and the other switches work at once.
 
@@ -309,7 +309,7 @@ Use the slider above the grid, or hold Ctrl and scroll over the games. One notch
 
 ## Controller
 
-An Xbox or PlayStation controller can use the app while its window is in front. The D-pad or the left stick moves, A (Cross) presses, B (Circle) goes back, X (Square) marks a favourite, Y (Triangle) searches, Menu (Options) opens the right-click menu, LB and RB (L1 and R1) change the view, and the right stick scrolls. A row at the bottom shows the buttons that work right now, drawn as on the controller that is used, and the things they work on carry the same icons. Typing, choosing a colour, dragging and signing in to a store still need the keyboard and mouse. The code is in `controller.ts`, `controller-focus.ts` and `components/Controller.tsx`. Chromium looks for controllers all the time while a page listens for one, so the page only listens in front, and only when Windows has a controller connected.
+An Xbox or PlayStation controller can use the app while its window is in front. The D-pad or the left stick moves, A (Cross) presses, B (Circle) goes back, X (Square) marks a favourite, Y (Triangle) searches, Menu (Options) opens the right-click menu, LB and RB (L1 and R1) switch between the tabs at the top, and the right stick scrolls. A row at the bottom shows the buttons that work right now, drawn as on the controller that is used, and the things they work on carry the same icons. Typing, choosing a colour, dragging and signing in to a store still need the keyboard and mouse. The code is in `controller.ts`, `controller-focus.ts` and `components/Controller.tsx`. Chromium looks for controllers all the time while a page listens for one, so the page only listens in front, and only when Windows has a controller connected.
 
 Steam can also turn a controller into a keyboard and mouse on the desktop. The app then drops the key that comes with a press, and keeps the row when Steam moves the mouse, but Steam’s mouse movement and clicks stay. Its desktop layout can be changed in Steam’s settings.
 

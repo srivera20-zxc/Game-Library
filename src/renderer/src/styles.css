@@ -116,7 +116,21 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var
 .chip[aria-pressed='true'] .nav-count { color: inherit; }
 
 /* Frame */
-.app { display: grid; grid-template-columns: 248px minmax(0, 1fr); height: 100%; }
+.app { display: grid; grid-template: auto minmax(0, 1fr) / 248px minmax(0, 1fr); height: 100%; }
+.app[data-page] { grid-template-columns: minmax(0, 1fr); }
+.tabs { container-type: inline-size; grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-1); height: 48px; padding: 0 var(--space-3) 0 var(--space-2); background: var(--surface); border-bottom: 1px solid var(--line); }
+.tab { position: relative; display: flex; flex: none; align-items: center; gap: var(--space-2); height: 100%; padding: 0 var(--space-3); color: var(--muted); font-weight: 500; white-space: nowrap; }
+.tab:hover, .tab[aria-current] { color: var(--text); }
+.tab[aria-current] { font-weight: 600; }
+.tab[aria-current]::after { content: ''; position: absolute; inset: auto var(--space-2) -1px; height: 3px; border-radius: 2px 2px 0 0; background: var(--accent); }
+.tab[aria-current] > .icon { color: var(--accent); }
+.tab:focus-visible { outline-offset: -4px; }
+.tab-update { color: var(--accent); font-weight: 600; }
+.tab-running { display: flex; align-items: center; gap: var(--space-2); min-width: 0; height: 28px; margin-right: var(--space-2); padding: 0 var(--space-3); border-radius: 14px; background: var(--raised); font-size: var(--small); font-weight: 500; }
+.tab-running:hover { background: var(--hover); }
+.tab-running::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.tab-running-title { overflow: hidden; max-width: 200px; text-overflow: ellipsis; white-space: nowrap; }
+@container (max-width: 1000px) { .tab { gap: 6px; padding: 0 var(--space-2); } .tabs .nav-version { display: none; } .tab-running-title { max-width: 110px; } }
 .sidebar { display: flex; flex-direction: column; min-height: 0; background: var(--surface); }
 .sidebar-scroll { flex: 1; overflow-y: auto; padding: var(--space-4) var(--space-2) var(--space-3); }
 .sidebar-heading { display: flex; align-items: center; justify-content: space-between; height: 28px; margin-top: var(--space-4); }
@@ -138,8 +152,7 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var
 .nav-item > .icon { color: var(--muted); }
 .nav-item[aria-current] > .icon { color: var(--accent); }
 .nav-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-settings { position: relative; }
-.nav-version { position: absolute; top: 5px; right: var(--space-1); height: 24px; padding: 0 var(--space-2); border-radius: 4px; }
+.nav-version { height: 24px; padding: 0 var(--space-2); border-radius: 4px; }
 .nav-version:hover { background: var(--pressed); color: var(--text); }
 .release + .release { margin-top: var(--space-5); }
 .release ul { margin-top: var(--space-1); padding-left: var(--space-5); list-style: disc; }
@@ -323,7 +336,7 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var
 
 /* Settings */
 .settings { overflow-y: auto; }
-.settings-inner { max-width: 780px; padding: var(--space-4) var(--space-5) var(--space-6); }
+.settings-inner { max-width: 780px; margin: 0 auto; padding: var(--space-4) var(--space-5) var(--space-6); }
 .settings-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-4); }
 .settings-head .search { width: 260px; }
 .categories { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
@@ -431,7 +444,7 @@ input[role='switch']:disabled { opacity: 0.45; }
 .menu:has([aria-current]) button:not([aria-current]) { padding-left: calc(16px + 2 * var(--space-3)); }
 
 /* With a game controller. The row is there only while it is in use. */
-.app:has(> .pad-hints) { grid-template-rows: minmax(0, 1fr) auto; }
+.app:has(> .pad-hints) { grid-template-rows: auto minmax(0, 1fr) auto; }
 .app:has(> .pad-hints) .toasts { bottom: 76px; }
 .app:has(> .pad-hints):has(.selection-bar) .toasts { bottom: 128px; }
 .pad-hints { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-5); height: 52px; padding: 0 var(--space-5); overflow: hidden; background: var(--surface); border-top: 1px solid var(--line); font-size: var(--large); font-weight: 600; white-space: nowrap; }
@@ -456,8 +469,8 @@ input[role='switch']:disabled { opacity: 0.45; }
 [data-family='playstation'][data-button='x'] { stroke: var(--pad-pink); }
 [data-family='playstation'][data-button='y'] { stroke: var(--pad-green); }
 /* On the things themselves. They lie over or beside them, so that nothing moves. */
-:is(.favourite, .details-close, .button, .search, .nav-item) > .pad-icon { position: absolute; }
-:is(.details-main, .square, .nav-item, .list-row .favourite, .dialog-actions .button):has(> .pad-icon) { position: relative; }
+:is(.favourite, .details-close, .button, .search, .tab) > .pad-icon { position: absolute; }
+:is(.details-main, .square, .list-row .favourite, .dialog-actions .button):has(> .pad-icon) { position: relative; }
 .favourite > .pad-icon { top: 5px; right: calc(100% + 4px); }
 .details-close > .pad-icon { top: 3px; right: calc(100% + 4px); }
 .details-main > .pad-icon { right: 8px; }
@@ -466,8 +479,8 @@ input[role='switch']:disabled { opacity: 0.45; }
 .search > .pad-icon { top: 6px; right: 8px; }
 .search:has(> .pad-icon) kbd { display: none; }
 .search:has(> .icon-button) > .pad-icon { right: 36px; }
-.nav-item > .pad-icon { left: 6px; }
-.nav-item:has(> .pad-icon) > .icon { visibility: hidden; }
+.tab > .pad-icon { left: 5px; }
+.tab:has(> .pad-icon) > .icon { visibility: hidden; }
 [data-controller] :focus-visible { outline-width: 3px; scroll-margin-block: 72px; }
 [data-controller] .tile:focus-visible { scroll-margin-block: 20px; }
 [data-controller] .row.list-row:focus-visible { scroll-margin-block: 40px 0; }

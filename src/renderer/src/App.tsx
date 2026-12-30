@@ -24,6 +24,7 @@ import { SelectionBar } from './components/SelectionBar'
 import { Settings } from './components/Settings'
 import { Sidebar, viewTitle } from './components/Sidebar'
 import { Storage } from './components/Storage'
+import { Tabs, type Page } from './components/Tabs'
 import { HdrCountdown, HdrIsOff } from './components/HdrCountdown'
 import { FirstRun, Loading, Notices, State, Toasts, type Notice } from './components/States'
 import { Toolbar } from './components/Toolbar'
@@ -123,7 +124,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const [selected, setSelected] = useState<Selection>()
   const [menu, setMenu] = useState<GameMenu>()
   /** Shown in place of the games. */
-  const [page, setPage] = useState<'settings' | 'overlay' | 'deals' | 'storage'>()
+  const [page, setPage] = useState<Page>()
   /** The game that the user cannot see the overlay in. */
   const [help, setHelp] = useState<Help>()
   const guard = useRef<Leave>(undefined)
@@ -553,12 +554,20 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const allSelected = (flag: Flag) => selectedIds.length > 0 && selectedIds.every((id) => userData[id]?.[flag] === true)
 
   return (
-    <div className="app">
-      <Sidebar
-        view={page ?? view}
+    <div className="app" data-page={page}>
+      <Tabs
+        page={page}
+        onPage={(next) => leave(() => setPage(next))}
+        goodWishes={snapshot.wishlist ? goodWishes(snapshot.wishlist, snapshot.settings.market) : 0}
+        running={games.filter(isOpen)}
+        onShow={(game) => goTo({ kind: 'library' }, game.id)}
         version={snapshot.version}
+        onVersion={() => setDialog({ kind: 'changelog' })}
         update={snapshot.update}
         onUpdate={() => setDialog({ kind: 'update' })}
+      />
+      {!page && <Sidebar
+        view={view}
         counts={counts}
         collections={listed}
         catalogue={catalogue}
@@ -568,14 +577,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         folds={prefs.folds}
         onFold={fold}
         onView={goTo}
-        onSettings={() => leave(() => setPage('settings'))}
-        onOverlay={() => setPage('overlay')}
-        onDeals={() => leave(() => setPage('deals'))}
-        onStorage={() => leave(() => setPage('storage'))}
-        goodWishes={snapshot.wishlist ? goodWishes(snapshot.wishlist, snapshot.settings.market) : 0}
-        onVersion={() => setDialog({ kind: 'changelog' })}
         running={games.filter(isOpen)}
-        onShow={(game) => (page ? goTo({ kind: 'library' }, game.id) : setOpenId(game.id))}
+        onShow={(game) => setOpenId(game.id)}
         onClose={(game, forced) => setDialog({ kind: 'close', game, forced })}
         onSync={syncAll}
         onAdd={addGame}
@@ -585,7 +588,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         onEdit={(target) => setDialog({ kind: 'edit', collection: target })}
         onRename={(target) => setDialog({ kind: 'rename', collection: target })}
         onDelete={(target) => setDialog({ kind: 'delete', collection: target })}
-      />
+      />}
       {page === 'overlay' ? (
         <OverlayEditor guard={guard} folds={prefs.folds} onFold={fold} api={api} snapshot={snapshot} run={run} help={help} onHelp={setHelp} />
       ) : page === 'deals' ? (

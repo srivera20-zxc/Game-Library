@@ -6,7 +6,7 @@ const CONTROLS = 'button, input, select, summary, a[href], [tabindex="0"], [data
 const DOTS = '.nav-collection .menu-anchor button'
 /** A controller can do nothing with these, or has a button of its own for them. */
 const SKIP = `:disabled, [type="color"], [type="file"], .ov-grip, .favourite, .nav-version, ${DOTS}`
-const SCROLLERS = '.games, .sidebar-scroll, .settings, .details, .state, .genre-list, .focus-choices, .dialog-body, .popover, .menu, dialog'
+const SCROLLERS = '.tabs, .games, .sidebar-scroll, .settings, .details, .state, .genre-list, .focus-choices, .dialog-body, .popover, .menu, dialog'
 /** Two things whose heights are no further apart than this are in one row. */
 const ROW = 24
 
@@ -20,7 +20,7 @@ const soon = (run: () => void) => requestAnimationFrame(run)
 export const layer = (): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>('dialog[open], .popover, .menu')].at(-1)
 const scrollerOf = (el: Element) => el.closest<HTMLElement>(SCROLLERS)
 /** Sideways, these are places of their own. */
-const columnOf = (el: Element) => (el.closest('.sidebar') ? 'sidebar' : el.closest('.details') ? 'details' : 'main')
+const columnOf = (el: Element) => (el.closest('.tabs') ? 'tabs' : el.closest('.sidebar') ? 'sidebar' : el.closest('.details') ? 'details' : 'main')
 
 function boxOf(el: Element): Box {
   // A tick or a choice can be small or invisible, or at the far end of its line. The words with it are what people see.
@@ -54,7 +54,7 @@ const activeGame = () => firstOf('.games [data-active="true"]')
 
 /** Where the focus was, for when that is gone. */
 let last: { box: Box; place: string } | undefined
-const PLACES = ['.details', '.games', '.settings', '.toolbar', '.sidebar']
+const PLACES = ['.details', '.games', '.settings', '.toolbar', '.sidebar', '.tabs']
 function remember(el: HTMLElement): void {
   const place = PLACES.find((selector) => el.closest(selector))
   if (place && !layer()) last = { box: boxOf(el), place }
@@ -150,8 +150,11 @@ export function move(to: Direction, repeat: boolean): void {
   // A held direction stops at the edge of a part instead of running into the next one.
   if (next && (!repeat || !isGame(from))) return focusOn(next)
   if (repeat) return
-  // The toolbar goes on above the details.
-  if (sideways || column !== 'sidebar') focusOn(pick(beside.filter((el) => sideways || columnOf(el) !== 'sidebar'), sideways ? undefined : 0))
+  if (sideways) return focusOn(pick(beside))
+  if (column === 'tabs') return focusOn(pick(beside))
+  // The toolbar goes on above the details, and the tabs above everything.
+  const above = column === 'sidebar' ? undefined : pick(beside.filter((el) => ['main', 'details'].includes(columnOf(el))), 0)
+  focusOn(above ?? pick(beside.filter((el) => columnOf(el) === 'tabs')))
 }
 
 /** `choose`: opens the choices of a select. The browser's own list takes only real keys. */
@@ -174,13 +177,13 @@ export function back(): void {
     if (top instanceof HTMLDialogElement) top.dispatchEvent(new Event('cancel', { cancelable: true }))
     else press(from ?? top, 'Escape')
     // The menu of a collection gives the focus to its three dots, which a controller skips.
-    return void soon(() => { if (document.activeElement?.matches(DOTS)) focusOn(document.activeElement.closest('.nav-collection')!.querySelector<HTMLElement>('[data-view]')) })
+    return void soon(() => { if (document.activeElement?.matches(DOTS)) focusOn(document.activeElement.closest('.nav-collection')!.querySelector<HTMLElement>('.nav-item')) })
   }
-  const page = firstOf('.settings') && firstOf('.nav-item[aria-current]')
+  const page = firstOf('.settings') !== null
   // In the search box, Escape would clear the search first.
   if (!firstOf('.settings, .details, .selection-bar') || from?.closest('.toolbar .search')) return focusOn(activeGame() ?? firstOf('.nav-item[aria-current]'))
   press(from ?? document.body, 'Escape')
-  if (page) soon(() => { if (!layer() && !firstOf('.settings') && !current()) focusOn(page) })
+  if (page) soon(() => { if (!layer() && !firstOf('.settings') && (!current() || current()!.closest('.tabs'))) focusOn(activeGame() ?? firstOf('.nav-item[aria-current]')) })
 }
 
 const starOf = (el: HTMLElement | undefined) => el && (isGame(el) ? el.querySelector<HTMLElement>('.favourite') : el.closest('.details')?.querySelector<HTMLElement>('.details-actions [aria-label="Favourite"]'))
@@ -203,16 +206,16 @@ export function openMenu(): void {
   el.closest('.nav-collection')?.querySelector<HTMLElement>(DOTS)?.click()
 }
 
-/** The next entry in the sidebar, or the one before. */
+/** The next tab, or the one before. */
 function viewBeside(by: 1 | -1): HTMLElement | undefined {
-  const views = [...document.querySelectorAll<HTMLElement>('.sidebar [data-view]')]
+  const views = [...document.querySelectorAll<HTMLElement>('.tabs [data-view]')]
   return views[views.findIndex((el) => el.ariaCurrent === 'page') + by]
 }
 export function turn(by: 1 | -1): void {
   if (layer()) return
   const next = viewBeside(by)
   if (!next) return
-  const inside = current()?.closest('.sidebar')
+  const inside = current()?.closest('.tabs')
   next.click()
   soon(() => {
     // The overlay page can ask about unsaved changes.
@@ -261,7 +264,7 @@ export function hints(): Hint[] {
   if (game || el?.closest('.details')) list.push([['x'], 'Favourite'])
   if (game || el?.closest('.nav-collection')) list.push([['menu'], 'More'])
   if (!el || !isText(el)) list.push([['y'], 'Search'])
-  return [...list, [['lb', 'rb'], 'Views']]
+  return [...list, [['lb', 'rb'], 'Tabs']]
 }
 
 /** The things on screen that a button works on right now, for an icon on each. */

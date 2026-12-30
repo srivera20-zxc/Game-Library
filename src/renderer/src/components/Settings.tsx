@@ -92,7 +92,7 @@ export function Settings({ api, snapshot, pending, now, run, theme, folds = {}, 
               <Hdr {...more} />
               <Part words="performance overlay fps frame rate latency temperature">
                 <div className="switch-row">
-                  <div><h3>Performance overlay</h3><p>Has its own page, also in the sidebar.</p></div>
+                  <div><h3>Performance overlay</h3><p>Has its own tab at the top.</p></div>
                   <button type="button" className="button" onClick={onOverlay}>Open</button>
                 </div>
               </Part>

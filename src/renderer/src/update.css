@@ -1,7 +1,5 @@
 .update-progress { margin-top: var(--space-3); }
 .update-progress progress { width: 100%; height: 8px; accent-color: var(--accent); }
 .update-actions { padding-top: var(--space-3); }
-.nav-update { color: var(--accent); }
-.nav-update .nav-label { font-weight: 600; }
 .dialog-body .release + p { margin-top: var(--space-3); }
 .card-text + .card { margin-top: var(--space-3); }
