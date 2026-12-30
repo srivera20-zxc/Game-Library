@@ -41,6 +41,8 @@ export interface Leftover {
   unreadable?: true
   /** The drive where Steam uses another copy of this folder. */
   usedOn?: string
+  /** How many mods of this app have files in it. The app has its own copies of them. */
+  mods?: number
 }
 
 export interface Leftovers {

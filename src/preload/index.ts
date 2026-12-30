@@ -60,6 +60,13 @@ const api: LibraryApi = {
   openLeftover: call('openLeftover'),
   removeLeftovers: call('removeLeftovers'),
   openMover: call('openMover'),
+  checkMods: call('checkMods'),
+  pickMod: call('pickMod'),
+  planMod: call('planMod'),
+  addMod: call('addMod'),
+  dropMod: call('dropMod'),
+  changeMods: call('changeMods'),
+  openModLink: call('openModLink'),
   onSnapshot(listener) {
     // The event object is kept back because it exposes ipcRenderer.
     const forward = (_event: IpcRendererEvent, snapshot: LibrarySnapshot): void => listener(snapshot)

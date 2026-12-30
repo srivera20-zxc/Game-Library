@@ -27,6 +27,7 @@ overlay-games.json
 wishlist.json
 deals.json
 storage-sizes.json
+mods.json
 
 *.log
 .claude/*

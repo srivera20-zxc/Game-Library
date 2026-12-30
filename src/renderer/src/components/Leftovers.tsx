@@ -93,7 +93,7 @@ const sizeOf = (items: Leftover[]): string => formatSize(items.reduce((sum, { by
 
 const Problems = ({ all }: { all: string[] }) => <>{all.map((text) => <p key={text} className="old" role="status">{text}</p>)}</>
 
-function LeftoverRow({ item: { name, path, bytes, unreadable, usedOn }, waiting, checked, disabled, onCheck, onOpen }: { item: Leftover; waiting: boolean; checked: boolean; disabled: boolean; onCheck: (on: boolean) => void; onOpen: () => void }) {
+function LeftoverRow({ item: { name, path, bytes, unreadable, usedOn, mods }, waiting, checked, disabled, onCheck, onOpen }: { item: Leftover; waiting: boolean; checked: boolean; disabled: boolean; onCheck: (on: boolean) => void; onOpen: () => void }) {
   return (
     <li data-chosen={checked || undefined}>
       <label>
@@ -102,6 +102,7 @@ function LeftoverRow({ item: { name, path, bytes, unreadable, usedOn }, waiting,
           <span className="deal-title">{name}</span>
           <span className="muted leftover-path" title={path}>{path}</span>
           {usedOn && <span className="muted">Steam uses the copy on {usedOn}:</span>}
+          {mods && <span>{mods === 1 ? '1 mod' : `${mods} mods`} from Game Library {mods === 1 ? 'is' : 'are'} on here. The Mods page keeps {mods === 1 ? 'its' : 'their'} files, also after you remove this folder.</span>}
           {unreadable && <span className="leftover-stays">Windows does not let the app read all of it, so it stays.</span>}
         </span>
       </label>

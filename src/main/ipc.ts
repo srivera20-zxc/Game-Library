@@ -15,7 +15,7 @@ import {
   readGameIds,
   readGameNumbers,
   readLeftoverId,
-  readLeftoverIds,
+  readLeftoverIds, readIfChanged, readModChange, readModId, readModLink, readModName, readModPlace,
   readBoolean,
   readSettingsPatch,
   readSteamApiKey,
@@ -125,6 +125,13 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
   handle('openLeftover', async (id) => library.openLeftover(readLeftoverId(id)))
   handle('removeLeftovers', async (ids) => library.removeLeftovers(readLeftoverIds(ids)))
   handle('openMover', async (store) => library.openMover(readStore(store)))
+  handle('checkMods', async (gameId) => library.checkMods(gameId === undefined ? undefined : readGameId(gameId)))
+  handle('pickMod', async (gameId) => library.pickMod(readGameId(gameId)))
+  handle('planMod', async (token, place, strip) => library.planMod(readModId(token), readModPlace(place), readBoolean(strip)))
+  handle('addMod', async (token, place, strip, name, on) => library.addMod(readModId(token), readModId(place), readBoolean(strip), readModName(name), readBoolean(on)))
+  handle('dropMod', async () => library.dropMod())
+  handle('changeMods', async (gameId, change, ifChanged) => library.changeMods(readGameId(gameId), readModChange(change), readIfChanged(ifChanged)))
+  handle('openModLink', async (gameId, link) => library.openModLink(readGameId(gameId), readModLink(link)))
 
   const unsubscribe = library.onSnapshot((snapshot) => {
     if (!contents.isDestroyed()) contents.send(SNAPSHOT_CHANNEL, snapshot)

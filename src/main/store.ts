@@ -20,6 +20,7 @@ import { parseSavedLookups, type SavedLookups } from './providers/steam-lookup'
 import { parseSavedLengths, type SavedLengths } from './providers/steam-length'
 import type { XboxCatalogue } from './providers/xbox'
 import { emptyUserData, parseUserData, type UserData } from './user-data'
+import { parseSavedMods, type SavedMods } from './mods/record'
 import { parseSavedMeasures, type SavedMeasures } from './storage/storage'
 import { parseWindowState, type WindowState } from './window-state'
 
@@ -175,6 +176,8 @@ export interface AppStore {
   deals: JsonFile<SavedAnswers>
   /** How large folders are that their store gives no size for. */
   storageSizes: JsonFile<SavedMeasures>
+  /** Which mods the app has put into games, and what was there before. */
+  mods: JsonFile<SavedMods>
   /** null until the window has been open once. */
   window: JsonFile<WindowState | null>
   /** True when no earlier run saved anything. Ask before loading, which sets damaged files aside. */
@@ -217,6 +220,7 @@ export function openStore(directory: string): AppStore {
   const wishlist = new JsonFile<SavedWishlist>(join(directory, 'wishlist.json'), parseWishlist, emptyWishlist, 'your wishlist')
   const deals = new JsonFile<SavedAnswers>(join(directory, 'deals.json'), parseSavedAnswers, () => ({}), 'prices')
   const storageSizes = new JsonFile<SavedMeasures>(join(directory, 'storage-sizes.json'), parseSavedMeasures, () => ({}), 'measured folders')
+  const mods = new JsonFile<SavedMods>(join(directory, 'mods.json'), parseSavedMods, () => ({}), 'your mods')
   const userFiles = [...Object.values(library), added, userData, settings]
   return {
     library,
@@ -233,10 +237,11 @@ export function openStore(directory: string): AppStore {
     wishlist,
     deals,
     storageSizes,
+    mods,
     window,
     isFirstRun: async () => !(await Promise.all(userFiles.map((file) => file.exists()))).includes(true),
-    notices: () => [...userFiles, playtime, overlayGames, wishlist].flatMap((file) => file.notice ?? []),
-    flush: async () => void (await Promise.all([...userFiles, gamePass, xboxSizes, steamLookups, steamLengths, hdr, playtime, overlayGames, wishlist, deals, storageSizes, window].map((file) => file.flush())))
+    notices: () => [...userFiles, playtime, overlayGames, wishlist, mods].flatMap((file) => file.notice ?? []),
+    flush: async () => void (await Promise.all([...userFiles, gamePass, xboxSizes, steamLookups, steamLengths, hdr, playtime, overlayGames, wishlist, deals, storageSizes, mods, window].map((file) => file.flush())))
   }
 }
 

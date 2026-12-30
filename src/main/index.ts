@@ -35,6 +35,10 @@ import { SteamClips } from './providers/steam-clips'
 import { SteamLookup } from './providers/steam-lookup'
 import { createRecycleBin } from './storage/recycle'
 import { Storage } from './storage/storage'
+import { ARCHIVES } from './mods/archive'
+import { runsFrom } from './mods/files'
+import { Mods } from './mods/mods'
+import { Workshop } from './mods/workshop'
 import { openStore, type AppStore } from './store'
 import { windowsRegion, windowsSystem } from './system'
 import { dressPage, WindowTheme } from './theme'
@@ -125,12 +129,13 @@ function runInstaller(path: string): void {
 const mainWindow = (): BrowserWindow | undefined => BrowserWindow.getAllWindows().find((one) => one.isVisible() && one.isFocusable() && !one.getParentWindow())
 
 /** Windows follows a shortcut to its program by itself. */
-async function chooseProgram(): Promise<string | undefined> {
-  const options: Electron.OpenDialogOptions = { title: 'Choose the game', buttonLabel: 'Choose', properties: ['openFile'], filters: [{ name: 'Programs and shortcuts', extensions: ['exe', 'lnk'] }] }
+async function choose(options: Electron.OpenDialogOptions): Promise<string | undefined> {
   const parent = mainWindow()
   const { canceled, filePaths } = await (parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options))
   return canceled ? undefined : filePaths[0]
 }
+
+const chooseProgram = (): Promise<string | undefined> => choose({ title: 'Choose the game', buttonLabel: 'Choose', properties: ['openFile'], filters: [{ name: 'Programs and shortcuts', extensions: ['exe', 'lnk'] }] })
 
 function showTray(library: AppLibrary, overlay: Overlay, toggleFocus: () => void, open: () => void): void {
   tray = new Tray(nativeImage.createFromPath(trayIcon))
@@ -221,10 +226,26 @@ async function start(): Promise<void> {
     open: windowsSystem.openUri,
     onChange: () => library.refresh()
   })
+  const gameOpen = async (): Promise<boolean> => playtime.gameOpen || library.isGameOpen()
+  const mods = await Mods.open({
+    games: () => library.games,
+    folder: join(directory, 'mods'),
+    file: store.mods,
+    gameOpen,
+    runsFrom,
+    workshop: new Workshop({ steamRoot: () => findSteamRoot(), system: realSystem }),
+    chooseArchive: () => choose({ title: 'Choose a mod', buttonLabel: 'Choose', properties: ['openFile', 'dontAddToRecent'], filters: [{ name: 'Mods in an archive', extensions: ARCHIVES }] }),
+    chooseFolder: (from) => choose({ title: 'Choose a folder in the game', buttonLabel: 'Choose', defaultPath: from, properties: ['openDirectory', 'dontAddToRecent'] }),
+    bin: (path) => shell.trashItem(path),
+    openFolder: windowsSystem.openFolder,
+    openUri: windowsSystem.openUri,
+    onChange: () => library.refresh()
+  })
   const storage = new Storage({
     games: () => library.games,
     folders: () => library.installedFolders,
-    gameOpen: async () => playtime.gameOpen || library.isGameOpen(),
+    modsIn: (folder) => mods.modsIn(folder),
+    gameOpen,
     steamRoot: () => findSteamRoot(),
     bin: createRecycleBin(realSystem.run, (path) => shell.trashItem(path)),
     cache: store.storageSizes,
@@ -262,6 +283,7 @@ async function start(): Promise<void> {
     focus,
     deals,
     storage,
+    mods,
     // This app shows itself no black.
     listOpenApps: async () => (await listApps(native)).filter(({ file }) => file !== basename(process.execPath).toLowerCase()),
     overlaySetup: new OverlaySetup({ run: realSystem.run, start: windowsSystem.openFolder, open: windowsSystem.openUri }),
@@ -293,6 +315,7 @@ async function start(): Promise<void> {
   playtime.onChange = () => library.refresh()
   playtime.start()
   deals.start()
+  void mods.start()
   if (updater) {
     updater.onChange = () => library.refresh()
     updater.start()

@@ -42,6 +42,8 @@ import type { OverlaySetup } from './overlay/setup'
 import type { SteamLookup } from './providers/steam-lookup'
 import { openMover } from './storage/move'
 import type { Storage } from './storage/storage'
+import type { IfChanged, ModAnswer, ModChange, ModLink, ModPickResult, ModPlanResult } from '../shared/mods'
+import type { Mods } from './mods/mods'
 import type { AppStore, StoreData } from './store'
 import { changeGames, createCollection, deleteCollection, moveGame, updateCollection, type Change, type UserData } from './user-data'
 import type { Updater } from './updater'
@@ -74,6 +76,7 @@ export interface AppLibraryOptions {
   focus?: { readonly problem?: string }
   deals?: Pick<Deals, 'wishlist' | 'findDeals' | 'findFreeGames' | 'findGames' | 'compare' | 'openLink' | 'changeWishlist' | 'refresh' | 'importFromSteam' | 'close'>
   storage?: Pick<Storage, 'state' | 'check' | 'measure' | 'findLeftovers' | 'openLeftover' | 'removeLeftovers' | 'close'>
+  mods?: Pick<Mods, 'state' | 'check' | 'pick' | 'plan' | 'add' | 'drop' | 'change' | 'openLink' | 'close'>
   listOpenApps?(): Promise<FocusApp[]>
   /** Finds what the overlay can read on this PC, and repairs it. */
   overlaySetup?: Pick<OverlaySetup, 'check' | 'fix'>
@@ -422,6 +425,34 @@ export class AppLibrary implements LibraryApi {
     return this.options.storage?.removeLeftovers(ids) ?? NO_STORAGE
   }
 
+  async checkMods(gameId?: string): Promise<Result> {
+    return this.options.mods?.check(gameId) ?? NO_STORAGE
+  }
+
+  async pickMod(gameId: string): Promise<ModPickResult> {
+    return this.options.mods?.pick(gameId) ?? NO_STORAGE
+  }
+
+  async planMod(token: string, place: string, strip: boolean): Promise<ModPlanResult> {
+    return this.options.mods?.plan(token, place, strip) ?? NO_STORAGE
+  }
+
+  async addMod(token: string, place: string, strip: boolean, name: string, on: boolean): Promise<ModAnswer> {
+    return this.options.mods?.add(token, place, strip, name, on) ?? NO_STORAGE
+  }
+
+  async dropMod(): Promise<Result> {
+    return this.options.mods?.drop() ?? NO_STORAGE
+  }
+
+  async changeMods(gameId: string, change: ModChange, ifChanged?: IfChanged): Promise<ModAnswer> {
+    return this.options.mods?.change(gameId, change, ifChanged) ?? NO_STORAGE
+  }
+
+  async openModLink(gameId: string, link: ModLink): Promise<Result> {
+    return this.options.mods?.openLink(gameId, link) ?? NO_STORAGE
+  }
+
   async openMover(store: SyncedStore): Promise<Result> {
     return openMover(store, this.options.providers.find((provider) => provider.store === store), this.options.system)
   }
@@ -473,7 +504,7 @@ export class AppLibrary implements LibraryApi {
     this.options.lengths?.close()
     this.options.deals?.close()
     this.options.storage?.close()
-    await Promise.all([this.options.hdr?.close(), this.options.playtime?.close(), this.options.overlay?.close()])
+    await Promise.all([this.options.mods?.close(), this.options.hdr?.close(), this.options.playtime?.close(), this.options.overlay?.close()])
     await Promise.all([this.options.store.flush(), this.options.steamKey.close(), ...Object.values(this.options.accounts ?? {}).map((account) => account.close())])
   }
 
@@ -530,6 +561,7 @@ export class AppLibrary implements LibraryApi {
       ...(this.options.startup && { startsWithWindows: this.options.startup.isOn() }),
       ...(this.options.deals && { wishlist: this.options.deals.wishlist }),
       ...(this.options.storage?.state && { storage: this.options.storage.state }),
+      ...(this.options.mods?.state && { mods: this.options.mods.state }),
       ...(notices.length > 0 && { notices })
     }
   }
