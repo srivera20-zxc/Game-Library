@@ -75,6 +75,34 @@ it('asks for exchange rates only for another currency', async () => {
   await vi.waitFor(() => expect(deals.state).toMatchObject({ rates: { on: '2026-12-30' }, ratesProblem: expect.stringContaining('no rates') }))
 })
 
+const match = (id: string, external: string) => ({ gameID: id, external, cheapest: '5.00', cheapestDealID: ID })
+it('asks again only when a search finds nothing good, and three times at most', async () => {
+  const { deals, world } = await setUp({ 'title=ELDEN+RING': [match('2', 'Elden Gunfire'), match('1', 'ELDEN RING')], 'title=elden+ring': [match('1', 'ELDEN RING')], 'title=harbour&': [match('4', 'Harbour Lights'), match('3', 'Quiet Harbour')], '/games?title': [] })
+  const search = async (typed: string) => {
+    world.asked = []
+    const found = await deals.findGames(typed)
+    return [found.ok && found.data.games.map(({ title }) => title), found.ok && found.data.instead, world.asked.filter((url) => url.includes('/games?title')).length]
+  }
+  expect(await search('eldin ring')).toEqual([['ELDEN RING'], 'ELDEN RING', 2])
+  expect(await search('elden ring')).toEqual([['ELDEN RING'], undefined, 1])
+  expect(await search('harbour quiet')).toEqual([['Quiet Harbour'], undefined, 2])
+  expect((await search('harbour qiuet'))[0]).toEqual(['Quiet Harbour'])
+  expect((await search('zzzz qqqq xxxx'))[2]).toBe(2)
+})
+
+it('never sends a title of the library in place of what was typed', async () => {
+  const { deals, world } = await setUp({ '/games?title': [] })
+  await deals.findGames('secrit gardn')
+  expect(world.asked.filter((url) => url.includes('title')).map((url) => new URL(url).searchParams.get('title'))).toEqual(['secrit gardn', 'secrit'])
+})
+
+it('finds deals for a name with a typing error, also on the next page', async () => {
+  const { deals, world } = await setUp({ '/stores': SHOPS, 'title=ELDEN+RING': [line('1', 'ELDEN RING', null)], '/deals': [] })
+  expect(await deals.findDeals({ ...QUERY, title: 'eldin ring' })).toMatchObject({ ok: true, data: { instead: 'ELDEN RING', deals: [{ title: 'ELDEN RING' }] } })
+  await deals.findDeals({ ...QUERY, title: 'eldin ring', page: 1 })
+  expect(world.asked.findLast((url) => url.includes('/deals'))).toContain('title=ELDEN+RING')
+})
+
 it('still has the deals when Steam or the names of the stores are away', async () => {
   const { deals, world } = await setUp({ '/deals': [line('1', 'Quiet Harbour', '20')] })
   expect(await deals.findDeals(QUERY)).toMatchObject({ ok: true, data: { shops: [], deals: [{ title: 'Quiet Harbour', offer: { shop: { name: 'Another store' } } }] } })

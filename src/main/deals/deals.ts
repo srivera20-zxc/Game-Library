@@ -1,4 +1,7 @@
-import { dealMarket, findWish, isGameNumber, MOST_WISHES, wishId, type Comparison, type DealLink, type DealPage, type DealQuery, type DealsState, type Found, type FoundGame, type FreeGame, type GameNumbers, type PricedGame, type Shop, type SteamPrice, type Wish, type WishChange, type Wishlist, type WishPrice } from '../../shared/deals'
+import { normalise } from '../../shared/collections'
+import { dealMarket, findWish, isGameNumber, MOST_WISHES, wishId, type Comparison, type DealLink, type DealPage, type DealQuery, type DealsState, type Found, type FoundGame, type FoundGames, type FreeGame, type GameNumbers, type PricedGame, type Shop, type SteamPrice, type Wish, type WishChange, type Wishlist, type WishPrice } from '../../shared/deals'
+import { correct, GOOD_FIT, rankTitles, spellOut, tellingWord } from '../../shared/find'
+import { KNOWN_TITLES } from '../../shared/known-titles'
 import { plainTitle, titleKey } from '../../shared/titles'
 import type { Result, Settings } from '../../shared/types'
 import { mapSteamStoreItems, type SteamStoreItem } from '../providers/steam'
@@ -19,6 +22,8 @@ const ENOUGH_GAMES = 24
 const MOST_PAGES_AT_ONCE = 3
 const LAST_PAGE = 49
 const PRICE_HOURS = 1
+/** More rows than this help nobody. */
+const MOST_ROWS = 30
 const STEAM_AT_ONCE = 50
 /** Each can have a line for every shop, and an answer has 60. */
 const UNKNOWN_AT_ONCE = 10
@@ -29,6 +34,8 @@ export interface DealsOptions {
   services: Pick<Services, 'get' | 'ask'>
   file: { load(): Promise<SavedWishlist>; save(list: SavedWishlist): Promise<void> }
   settings(): Pick<Settings, 'market' | 'deals'>
+  /** Titles from public lists, to put typing errors right. Never the user's own games, because a title from here can go to CheapShark. */
+  publicTitles?(): string[]
   /** The account that is signed in to Steam on this PC now. */
   steamId(): Promise<string | undefined>
   /** Opens a page in the user's browser. */
@@ -48,6 +55,8 @@ function fits(title: string, item: SteamStoreItem | undefined): 'same' | 'editio
 export class Deals {
   private refreshing = 0
   private problem?: string
+  /** What to look for in place of a name that found no deals, for the pages that follow. */
+  private readonly instead = new Map<string, string>()
   private queue: Promise<unknown> = Promise.resolve()
   private timer?: NodeJS.Timeout
   private rates: Pick<DealsState, 'rates' | 'ratesProblem'> = {}
@@ -101,45 +110,85 @@ export class Deals {
     if (JSON.stringify(before) !== JSON.stringify(this.rates)) this.options.onChange()
   }
 
+  /** With a name that finds nothing, once more with its typing errors put right. */
   findDeals(query: DealQuery): Promise<Found<DealPage>> {
     return this.found(async (noted) => {
-      const shops = await this.shops()
-      const deals: ReturnType<typeof readDeals> = []
-      let page = query.page
-      let more = true
-      for (let asked = 0; more && asked < MOST_PAGES_AT_ONCE && groupDeals(deals).length < ENOUGH_GAMES; asked++) {
-        const answer = await this.cheapShark(dealsUrl(query, page)).catch((error: unknown) => {
-          if (deals.length === 0) throw error
-        })
-        if (!answer) break
-        const { body } = noted(answer)
-        const all = readDeals(body, shopNames(shops))
-        deals.push(...all.filter(({ offer }) => offer.discount >= query.minDiscount))
-        // The biggest discounts come first, so what follows is smaller still.
-        const isPast = query.sort === 'discount' && (all.at(-1)?.offer.discount ?? 0) < query.minDiscount
-        more = asArray(body).length === PAGE_SIZE && page < LAST_PAGE && !isPast
-        page++
-      }
-      const games = groupDeals(deals)
-      const items = await this.onSteam(games, noted)
-      void this.lookAhead(games, shopNames(shops))
-      return { deals: games.map((deal) => this.dressed(deal, items)), shops, ...(more && { next: page }) }
+      const typed = query.title
+      const known = this.instead.get(typed)
+      const page = await this.dealPage({ ...query, title: known ?? spellOut(typed) }, noted)
+      if (known) return { ...page, instead: known }
+      if (!typed || query.page > 0 || page.deals.length > 0 || page.next) return page
+      const instead = this.corrected(typed)
+      if (!instead) return page
+      const second = await this.dealPage({ ...query, title: instead }, noted).catch(() => page)
+      if (second.deals.length === 0) return page
+      this.instead.set(typed, instead)
+      return { ...second, instead }
     })
+  }
+
+  private corrected(typed: string): string | undefined {
+    const seen = [...this.lately.prices.values()].map(({ prices }) => prices.title)
+    return correct(typed, [...KNOWN_TITLES, ...this.list.wishes.map(({ title }) => title), ...(this.options.publicTitles?.() ?? []), ...seen])
+  }
+
+  private async dealPage(query: DealQuery, noted: (answer: Answer) => Answer): Promise<DealPage> {
+    const shops = await this.shops()
+    const deals: ReturnType<typeof readDeals> = []
+    let page = query.page
+    let more = true
+    for (let asked = 0; more && asked < MOST_PAGES_AT_ONCE && groupDeals(deals).length < ENOUGH_GAMES; asked++) {
+      const answer = await this.cheapShark(dealsUrl(query, page)).catch((error: unknown) => {
+        if (deals.length === 0) throw error
+      })
+      if (!answer) break
+      const { body } = noted(answer)
+      const all = readDeals(body, shopNames(shops))
+      deals.push(...all.filter(({ offer }) => offer.discount >= query.minDiscount))
+      // The biggest discounts come first, so what follows is smaller still.
+      const isPast = query.sort === 'discount' && (all.at(-1)?.offer.discount ?? 0) < query.minDiscount
+      more = asArray(body).length === PAGE_SIZE && page < LAST_PAGE && !isPast
+      page++
+    }
+    const games = groupDeals(deals)
+    const items = await this.onSteam(games, noted)
+    void this.lookAhead(games, shopNames(shops))
+    return { deals: games.map((deal) => this.dressed(deal, items)), shops, ...(more && { next: page }) }
   }
 
   findFreeGames(): Promise<Found<FreeGame[]>> {
     return this.found(async (noted) => readGiveaways(noted(await this.options.services.get('GamerPower', GIVEAWAYS_URL, { hours: 1 })).body, this.now()))
   }
 
-  /** Games with this in their name, the best fit first. */
-  findGames(title: string): Promise<Found<FoundGame[]>> {
+  /** Up to three questions, each only when the one before found nothing good: as typed, with typing errors put right, and with one word. */
+  private async search(typed: string, noted: (answer: Answer) => Answer): Promise<FoundGames> {
+    const games = new Map<string, FoundGame>()
+    const ask = async (text: string, wanted = typed): Promise<{ list: FoundGame[]; best: number; exact: boolean }> => {
+      for (const game of readSearch(noted(await this.cheapShark(searchUrl(text))).body)) games.set(game.gameId, game)
+      const ranked = rankTitles(wanted, [...games.values()])
+      return { list: ranked.map(({ item }) => item), best: ranked[0]?.fit.score ?? 0, exact: ranked[0]?.fit.exact ?? false }
+    }
+    const text = plainTitle(spellOut(typed))
+    let found = await ask(text)
+    const isGood = (): boolean => found.best >= GOOD_FIT && found.exact
+    let instead: string | undefined
+    const [corrected, word] = [this.corrected(typed), tellingWord(typed)]
+    // What is there already is better than an error.
+    if (!isGood() && corrected) {
+      const better = await ask(corrected, corrected).catch(() => undefined)
+      if (better && better.best >= GOOD_FIT && better.exact) [found, instead] = [better, corrected]
+    }
+    if (!isGood() && word && word !== normalise(text)) found = await ask(word).catch(() => found)
+    return { games: found.list.slice(0, MOST_ROWS), ...(instead && { instead }) }
+  }
+
+  /** Games with this name or one close to it, the best fit first. */
+  findGames(title: string): Promise<Found<FoundGames>> {
     return this.found(async (noted) => {
-      const wanted = titleKey(title)
-      const place = (game: FoundGame): number => { const name = titleKey(game.title); return name === wanted ? 0 : name.startsWith(wanted) ? 1 : 2 }
-      const games = readSearch(noted(await this.cheapShark(searchUrl(plainTitle(title)))).body).sort((a, b) => place(a) - place(b))
+      const { games, ...rest } = await this.search(title, noted)
       const items = await this.onSteam(games, noted)
       void this.shops().then((shops) => this.lookAhead(games, shopNames(shops)))
-      return games.map((game) => { const { steam: _, heroUrl: __, ...rest } = this.dressed(game, items); return rest })
+      return { ...rest, games: games.map((game) => { const { steam: _, heroUrl: __, ...found } = this.dressed(game, items); return found }) }
     })
   }
 

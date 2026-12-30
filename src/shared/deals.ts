@@ -104,6 +104,13 @@ export interface FoundGame extends PricedGame {
   cents: number
 }
 
+export interface FoundGames {
+  /** The best fit first. */
+  games: FoundGame[]
+  /** What was looked for instead, when nothing had the name as typed. */
+  instead?: string
+}
+
 export interface Comparison extends PricedGame {
   /** Cheapest first. */
   offers: Offer[]
@@ -146,6 +153,8 @@ export const FIRST_QUERY: DealQuery = { title: '', minDiscount: 0, topPrice: 0, 
 export interface DealPage {
   deals: Deal[]
   shops: Shop[]
+  /** What was looked for instead, when nothing had the name as typed. */
+  instead?: string
   /** The page to ask for next. Missing at the end. */
   next?: number
 }

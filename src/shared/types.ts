@@ -4,7 +4,7 @@
  */
 
 import type { AutomationsApi, AutomationsState } from './automations'
-import type { Comparison, DealLink, DealPage, DealSettings, DealsState, DealQuery, Found, FoundGame, FreeGame, GameNumbers, WishChange, Wishlist } from './deals'
+import type { Comparison, DealLink, DealPage, DealSettings, DealsState, DealQuery, Found, FoundGames, FreeGame, GameNumbers, WishChange, Wishlist } from './deals'
 import type { EmulatorChange, EmulatorLink, EmulatorsState, PickedChoice, PickedResult, SavesResult } from './emulators'
 import type { FocusApp } from './focus'
 import type { GameAnswer, LayoutConfig, OverlayConfig, OverlayLayout, OverlayState } from './overlay'
@@ -442,7 +442,7 @@ export interface LibraryApi extends AutomationsApi {
   /** Games for PC that cost nothing for now. */
   findFreeGames(): Promise<Found<FreeGame[]>>
   /** Games that shops sell, by their name. */
-  findPrices(title: string): Promise<Found<FoundGame[]>>
+  findPrices(title: string): Promise<Found<FoundGames>>
   /** What every shop asks for one game. */
   comparePrices(game: GameNumbers): Promise<Found<Comparison>>
   /** Opens a shop or a source in the user's browser. The main process builds the address. */

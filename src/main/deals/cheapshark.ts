@@ -6,6 +6,8 @@ const API = 'https://www.cheapshark.com/api/1.0'
 export const PAGE_SIZE = 60
 /** The most games that one lookup takes. */
 export const GAMES_AT_ONCE = 25
+/** The most that a search gives. */
+export const MOST_FOUND = 60
 const STEAM = '1'
 export const SHOPS_URL = `${API}/stores`
 
@@ -25,7 +27,7 @@ export function dealsUrl({ title, shopId, topPrice, sort }: Omit<DealQuery, 'pag
   return `${API}/deals?${new URLSearchParams({ onSale: '1', pageSize: String(PAGE_SIZE), pageNumber: String(page), ...order, ...(title && { title }), ...(shopId && { storeID: shopId }), ...(topPrice > 0 && { upperPrice: String(topPrice) }) })}`
 }
 export const dealsOnSteamUrl = (appIds: string[]): string => `${API}/deals?${new URLSearchParams({ steamAppID: appIds.join(','), pageSize: String(PAGE_SIZE) })}`
-export const searchUrl = (title: string): string => `${API}/games?${new URLSearchParams({ title, limit: '30' })}`
+export const searchUrl = (title: string): string => `${API}/games?${new URLSearchParams({ title, limit: String(MOST_FOUND) })}`
 export const gamesUrl = (gameIds: string[]): string => `${API}/games?${new URLSearchParams({ ids: gameIds.join(',') })}`
 
 /** CheapShark's names, in the form that people know. */

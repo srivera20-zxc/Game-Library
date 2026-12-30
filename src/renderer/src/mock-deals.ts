@@ -1,6 +1,7 @@
-import type { Comparison, Deal, DealPage, DealQuery, Found, FoundGame, FreeGame, Offer, Rates, Shop, SteamPrice, Wish, Wishlist } from '../../shared/deals'
+import type { Comparison, Deal, DealPage, DealQuery, Found, FoundGames, FreeGame, Offer, Rates, Shop, SteamPrice, Wish, Wishlist } from '../../shared/deals'
 import { normalise } from '../../shared/collections'
 import { wishId } from '../../shared/deals'
+import { correct, rankTitles } from '../../shared/find'
 
 /** Sample prices for the Deals page. `?deals=`: `loading`, `offline`, `down`, `old`, `empty` or `nowishes`. */
 
@@ -93,9 +94,10 @@ export function mockDeals(kind: string | null) {
       return answer({ deals, shops: SHOPS, ...(page < 1 && found.length > 12 && { next: page + 1 }) })
     },
     findFreeGames: (): Promise<Found<FreeGame[]>> => answer(kind === 'empty' ? [] : FREE, 'GamerPower'),
-    findPrices(title: string): Promise<Found<FoundGame[]>> {
-      const found = DEALS.filter((deal) => normalise(deal.title).includes(normalise(title)))
-      return answer(found.map(({ gameId, title, steamAppId, pictureUrl, offer }) => ({ gameId, title, steamAppId, pictureUrl, cents: offer.cents })))
+    findPrices(typed: string): Promise<Found<FoundGames>> {
+      const found = rankTitles(typed, DEALS)
+      const instead = found[0] && !found[0].fit.exact ? correct(typed, DEALS.map(({ title }) => title)) : undefined
+      return answer({ games: found.map(({ item: { gameId, title, steamAppId, pictureUrl, offer } }) => ({ gameId, title, steamAppId, pictureUrl, cents: offer.cents })), ...(instead && { instead }) })
     },
     comparePrices({ gameId, steamAppId }: { gameId?: string; steamAppId?: string }): Promise<Found<Comparison>> {
       const { offer: best, others, rating: _, ...deal } = DEALS.find((one) => one.gameId === gameId || one.steamAppId === steamAppId) ?? DEALS[5]!

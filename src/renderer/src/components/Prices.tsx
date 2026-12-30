@@ -34,7 +34,7 @@ interface Props {
 export function Prices({ subject, api, actions, gamePass, onClose }: Props) {
   const [chosen, setChosen] = useState<PriceSubject | undefined>(subject.gameId || subject.steamAppId ? subject : undefined)
   const search = useFound(chosen ? undefined : subject.title, () => api.findPrices(subject.title.slice(0, 120)))
-  const found = search.found?.ok ? search.found.data : undefined
+  const found = search.found?.ok ? search.found.data.games : undefined
   // Only the game itself. With another name, the user chooses.
   const game: PriceSubject | undefined = chosen ?? found?.find(({ title }) => titleKey(title) === titleKey(subject.title))
   const { gameId, steamAppId } = game ?? {}

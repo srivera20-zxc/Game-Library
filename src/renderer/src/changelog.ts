@@ -12,6 +12,7 @@ export const CHANGELOG: Release[] = [
       'New: Deals, in its own tab. See what is on sale in more than ten stores, with filters for store, discount and price. Games you have are hidden, and games in Game Pass are marked.',
       'Games in Game Pass show it in the list of stores. Say once that you have Game Pass, and they show as free, with an Install button.',
       'Deals also shows games that are free for now, with the day they end.',
+      'The search for prices understands typing errors, missing words, another order, and short forms such as gta 5, re4 or bg3.',
       'Compare prices: search for any game to see what each store asks and the lowest price it ever had. It is also in the details of a Game Pass game that you do not have.',
       'Wishlist: select the heart on a game to follow its price, and set what you would pay. The Deals tab counts the ones with a good price. You can also bring in your Steam wishlist.',
       'Deals has its own Settings, next to the wishlist: choose the region for prices and a currency. Prices that are worked out from US dollars have the sign ≈ and show what the store asks.',

@@ -1,7 +1,7 @@
-import { normalise } from '../../shared/collections'
 import { DEAL_SORTS, DISCOUNTS, FIRST_QUERY, HIGHEST_TARGET, TOP_PRICES, wishState, type Deal, type DealQuery, type Offer, type PricedGame, type Rates, type SteamPrice, type Wish, type Wishlist, type WishPrice } from '../../shared/deals'
 import { CURRENCIES, MARKETS } from '../../shared/markets'
 import { isExtra } from '../../shared/extras'
+import { searchTitles } from '../../shared/find'
 import { titleKey } from '../../shared/titles'
 import type { Game, LibrarySnapshot } from '../../shared/types'
 import { formatDate, formatReleased } from './format'
@@ -130,10 +130,8 @@ export interface ShownWish {
 
 /** The games to look at first: the price that the user would pay, then a sale. */
 export function wishesShown({ wishes, prices }: Wishlist, market: string, search = ''): ShownWish[] {
-  const wanted = normalise(search)
   const place = ({ reached, onSale }: ShownWish) => (reached ? 0 : onSale ? 1 : 2)
-  return wishes
-    .filter(({ title }) => normalise(title).includes(wanted))
+  return searchTitles(search, wishes)
     .map((wish) => ({ wish, price: prices[wish.id], ...wishState(wish, prices[wish.id], market) }))
     .sort((a, b) => place(a) - place(b) || a.wish.title.localeCompare(b.wish.title))
 }

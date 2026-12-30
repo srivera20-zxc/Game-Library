@@ -27,7 +27,7 @@ import { runAction, type ActionSystem } from './actions'
 import { MARKETS } from '../shared/markets'
 import type { AuthStatus, SteamKeyController, StoreAccountController } from './auth-contract'
 import { dealMarket } from '../shared/deals'
-import type { Comparison, DealLink, DealPage, DealQuery, Found, FoundGame, FreeGame, GameNumbers, WishChange } from '../shared/deals'
+import type { Comparison, DealLink, DealPage, DealQuery, Found, FoundGames, FreeGame, GameNumbers, WishChange } from '../shared/deals'
 import type { Deals } from './deals/deals'
 import type { DlssManager } from './dlss-manager'
 import { describeError } from './errors'
@@ -414,7 +414,7 @@ export class AppLibrary implements LibraryApi {
     return this.options.deals?.findFreeGames() ?? NO_DEALS
   }
 
-  async findPrices(title: string): Promise<Found<FoundGame[]>> {
+  async findPrices(title: string): Promise<Found<FoundGames>> {
     return this.options.deals?.findGames(title) ?? NO_DEALS
   }
 

@@ -269,6 +269,7 @@ async function start(): Promise<void> {
     services: new Services({ system: realSystem, userAgent: `GameLibrary/${app.getVersion()}`, cache: store.deals, online: () => net.isOnline(), now: Date.now }),
     file: store.wishlist,
     settings: () => library.currentSettings,
+    publicTitles: () => library.games.filter(({ access }) => access === 'gamepass').map(({ title }) => title),
     steamId: () => readRegistry(realSystem.run, 'HKCU\\Software\\Valve\\Steam\\ActiveProcess', 'ActiveUser').then(steamIdFromActiveUser, () => undefined),
     open: windowsSystem.openUri,
     onChange: () => library.refresh()

@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { DEAL_SORTS, dealMarket, DISCOUNTS, findWish, TOP_PRICES, type DealLink, type DealSort, type FreeGame, type PricedGame } from '../../../shared/deals'
+import { searchTitles } from '../../../shared/find'
 import type { LibraryApi, LibrarySnapshot } from '../../../shared/types'
 import { dealsShown, goodWishes, haveGames, moneyOf, type DealFilters, type Money } from '../deals'
 import { formatDate, formatSince, gameCount } from '../format'
@@ -113,6 +114,8 @@ export function Deals({ api, snapshot, now, pending, run, filters, onFilters, on
   )
 }
 
+const Instead = ({ typed, instead }: { typed: string; instead: string }) => <p role="status">Nothing is called “{typed}”. These are the results for <strong>{instead}</strong>.</p>
+
 /** Says what the amounts are. */
 const Currency = ({ money }: { money: Money }) => <>{money.on ? `Prices with ≈ are worked out from US dollars with the rate of ${formatDate(money.on)}. The store asks its own price.` : 'Prices are in US dollars.'}</>
 
@@ -130,7 +133,7 @@ const Failed = ({ title, why, onRetry }: { title: string; why: string; onRetry: 
 
 function DealList({ api, search, now, filters, onFilters, actions, onCompare, source }: { api: Api; search: string; now: number; filters: DealFilters; onFilters: (filters: DealFilters) => void; actions: CardActions; onCompare: () => void; source: ReactNode }) {
   const { showOwned, ...choice } = filters
-  const { deals, shops, at, old, error, loading, more, retry } = useDeals(api, { title: search, ...choice })
+  const { deals, shops, at, old, error, loading, instead, more, retry } = useDeals(api, { title: search, ...choice })
   const shown = dealsShown(deals, actions.have, showOwned).slice(0, MOST_CARDS)
   const hidden = dealsShown(deals, actions.have, true).length - shown.length
   const change = (patch: Partial<DealFilters>) => onFilters({ ...filters, ...patch })
@@ -154,6 +157,7 @@ function DealList({ api, search, now, filters, onFilters, actions, onCompare, so
         </select>
         <label className="deal-switch">Hide games I have<input type="checkbox" role="switch" checked={!showOwned} onChange={({ target }) => change({ showOwned: !target.checked })} /></label>
       </div>
+      {instead && shown.length > 0 && <Instead typed={search} instead={instead} />}
       {shown.length > 0 && <p className="currency"><Currency money={actions.money} /> Prices on Steam are for your region.</p>}
       {old && at !== undefined && <Old why={old} at={at} now={now} />}
       {shown.length > 0 && <ul className="deal-grid" aria-label="Deals">{shown.map((deal, index) => <DealCard key={deal.gameId} deal={deal} first={index === 0 && isPlain && deal.heroUrl !== undefined} actions={actions} />)}</ul>}
@@ -181,8 +185,8 @@ function FreeList({ api, search, now, actions, source }: { api: Api; search: str
   const { found, retry } = useFound<FreeGame[]>('free', () => api.findFreeGames())
   if (!found) return <Waiting label="Loading free games" />
   if (!found.ok) return <Failed title="Free games could not be loaded" why={found.error} onRetry={retry} />
-  const wanted = search.trim().toLowerCase()
-  const games = found.data.filter(({ title }) => title.toLowerCase().includes(wanted))
+  const wanted = search.trim()
+  const games = searchTitles(wanted, found.data)
   const group = (title: string, all: FreeGame[]) => all.length > 0 && (
     <section>
       <h2>{title}</h2>
@@ -205,10 +209,12 @@ function SearchList({ api, search, actions, source }: { api: Api; search: string
   if (!search) return <State title="What does it cost?" text="Search for any PC game to see what each store asks, and the lowest price it ever had." />
   if (!found) return <Waiting label="Searching" rows />
   if (!found.ok) return <Failed title="The search did not work" why={found.error} onRetry={retry} />
-  if (found.data.length === 0) return <State title="No game found" text={`No store on PC sells a game called “${search}”.`} />
+  const { games, instead } = found.data
+  if (games.length === 0) return <State title="No game found" text={`No store on PC sells a game with a name like “${search}”.`} />
   return (
     <>
-      <ul className="deal-rows">{found.data.map((game) => <FoundRow key={game.gameId} game={game} actions={actions} />)}</ul>
+      {instead && <Instead typed={search} instead={instead} />}
+      <ul className="deal-rows">{games.map((game) => <FoundRow key={game.gameId} game={game} actions={actions} />)}</ul>
       <div className="deal-end"><p><Currency money={actions.money} /> Select a game to see every store. {source}</p></div>
     </>
   )
