@@ -4,7 +4,7 @@
 
 The button always gets the newest version, for Windows 10 and 11. Open the downloaded file and the app installs itself. If Windows says **Windows protected your PC**, that is because the installer is not code-signed: choose **More info**, then **Run anyway**.
 
-A Windows app that shows your Steam, Epic, PC Game Pass, GOG, Ubisoft, EA and Battle.net games in one list. You can search, filter and sort them, mark favourites and finished games, and group them in collections that fill themselves by rules. Filters and rules include single-player, co-op, indie and about how long a game takes, to help you choose what to play next. Play, install and uninstall open the store's own app, which does the work. Play can also turn on HDR first, for the games you choose.
+A Windows app that shows your Steam, Epic, PC Game Pass, GOG, Ubisoft, EA and Battle.net games in one list. You can search, filter and sort them, mark favourites and finished games, and group them in collections that fill themselves by rules. Filters and rules include single-player, co-op, indie and about how long a game takes, to help you choose what to play next. A page of its own shows deals, free games and prices over many stores, with a wishlist. Play, install and uninstall open the store's own app, which does the work. Play can also turn on HDR first, for the games you choose.
 
 ## Run, test and build
 
@@ -71,14 +71,16 @@ Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm st
 | `settings.json` | Theme and accent colour, Game Pass region and language, HDR, focus mode, playtime and game length switches, the performance overlay |
 | `added-games.json` | The games you added from a program: where it is, the name and the details from Steam |
 | `playtime.json` | Hours and last played dates that the app counted itself |
+| `wishlist.json` | Your wishlist, the prices you would pay and the last prices seen |
 | `overlay-games.json` | Games that may not show the overlay, and what was changed for them |
 | `sign-in-steam.bin` | Your Steam key, encrypted for your Windows account |
 | `sign-in-gog.bin`, `sign-in-ubisoft.bin`, `sign-in-ea.bin`, `sign-in-battlenet.bin` | Your sign-in at that store, if you connected it, encrypted the same way |
 | `library-*.json`, `gamepass-catalogue.json`, `steam-lookups.json`, `steam-lengths.json`, `xbox-sizes.json` | Copies of the last sync |
+| `deals.json` | Answers about prices from the last week, with what you searched for |
 | `window.json` | Window position |
 | `hdr.json` | Which display to turn HDR off on, while the app has it turned on |
 
-To move to another PC, copy `user-data.json`, `settings.json`, `playtime.json` and `added-games.json`. The Steam key and the sign-ins cannot be decrypted there, so add them again.
+To move to another PC, copy `user-data.json`, `settings.json`, `playtime.json`, `added-games.json` and `wishlist.json`. The Steam key and the sign-ins cannot be decrypted there, so add them again.
 
 ## Where the games come from
 
@@ -150,6 +152,25 @@ No store says how long a game takes, so the app works it out from what players r
 - It works in the background, one game about every 2 seconds, installed games first, and asks again after about 6 months. When Steam limits requests, it pauses for 5 minutes.
 - To stop these requests, turn off **Look up how long games take** in Settings. It is on by default. Lengths that the app already has stay.
 
+### Deals, free games and prices
+
+**Deals** in the sidebar shows what is on sale, games that are free for now, the price of a game in each store, and a wishlist. The app asks these services, without a key or an account. None of them gets your library, your name or an account, except for the Steam wishlist below. Each sees your internet address, as with any request.
+
+| Service | What it is for | What it gets |
+| --- | --- | --- |
+| `www.cheapshark.com` ([CheapShark](https://www.cheapshark.com/)) | Deals, prices in each store, the lowest price ever | What you type in the search box, the filters, and its numbers of the games that you look at or that are on your wishlist |
+| `www.gamerpower.com` ([GamerPower](https://www.gamerpower.com/)) | Free games | Nothing but the question |
+| `api.steampowered.com` | Prices on Steam in your region, and pictures | Steam's numbers of the games shown and of those on your wishlist, and your two-letter region |
+
+- **Prices are in US dollars**, because CheapShark has no others. Prices on Steam are in the money of your region, which is the one chosen for Game Pass in Settings.
+- **Open** goes through CheapShark or GamerPower to the store, in your browser. CheapShark asks apps to link that way. The app adds nothing of its own to a link and earns nothing. It opens only addresses that it builds itself, for these two sites and Steam.
+- **Hide games I have** compares titles and Steam numbers on this PC. Your library is not sent.
+- **Wishlist.** It stays on this PC. The app looks at its prices when you open it, and twice a day while the app runs. **Set my price** marks a game once it costs that or less, and the sidebar counts the games that are on sale or at your price.
+- **Get my Steam wishlist** asks Steam for the public wishlist of the account that is signed in to Steam on this PC. It sends the public number of that account, only to Steam, only when you press it, and does not use your Steam key. A wishlist that your Steam privacy settings hide cannot be read.
+- Pictures come from the servers that these answers name, over https: mostly Steam's, else the store's or GamerPower's. They are not told which page asks.
+- Answers are kept for an hour, and each service gets one request at a time. Without an answer, the page shows the last one and says how old it is.
+- A deal of another edition, or with another name, is not recognised as a game you have.
+
 ### Undocumented sources
 
 These can change or stop without notice. If a sync fails, the app keeps the last good list.
@@ -158,7 +179,7 @@ These can change or stop without notice. If a sync fails, the app keeps the last
 - The lists of installed games that the other launchers leave in the Windows registry and in their games' folders
 - For connected stores: `www.gog.com` and `menu.gog.com`, `account.battle.net`, `accounts.ea.com` and `service-aggregation-layer.juno.ea.com`, `connect.ubisoft.com` and `public-ubiservices.ubi.com`
 - `catalog.gamepass.com` and `displaycatalog.mp.microsoft.com`, for the Game Pass catalogue
-- `IStoreBrowseService`, `IStoreQueryService` and `IStoreService/GetTagList` on Steam, for names, art, genres, player modes, release dates and tags
+- `IStoreBrowseService`, `IStoreQueryService` and `IStoreService/GetTagList` on Steam, for names, art, prices, genres, player modes, release dates and tags
 - `store.steampowered.com/api/appdetails`, for whether a developer lists a game as Indie
 - Steam's and Xbox's local files, for installed games
 

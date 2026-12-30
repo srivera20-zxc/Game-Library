@@ -46,6 +46,14 @@ const api: LibraryApi = {
   disconnectSteam: call('disconnectSteam'),
   connectStore: call('connectStore'),
   disconnectStore: call('disconnectStore'),
+  findDeals: call('findDeals'),
+  findFreeGames: call('findFreeGames'),
+  findPrices: call('findPrices'),
+  comparePrices: call('comparePrices'),
+  openDealLink: call('openDealLink'),
+  changeWishlist: call('changeWishlist'),
+  refreshWishlist: call('refreshWishlist'),
+  importSteamWishlist: call('importSteamWishlist'),
   onSnapshot(listener) {
     // The event object is kept back because it exposes ipcRenderer.
     const forward = (_event: IpcRendererEvent, snapshot: LibrarySnapshot): void => listener(snapshot)

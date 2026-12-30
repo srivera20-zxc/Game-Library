@@ -10,6 +10,7 @@ import './random.css'
 import './shine.css'
 import './update.css'
 import './overlay.css'
+import './deals.css'
 import './overlay-editor.css'
 
 async function findApi(): Promise<LibraryApi | undefined> {

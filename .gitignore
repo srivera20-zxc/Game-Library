@@ -24,6 +24,8 @@ window.json
 added-games.json
 playtime.json
 overlay-games.json
+wishlist.json
+deals.json
 
 *.log
 .claude/*

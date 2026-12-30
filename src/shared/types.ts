@@ -3,6 +3,7 @@
  * Owned by the orchestrator: workers propose changes instead of editing it.
  */
 
+import type { Comparison, DealLink, DealPage, DealQuery, Found, FoundGame, FreeGame, GameNumbers, WishChange, Wishlist } from './deals'
 import type { FocusApp } from './focus'
 import type { GameAnswer, LayoutConfig, OverlayConfig, OverlayLayout, OverlayState } from './overlay'
 import type { SourceCheck, SourceFix } from './sources'
@@ -330,6 +331,8 @@ export interface LibrarySnapshot {
   startsWithWindows?: boolean
   /** How many games this app has counted numbers for. */
   countedGames?: number
+  /** Missing where prices are not looked up. */
+  wishlist?: Wishlist
   /** Problems with saved data that the user should know about, in plain language. */
   notices?: string[]
 }
@@ -403,6 +406,20 @@ export interface LibraryApi {
   connectStore(store: AccountStore): Promise<Result>
   /** Deletes the saved sign-in and the online library of that store. */
   disconnectStore(store: AccountStore): Promise<Result>
+  findDeals(query: DealQuery): Promise<Found<DealPage>>
+  /** Games for PC that cost nothing for now. */
+  findFreeGames(): Promise<Found<FreeGame[]>>
+  /** Games that shops sell, by their name. */
+  findPrices(title: string): Promise<Found<FoundGame[]>>
+  /** What every shop asks for one game. */
+  comparePrices(game: GameNumbers): Promise<Found<Comparison>>
+  /** Opens a shop or a source in the user's browser. The main process builds the address. */
+  openDealLink(link: DealLink): Promise<Result>
+  changeWishlist(change: WishChange): Promise<Result>
+  /** Asks for prices that are more than an hour old. They arrive in the snapshot. */
+  refreshWishlist(): Promise<Result>
+  /** Adds the games on the public wishlist of the account that is signed in to Steam now. */
+  importSteamWishlist(): Promise<Result>
   /** Returns an unsubscribe function. */
   onSnapshot(listener: (snapshot: LibrarySnapshot) => void): () => void
 }

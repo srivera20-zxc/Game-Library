@@ -1,0 +1,319 @@
+import { findWish, isGameNumber, MOST_WISHES, wishId, type Comparison, type DealLink, type DealPage, type DealQuery, type Found, type FoundGame, type FreeGame, type GameNumbers, type PricedGame, type Shop, type SteamPrice, type Wish, type WishChange, type Wishlist, type WishPrice } from '../../shared/deals'
+import { plainTitle, titleKey } from '../../shared/titles'
+import type { Result } from '../../shared/types'
+import { mapSteamStoreItems, type SteamStoreItem } from '../providers/steam'
+import { asArray, asObject, chunk } from '../providers/system'
+import { dealsOnSteamUrl, dealsUrl, GAMES_AT_ONCE, gamesUrl, groupDeals, PAGE_SIZE, readDeals, readGames, readSearch, readShops, searchUrl, shopNames, SHOPS_URL, type ShopName } from './cheapshark'
+import { GIVEAWAYS_URL, readGiveaways } from './free-games'
+import { linkAddress } from './links'
+import { ServiceError, type Answer, type Services } from './service'
+import { changeWishes } from './wishes'
+import type { SavedWishlist } from './wishlist'
+
+const HOUR_MS = 60 * 60 * 1000
+/** CheapShark limits how much one PC asks, and wants no copy of its whole list. */
+const PAUSE_MS = 700
+/** Fewer than this, and the next page comes along. Popular games fill a page with one line for each shop. */
+const ENOUGH_GAMES = 24
+const MOST_PAGES_AT_ONCE = 3
+const LAST_PAGE = 49
+const PRICE_HOURS = 1
+const STEAM_AT_ONCE = 50
+/** Each can have a line for every shop, and an answer has 60. */
+const UNKNOWN_AT_ONCE = 10
+const FIRST_LOOK_MS = 90_000
+const LOOK_EVERY_MS = 12 * HOUR_MS
+
+export interface DealsOptions {
+  services: Pick<Services, 'get' | 'ask'>
+  file: { load(): Promise<SavedWishlist>; save(list: SavedWishlist): Promise<void> }
+  /** The two-letter region for Steam's prices. */
+  market(): string
+  /** The account that is signed in to Steam on this PC now. */
+  steamId(): Promise<string | undefined>
+  /** Opens a page in the user's browser. */
+  open(address: string): Promise<void>
+  onChange(): void
+  now?(): number
+}
+
+/** A number can stand for a pack instead of the game, so the name has to fit as well. */
+function fits(title: string, item: SteamStoreItem | undefined): 'same' | 'edition' | undefined {
+  if (!item?.title) return undefined
+  const [ours, theirs] = [titleKey(title), titleKey(item.title)]
+  return ours === theirs ? 'same' : ours.startsWith(`${theirs} `) ? 'edition' : undefined
+}
+
+/** Finds deals and free games, compares prices, and keeps the wishlist. */
+export class Deals {
+  private refreshing = 0
+  private problem?: string
+  private queue: Promise<unknown> = Promise.resolve()
+  private timer?: NodeJS.Timeout
+
+  private constructor(
+    private readonly options: DealsOptions,
+    private list: SavedWishlist
+  ) {}
+
+  static async open(options: DealsOptions): Promise<Deals> {
+    return new Deals(options, await options.file.load())
+  }
+
+  /** Looks at the prices of the wishlist twice a day, so that the sidebar can say when one is good. */
+  start(): void {
+    const look = (): void => {
+      void this.refresh(LOOK_EVERY_MS / HOUR_MS)
+      this.wait(look, LOOK_EVERY_MS)
+    }
+    this.wait(look, FIRST_LOOK_MS)
+  }
+
+  close(): void {
+    clearTimeout(this.timer)
+  }
+
+  get wishlist(): Wishlist {
+    return { ...this.list, ...(this.refreshing > 0 && { refreshing: true }), ...(this.problem && { problem: this.problem }) }
+  }
+
+  findDeals(query: DealQuery): Promise<Found<DealPage>> {
+    return this.found(async (noted) => {
+      const shops = await this.shops()
+      const deals: ReturnType<typeof readDeals> = []
+      let page = query.page
+      let more = true
+      for (let asked = 0; more && asked < MOST_PAGES_AT_ONCE && groupDeals(deals).length < ENOUGH_GAMES; asked++) {
+        const answer = await this.cheapShark(dealsUrl(query, page)).catch((error: unknown) => {
+          if (deals.length === 0) throw error
+        })
+        if (!answer) break
+        const { body } = noted(answer)
+        const all = readDeals(body, shopNames(shops))
+        deals.push(...all.filter(({ offer }) => offer.discount >= query.minDiscount))
+        // The biggest discounts come first, so what follows is smaller still.
+        const isPast = query.sort === 'discount' && (all.at(-1)?.offer.discount ?? 0) < query.minDiscount
+        more = asArray(body).length === PAGE_SIZE && page < LAST_PAGE && !isPast
+        page++
+      }
+      const games = groupDeals(deals)
+      const items = await this.onSteam(games, noted)
+      return { deals: games.map((deal) => this.dressed(deal, items)), shops, ...(more && { next: page }) }
+    })
+  }
+
+  findFreeGames(): Promise<Found<FreeGame[]>> {
+    return this.found(async (noted) => readGiveaways(noted(await this.options.services.get('GamerPower', GIVEAWAYS_URL, { hours: 1 })).body, this.now()))
+  }
+
+  /** Games with this in their name, the best fit first. */
+  findGames(title: string): Promise<Found<FoundGame[]>> {
+    return this.found(async (noted) => {
+      const wanted = titleKey(title)
+      const place = (game: FoundGame): number => { const name = titleKey(game.title); return name === wanted ? 0 : name.startsWith(wanted) ? 1 : 2 }
+      const games = readSearch(noted(await this.cheapShark(searchUrl(plainTitle(title)))).body).sort((a, b) => place(a) - place(b))
+      const items = await this.onSteam(games, noted)
+      return games.map((game) => { const { steam: _, heroUrl: __, ...rest } = this.dressed(game, items); return rest })
+    })
+  }
+
+  /** Every shop that has the game. */
+  compare({ gameId, steamAppId }: GameNumbers): Promise<Found<Comparison>> {
+    return this.found(async (noted) => {
+      const shop = shopNames(await this.shops())
+      const id = gameId ?? (steamAppId && (await this.gamesFor([{ steamAppId, title: '' }], shop)).get(steamAppId))
+      const prices = id ? readGames(noted(await this.cheapShark(gamesUrl([id]))).body, shop).get(id) : undefined
+      if (!prices) throw new ServiceError('CheapShark has no prices for this game.')
+      return this.dressed(prices, await this.onSteam([prices], noted))
+    })
+  }
+
+  async openLink(link: DealLink): Promise<Result> {
+    const address = linkAddress(link)
+    if (!address) return { ok: false, error: 'That page cannot be opened.' }
+    return this.options.open(address).then((): Result => ({ ok: true }), () => ({ ok: false, error: 'Your browser could not be opened.' }))
+  }
+
+  async changeWishlist(change: WishChange): Promise<Result> {
+    const changed = changeWishes(this.list.wishes, change, new Date(this.now()))
+    if (!changed.ok) return changed
+    const isNew = changed.wishes.length > this.list.wishes.length
+    const saved = this.keep(changed.wishes)
+    if (isNew) void this.refresh(PRICE_HOURS)
+    return saved
+  }
+
+  /** Asks for prices older than this. Resolves when done, but nothing needs to wait for it. */
+  refresh(hours: number): Promise<void> {
+    const run = this.queue.then(() => this.refreshNow(hours * HOUR_MS))
+    this.queue = run
+    return run
+  }
+
+  /** Adds the games on the user's Steam wishlist. Sends the number of the Steam account, and only to Steam. */
+  async importFromSteam(): Promise<Result> {
+    const steamId = await this.options.steamId()
+    if (!steamId) return { ok: false, error: 'Open Steam and sign in, then try again.' }
+    try {
+      // Not kept on disk, because the address has the account in it.
+      const answer = await this.options.services.ask('Steam', `https://api.steampowered.com/IWishlistService/GetWishlist/v1/?${new URLSearchParams({ steamid: steamId })}`)
+      const items = asArray(asObject(asObject(answer).response).items).flatMap((raw): { appId: string; place: number; at: number }[] => {
+        const { appid, priority, date_added: added } = asObject(raw)
+        const appId = String(appid)
+        return isGameNumber(appId) ? [{ appId, place: typeof priority === 'number' && priority > 0 ? priority : Infinity, at: typeof added === 'number' && added > 0 && added < 1e11 ? added * 1000 : this.now() }] : []
+      })
+      if (items.length === 0) return { ok: false, error: 'Steam gave no wishlist. It is empty, or your Steam privacy settings hide it.' }
+      const missing = items.filter(({ appId }) => !findWish(this.list.wishes, { steamAppId: appId })).sort((a, b) => a.place - b.place || b.at - a.at)
+      if (missing.length === 0) return { ok: true, note: 'Every game on your Steam wishlist is here already.' }
+      const room = missing.slice(0, Math.max(0, MOST_WISHES - this.list.wishes.length))
+      const details = await this.steamItems(room.map(({ appId }) => appId))
+      const wishes = room.flatMap(({ appId, at }): Wish[] => {
+        const { title, wideUrl } = details.get(appId) ?? {}
+        return title ? [{ id: wishId({ steamAppId: appId }), title, steamAppId: appId, addedAt: new Date(at).toISOString(), ...(wideUrl && { pictureUrl: wideUrl }) }] : []
+      })
+      if (wishes.length === 0) return { ok: false, error: room.length === 0 ? `Your wishlist is full. It holds ${MOST_WISHES} games.` : 'Steam did not say which games are on your wishlist. Try again later.' }
+      const saved = await this.keep([...this.list.wishes, ...wishes])
+      void this.refresh(PRICE_HOURS)
+      return saved.ok ? { ok: true, note: `${wishes.length === 1 ? '1 game was' : `${wishes.length} games were`} added from your Steam wishlist.` } : saved
+    } catch (error) {
+      return { ok: false, error: messageOf(error) }
+    }
+  }
+
+  private async refreshNow(maxAge: number): Promise<void> {
+    const isDue = ({ id }: Wish): boolean => {
+      const { at, steam } = this.list.prices[id] ?? {}
+      const age = at === undefined ? Infinity : this.now() - at
+      return !(age >= 0 && age < maxAge) || (steam !== undefined && steam.market !== this.options.market())
+    }
+    const due = this.list.wishes.filter(isDue)
+    if (due.length === 0) return
+    this.refreshing++
+    this.problem = undefined
+    this.options.onChange()
+    // Steam and CheapShark each do their part, so that one can fail alone.
+    await Promise.all([this.refreshSteam(due), this.refreshShops(due)].map((part) => part.catch((error: unknown) => void (this.problem = messageOf(error)))))
+    this.refreshing--
+    await this.keep()
+  }
+
+  private async refreshSteam(due: Wish[]): Promise<void> {
+    const items = await this.steamItems(due.flatMap(({ steamAppId }) => steamAppId ?? []))
+    for (const { id, steamAppId } of due) {
+      const steam = steamAppId && this.steamPrice(items.get(steamAppId))
+      if (steam) this.price(id, { steam })
+    }
+    this.options.onChange()
+  }
+
+  private async refreshShops(due: Wish[]): Promise<void> {
+    const shop = shopNames(await this.shops())
+    const unknown = due.flatMap(({ gameId, steamAppId, title }) => (gameId === undefined && steamAppId ? [{ steamAppId, title }] : []))
+    const found = await this.gamesFor(unknown, shop)
+    const gameIds = new Map(due.flatMap(({ id, gameId, steamAppId }): [string, string][] => { const known = gameId ?? found.get(steamAppId ?? ''); return known ? [[id, known]] : [] }))
+    this.list = { ...this.list, wishes: this.list.wishes.map((wish) => ({ ...wish, ...(wish.gameId === undefined && gameIds.has(wish.id) && { gameId: gameIds.get(wish.id) }) })) }
+    for (const part of chunk([...gameIds], GAMES_AT_ONCE)) {
+      const games = readGames(await this.options.services.ask('CheapShark', gamesUrl(part.map(([, gameId]) => gameId)), PAUSE_MS), shop)
+      for (const [id, gameId] of part) {
+        const { offers: [best] = [], lowest } = games.get(gameId) ?? {}
+        this.price(id, { at: this.now(), best, lowest: lowest?.cents })
+      }
+      this.options.onChange()
+    }
+    // CheapShark does not know these, so there is nothing to ask again soon.
+    for (const { id } of due) if (!gameIds.has(id)) this.price(id, { at: this.now() })
+  }
+
+  /** CheapShark's numbers for games on Steam. */
+  private async gamesFor(games: { steamAppId: string; title: string }[], shop: ShopName): Promise<Map<string, string>> {
+    const found = new Map<string, string>()
+    for (const part of chunk(games, UNKNOWN_AT_ONCE)) {
+      const { body } = await this.cheapShark(dealsOnSteamUrl(part.map(({ steamAppId }) => steamAppId)), 24)
+      const deals = readDeals(body, shop)
+      for (const { steamAppId, title } of part) {
+        const own = deals.filter((deal) => deal.steamAppId === steamAppId)
+        // Editions can share the number. The plain game has the shortest name.
+        const exact = own.find((deal) => titleKey(deal.title) === titleKey(title)) ?? own.sort((a, b) => a.title.length - b.title.length)[0]
+        if (exact) found.set(steamAppId, exact.gameId)
+      }
+    }
+    return found
+  }
+
+  private price(id: string, news: Partial<WishPrice>): void {
+    if (this.list.wishes.some((wish) => wish.id === id)) this.list = { ...this.list, prices: { ...this.list.prices, [id]: { at: 0, ...this.list.prices[id], ...news } } }
+  }
+
+  private async keep(wishes = this.list.wishes): Promise<Result> {
+    const ids = new Set(wishes.map(({ id }) => id))
+    this.list = { wishes, prices: Object.fromEntries(Object.entries(this.list.prices).filter(([id]) => ids.has(id))) }
+    this.options.onChange()
+    return this.options.file.save(this.list).then((): Result => ({ ok: true }), () => ({ ok: false, error: 'Your wishlist could not be saved.' }))
+  }
+
+  private async shops(): Promise<Shop[]> {
+    // Names only, so the prices still show without them.
+    return this.options.services.get('CheapShark', SHOPS_URL, { hours: 5 * 24 }).then(({ body }) => readShops(body), () => [])
+  }
+
+  private cheapShark(url: string, hours = PRICE_HOURS): Promise<Answer> {
+    return this.options.services.get('CheapShark', url, { hours, pauseMs: PAUSE_MS })
+  }
+
+  /** `noted`: the answers may come from before, and are kept. The wishlist keeps its prices itself. */
+  private async steamItems(appIds: string[], noted?: (answer: Answer) => Answer): Promise<Map<string, SteamStoreItem>> {
+    const items = new Map<string, SteamStoreItem>()
+    for (const part of chunk([...new Set(appIds)], STEAM_AT_ONCE)) {
+      const input = { ids: part.map((id) => ({ appid: Number(id) })), context: { language: 'english', country_code: this.options.market() }, data_request: { include_assets: true } }
+      const url = `https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?${new URLSearchParams({ input_json: JSON.stringify(input) })}`
+      const body = noted ? noted(await this.options.services.get('Steam', url, { hours: PRICE_HOURS })).body : await this.options.services.ask('Steam', url)
+      for (const [appId, item] of mapSteamStoreItems(body)) items.set(appId, item)
+    }
+    return items
+  }
+
+  /** Art and the price in the user's region. Without Steam, the shops' own pictures are there. */
+  private onSteam(games: PricedGame[], noted: (answer: Answer) => Answer): Promise<Map<string, SteamStoreItem>> {
+    return this.steamItems(games.flatMap(({ steamAppId }) => steamAppId ?? []), noted).catch(() => new Map())
+  }
+
+  private steamPrice(item: SteamStoreItem | undefined): SteamPrice | undefined {
+    return item?.price && { market: this.options.market(), ...item.price }
+  }
+
+  private dressed<G extends PricedGame>(game: G, items: Map<string, SteamStoreItem>): G & { steam?: SteamPrice; heroUrl?: string } {
+    const item = game.steamAppId ? items.get(game.steamAppId) : undefined
+    const fit = fits(game.title, item)
+    if (item && !fit) return { ...game, steamAppId: undefined }
+    // The price of the plain game says nothing about a bigger edition.
+    const steam = fit === 'same' ? this.steamPrice(item) : undefined
+    return { ...game, ...(item?.wideUrl && { pictureUrl: item.wideUrl }), ...(item?.heroUrl && { heroUrl: item.heroUrl }), ...(steam && { steam }) }
+  }
+
+  /** `noted` keeps track of how old the oldest answer is. */
+  private async found<T>(work: (noted: (answer: Answer) => Answer) => Promise<T>): Promise<Found<T>> {
+    let at = this.now()
+    let old: string | undefined
+    try {
+      const data = await work((answer) => {
+        at = Math.min(at, answer.at)
+        old ??= answer.old
+        return answer
+      })
+      return { ok: true, data, at, ...(old && { old }) }
+    } catch (error) {
+      return { ok: false, error: messageOf(error) }
+    }
+  }
+
+  private wait(next: () => void, ms: number): void {
+    this.timer = setTimeout(next, ms)
+    this.timer.unref?.()
+  }
+
+  private now(): number {
+    return this.options.now?.() ?? Date.now()
+  }
+}
+
+const messageOf = (error: unknown): string => (error instanceof ServiceError ? error.message : 'Something went wrong. Try again.')

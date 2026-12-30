@@ -1,0 +1,124 @@
+/* The Deals page, and the prices of one game. */
+.deals { container-type: inline-size; scrollbar-gutter: stable; scroll-padding-top: 124px; }
+.deals-head { position: sticky; top: 0; z-index: 3; padding: var(--space-4) var(--space-5) var(--space-3); background: var(--bg); }
+.deals-head .settings-head { margin-bottom: var(--space-3); }
+.deals-body { display: flex; flex-direction: column; gap: var(--space-4); min-height: calc(100% - 118px); padding: var(--space-1) var(--space-5) var(--space-6); }
+.deal-tabs { display: flex; gap: var(--space-1); border-bottom: 1px solid var(--line); }
+.deal-tabs button { position: relative; display: flex; align-items: center; gap: var(--space-2); height: 38px; padding: 0 var(--space-3); color: var(--muted); font-weight: 500; white-space: nowrap; border-radius: var(--radius) var(--radius) 0 0; }
+.deal-tabs button:hover { color: var(--text); }
+.deal-tabs button[aria-pressed='true'] { color: var(--text); }
+.deal-tabs button[aria-pressed='true']::after { content: ''; position: absolute; inset: auto var(--space-2) -1px; height: 2px; border-radius: 1px; background: var(--accent); }
+.deal-tabs button[aria-pressed='true'] > .icon { color: var(--accent); }
+.deal-tabs button[aria-pressed='true'] > .icon path { fill: none; }
+
+.deal-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.deal-bar select { min-width: 0; background: var(--raised); border-color: transparent; }
+.deal-bar select:hover { background: var(--hover); }
+.deal-bar select[data-chosen='true'] { border-color: var(--accent); }
+.deal-switch { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; white-space: nowrap; }
+.deals .old, .prices .old { padding: var(--space-2) var(--space-3); border-left: 3px solid var(--warn); border-radius: 0 var(--radius) var(--radius) 0; background: var(--surface); color: var(--text); }
+.currency { margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-1)); color: var(--muted); font-size: var(--small); }
+.deals h2 { margin-bottom: var(--space-3); }
+.deals section + section { margin-top: var(--space-4); }
+
+.art { position: relative; display: block; aspect-ratio: 616 / 353; overflow: hidden; border-radius: var(--radius); background: hsl(var(--hue, 210) var(--cover)); }
+.art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.art.whole img { object-fit: contain; }
+.art::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--art-line); pointer-events: none; }
+.discount { display: inline-block; padding: 0 7px; border-radius: 4px; background: var(--accent); color: var(--on-accent); font-weight: 700; line-height: 22px; font-variant-numeric: tabular-nums; }
+/* On the edge, because the name of the game is in the picture. */
+.deal-art { position: relative; display: block; }
+.deal-art > .discount { position: absolute; right: var(--space-2); bottom: -9px; box-shadow: 0 0 0 3px var(--surface); }
+.deal:hover .deal-art > .discount { box-shadow: 0 0 0 3px var(--raised); }
+.have { display: inline-flex; align-items: center; gap: 3px; padding: 0 7px; border-radius: 4px; background: var(--raised); color: var(--badge-text); font-size: var(--small); line-height: 20px; white-space: nowrap; }
+.have .icon { width: 13px; height: 13px; }
+.art > .have { position: absolute; right: var(--space-2); top: var(--space-2); background: var(--scrim-strong); color: var(--text); }
+.art > .have.owned { color: var(--accent); }
+
+.deal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: var(--space-4); }
+.deal { display: flex; flex-direction: column; min-width: 0; padding: var(--space-2); border-radius: 10px; background: var(--surface); content-visibility: auto; contain-intrinsic-size: auto 210px; }
+.deal:hover { background: var(--raised); }
+.deal-game { display: flex; flex: 1; flex-direction: column; min-width: 0; border-radius: var(--radius); }
+.deal-title { margin-top: var(--space-2); padding: 0 var(--space-1); overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.deal-meta { padding: 0 var(--space-1); overflow: hidden; color: var(--muted); font-size: var(--small); text-overflow: ellipsis; white-space: nowrap; }
+.deal-game:hover .deal-title { color: var(--accent); }
+.deal-buy { display: flex; align-items: center; gap: var(--space-1); min-height: 42px; margin-top: var(--space-1); padding-left: var(--space-1); }
+.deal-buy .button { background: var(--hover); }
+.deal-buy .button.primary { gap: var(--space-1); padding: 0 var(--space-3); background: var(--accent); }
+.deal-buy .button.primary:hover { background: var(--accent-hover); }
+.deal-buy .button:not(.primary):hover { background: var(--pressed); }
+.deals .button > .icon, .prices .button > .icon { width: 16px; height: 16px; }
+.deal-price { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+.deal-price small { display: block; overflow: hidden; color: var(--muted); font-size: var(--small); text-overflow: ellipsis; white-space: nowrap; }
+.price { white-space: nowrap; }
+.price s { margin-right: 6px; color: var(--muted); font-size: var(--small); }
+.price strong { font-size: var(--large); font-weight: 700; }
+/* The first one gets the room of four. */
+@container (min-width: 700px) {
+  .deal.first { position: relative; grid-column: span 2; grid-row: span 2; padding: 0; overflow: hidden; }
+  .deal.first .deal-game { position: relative; }
+  .deal.first .deal-art { flex: 1; min-height: 260px; }
+  .deal.first .art { position: absolute; inset: 0; aspect-ratio: auto; border-radius: 10px 10px 0 0; }
+  .deal.first .deal-art > .discount { right: var(--space-4); bottom: -16px; font-size: var(--title); line-height: 36px; padding: 0 var(--space-3); }
+  .deal.first .deal-title { margin-top: var(--space-3); padding: 0 var(--space-4); font-size: var(--title); line-height: 1.25; }
+  .deal.first .deal-meta { padding: 0 var(--space-4); font-size: var(--body); }
+  .deal.first .deal-buy { gap: var(--space-2); padding: 0 var(--space-3) var(--space-3) var(--space-4); }
+  .deal.first .price strong { font-size: var(--title); }
+  .deal.first .price s { font-size: var(--body); }
+}
+.free .soon { color: var(--warn); }
+.deal-end { display: grid; justify-items: center; gap: var(--space-2); padding-top: var(--space-2); color: var(--muted); font-size: var(--small); text-align: center; }
+.deal-end .button { color: var(--text); font-size: var(--body); }
+
+.deal-rows { display: grid; gap: var(--space-2); }
+.deal-row, .wish-row { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2); border-radius: 10px; background: var(--surface); content-visibility: auto; contain-intrinsic-size: auto 80px; }
+.deal-row:hover, .wish-row:hover { background: var(--raised); }
+.deal-row .deal-game, .wish-row .deal-game { flex-direction: row; align-items: center; gap: var(--space-3); }
+.deal-row .art { width: 112px; flex: none; }
+.wish-row .art { width: 132px; flex: none; }
+.deal-row .cover-title, .wish-row .cover-title { inset: var(--space-2); font-size: var(--small); }
+.deal-words { display: grid; flex: 1; gap: var(--space-1); justify-items: start; min-width: 0; }
+.deal-words .deal-title { max-width: 100%; margin: 0; padding: 0; }
+.deal-row .deal-price { display: flex; flex: none; align-items: baseline; gap: 6px; }
+.deal-row .deal-price strong { font-size: var(--large); }
+.deal-row .button, .wish-row .button { background: var(--hover); }
+:is(.deal-row, .wish-row) .button:hover:enabled { background: var(--pressed); }
+
+.wishes { display: grid; gap: var(--space-2); }
+.wish-row .deal-price { display: grid; flex: none; justify-items: end; width: 190px; }
+.wish-row .deal-price .discount { margin-right: var(--space-2); font-size: var(--small); line-height: 20px; vertical-align: 2px; }
+.wish-row .deal-price small { max-width: 100%; }
+.wish-row.reached { box-shadow: inset 3px 0 0 var(--accent); }
+.wish-marks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); font-size: var(--small); }
+.wish-marks > * { white-space: nowrap; }
+.mark { padding: 0 7px; border: 1px solid var(--accent); border-radius: 4px; color: var(--accent); font-weight: 500; line-height: 18px; }
+.mark.strong { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.wish-target { width: 156px; padding: 0 var(--space-2); overflow: hidden; font-weight: 400; }
+.good { color: var(--good); }
+@container (max-width: 760px) { .wish-row .deal-price { width: 150px; } .wish-row .art { width: 96px; } .wish-target { width: 120px; } }
+.target-kinds { display: grid; gap: var(--space-1); margin-bottom: var(--space-3); }
+
+.dialog.wide:has(.prices) { width: min(620px, 94vw); height: fit-content; max-height: min(760px, 94vh); overflow: hidden; }
+.dialog.wide:has(.prices) form { height: auto; max-height: min(758px, 94vh - 2px); }
+.prices { display: grid; gap: var(--space-4); }
+.prices > .art, .prices > div > .art { aspect-ratio: 3.1; }
+.prices-top { display: flex; align-items: center; gap: var(--space-4); }
+.prices-top dl { display: flex; flex: 1; flex-wrap: wrap; gap: var(--space-3) var(--space-6); }
+.prices-top dt { color: var(--muted); font-size: var(--small); }
+.prices-top dd { font-size: var(--title); font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.prices-top dd small { margin-left: 6px; color: var(--muted); font-size: var(--small); font-weight: 400; }
+.offers { display: grid; gap: var(--space-1); }
+.offers li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--space-3); min-height: 48px; padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); border-radius: var(--radius); background: var(--raised); }
+.offers li > :nth-last-child(2) { min-width: 110px; text-align: right; }
+.offers li > .button:not(.primary) { background: var(--hover); }
+.offers li > .button:not(.primary):hover { background: var(--pressed); }
+.offer-shop { font-weight: 600; }
+.offer-shop small { display: block; color: var(--muted); font-weight: 400; }
+.prices .source { font-size: var(--small); }
+
+.waiting { background: var(--raised); animation: pulse 1.6s ease-in-out infinite alternate; }
+.line { display: block; height: 14px; margin: var(--space-3) var(--space-1) 0; border-radius: 4px; }
+.line.short { width: 45%; margin-top: var(--space-2); }
+.deal-row .line { flex: 1; margin: 0; }
+.deal-row .line.short { flex: 0 0 64px; }
+@media (prefers-reduced-motion: reduce) { .waiting { animation: none; } }

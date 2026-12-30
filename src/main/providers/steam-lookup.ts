@@ -1,4 +1,5 @@
 import { normalise } from '../../shared/collections'
+import { plainTitle } from '../../shared/titles'
 import type { Game, PlayMode, VrSupport } from '../../shared/types'
 import { indieShare, judgeIndie } from './indie'
 import { tidyModes } from './modes'
@@ -66,16 +67,6 @@ export function parseSavedLookups(raw: unknown): SavedLookups | undefined {
     return asCount(at) !== undefined && (indie === undefined || typeof indie === 'boolean')
   })
   return matchesOk && declaredOk ? (raw as SavedLookups) : undefined
-}
-
-/** What Microsoft adds to a title to name the version for Windows. It says nothing about which game it is. */
-const VERSION =
-  /[\s:–-]*(?:\((?:pc|windows(?: 10)?|game preview)\)|\b(?:for windows(?: 10)?|windows(?: 10)?(?: edition)?|pc(?: edition)?|(?:digital )?standard edition))\s*$/i
-
-export function plainTitle(title: string): string {
-  let plain = title.replace(/[™®©]/g, '').trim()
-  while (VERSION.test(plain)) plain = plain.replace(VERSION, '')
-  return plain || title
 }
 
 const COMPANY_FORMS =

@@ -1,3 +1,5 @@
+import { DEAL_SORTS, DISCOUNTS, isDealId, isGameNumber, isPageName, isWishId, TOP_PRICES, type DealLink, type DealQuery, type DealSort, type GameNumbers, type WishChange } from '../shared/deals'
+import { parsePricedGame, parseTarget } from './deals/wishlist'
 import { parseCollection, parseCollectionName } from '../shared/collections'
 import { MAX_FOCUS_APPS, parseFocusApps } from '../shared/focus'
 import { GAME_ANSWERS, isLayoutId, isProgram, isShortcut, parseLayoutConfig, parseLayouts, parseOverlay, type GameAnswer, type LayoutConfig } from '../shared/overlay'
@@ -159,6 +161,43 @@ export function readGameAnswer(value: unknown): GameAnswer {
   const answer = GAME_ANSWERS.find((known) => known === value)
   if (!answer) throw new InvalidInput('Unknown action.')
   return answer
+}
+
+export function readDealQuery(value: unknown): DealQuery {
+  const { title, shopId, minDiscount, topPrice, sort, page } = readFields(value, ['title', 'shopId', 'minDiscount', 'topPrice', 'sort', 'page'])
+  const [discount, price] = [DISCOUNTS.find((known) => known === minDiscount), TOP_PRICES.find((known) => known === topPrice)]
+  const isPage = Number.isInteger(page) && (page as number) >= 0 && (page as number) < 50
+  if (discount === undefined || price === undefined || !isPage || typeof sort !== 'string' || !Object.hasOwn(DEAL_SORTS, sort) || (shopId !== undefined && !isGameNumber(shopId))) {
+    throw new InvalidInput('That search is not valid.')
+  }
+  return { title: title === '' ? '' : readTitle(title), ...(shopId !== undefined && { shopId }), minDiscount: discount, topPrice: price, sort: sort as DealSort, page: page as number }
+}
+
+export function readGameNumbers(value: unknown): GameNumbers {
+  const { gameId, steamAppId } = readFields(value, ['gameId', 'steamAppId'])
+  const ids = [gameId, steamAppId].filter((id) => id !== undefined)
+  if (ids.length === 0 || !ids.every(isGameNumber)) throw new InvalidInput('Unknown game.')
+  return { ...(isGameNumber(gameId) && { gameId }), ...(isGameNumber(steamAppId) && { steamAppId }) }
+}
+
+/** The address is built from this later, and checked once more there. */
+export function readDealLink(value: unknown): DealLink {
+  const { to, id, page, appId } = readFields(value, ['to', 'id', 'page', 'appId'])
+  if (to === 'deal' && isDealId(id)) return { to, id }
+  if (to === 'giveaway' && isPageName(page)) return { to, page }
+  if (to === 'steam' && isGameNumber(appId)) return { to, appId }
+  if (to === 'cheapshark' || to === 'gamerpower') return { to }
+  throw new InvalidInput('That page cannot be opened.')
+}
+
+export function readWishChange(value: unknown): WishChange {
+  const { add, remove, target, of } = readFields(value, ['add', 'remove', 'target', 'of'])
+  const game = add !== undefined ? parsePricedGame(add) : undefined
+  if (game) return { add: game }
+  if (isWishId(remove)) return { remove }
+  const wanted = target === null ? null : parseTarget(target)
+  if (isWishId(of) && wanted !== undefined) return { target: wanted, of }
+  throw new InvalidInput('That change is not valid.')
 }
 
 export function readSteamApiKey(value: unknown): string {

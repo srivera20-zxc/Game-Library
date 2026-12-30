@@ -24,7 +24,7 @@ export const viewTitle = (view: View): string =>
   view.kind === 'collection' ? view.name : [...MAIN, ...ASIDE].find((item) => item.kind === view.kind)!.label
 
 interface Props {
-  view: View | 'settings' | 'overlay'
+  view: View | 'settings' | 'overlay' | 'deals'
   counts: Counts
   collections: Collection[]
   /** Whether the Game Pass catalogue has its place here. */
@@ -42,6 +42,9 @@ interface Props {
   onView: (view: View) => void
   onSettings: () => void
   onOverlay: () => void
+  onDeals: () => void
+  /** Wishes with a good price now. */
+  goodWishes: number
   onVersion: () => void
   /** The open games. */
   running: Game[]
@@ -59,7 +62,7 @@ interface Props {
   onDelete: (collection: Collection) => void
 }
 
-export function Sidebar({ view, counts, collections, catalogue, members, statuses, now, version, update, onUpdate, folds, onFold, onView, onSettings, onOverlay, onVersion, running, onShow, onClose, onSync, onAdd, adding, onDlssManager, onCreate, onEdit, onRename, onDelete }: Props) {
+export function Sidebar({ view, counts, collections, catalogue, members, statuses, now, version, update, onUpdate, folds, onFold, onView, onSettings, onOverlay, onDeals, goodWishes, onVersion, running, onShow, onClose, onSync, onAdd, adding, onDlssManager, onCreate, onEdit, onRename, onDelete }: Props) {
   const isOpen = (id: string, usual = true) => folds[`side:${id}`] ?? usual
   const heading = (id: string, label: string, { count = 0, usual = true, fold = true, add }: { count?: number; usual?: boolean; fold?: boolean; add?: { label: string; run: () => void } }) => {
     const open = isOpen(id, usual)
@@ -109,7 +112,15 @@ export function Sidebar({ view, counts, collections, catalogue, members, statuse
   return (
     <nav className="sidebar" aria-label="Library">
       <div className="sidebar-scroll">
-        <ul>{MAIN.filter(({ kind }) => kind !== 'gamepass').map(({ kind, label, icon }) => <li key={kind}>{item({ kind }, label, icon, counts[kind])}</li>)}</ul>
+        <ul>{MAIN.filter(({ kind }) => kind !== 'gamepass').map(({ kind, label, icon }) => <li key={kind}>{item({ kind }, label, icon, counts[kind])}</li>)}
+          <li>
+            <button type="button" className="nav-item" data-view aria-current={view === 'deals' ? 'page' : undefined} onClick={onDeals}>
+              <Icon name="tag" />
+              <span className="nav-label">Deals</span>
+              {goodWishes > 0 && <span className="count-badge" title="On your wishlist with a good price" aria-label={`${goodWishes} on your wishlist with a good price`}>{goodWishes}</span>}
+            </button>
+          </li>
+        </ul>
         {catalogue && <>
           {heading('gamepass', 'Game Pass', { count: passes.length, fold: passes.length > 0, add: { label: 'New collection from the Game Pass catalogue', run: () => onCreate(true) } })}
           <ul>

@@ -1,5 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { join, normalize } from 'node:path'
+import type { SteamPrice } from '../../shared/deals'
 import type { Game, InstalledGame, LibraryGame, PlayMode, Provider, VrSupport } from '../../shared/types'
 import {
   asArray,
@@ -48,6 +49,10 @@ export interface SteamStoreItem {
   type?: number
   coverUrl?: string
   heroUrl?: string
+  /** Smaller wide art, with the name of the game on it. */
+  wideUrl?: string
+  /** In the region that was asked for. Missing for a free game and one that is not for sale there. */
+  price?: Omit<SteamPrice, 'market'>
   tags?: SteamTag[]
   modes?: PlayMode[]
   vr?: VrSupport
@@ -122,6 +127,8 @@ export function mapSteamStoreItems(response: unknown): Map<string, SteamStoreIte
             type: asCount(item.type),
             coverUrl: art(assets.library_capsule_2x ?? assets.library_capsule),
             heroUrl: art(assets.library_hero),
+            wideUrl: art(assets.main_capsule ?? assets.header),
+            price: steamPrice(asObject(item.best_purchase_option)),
             tags: asArray(item.tags).flatMap((raw): SteamTag[] => {
               const { tagid, weight } = asObject(raw)
               return typeof tagid === 'number' ? [{ id: tagid, weight: asCount(weight) ?? 0 }] : []
@@ -138,6 +145,17 @@ export function mapSteamStoreItems(response: unknown): Map<string, SteamStoreIte
     )
   }
   return items
+}
+
+function steamPrice(option: Record<string, unknown>): SteamStoreItem['price'] {
+  const cents = Number(asText(option.final_price_in_cents))
+  const text = asText(option.formatted_final_price)
+  if (!Number.isSafeInteger(cents) || cents < 0 || !text || text.length > 24) return undefined
+  const wasText = asText(option.formatted_original_price)
+  const discount = asCount(option.discount_pct) ?? 0
+  const end = asCount(asObject(asArray(option.active_discounts)[0]).discount_end_date)
+  const isCut = discount > 0 && discount <= 100 && wasText !== undefined && wasText.length <= 24
+  return { cents, text, discount: isCut ? Math.round(discount) : 0, ...(isCut && { wasText }), ...(isCut && end && end < 1e11 && { until: new Date(end * 1000).toISOString() }) }
 }
 
 /** The original day counts for a game that reached Steam years later. Before a game is out, its date is a guess. */

@@ -1,7 +1,7 @@
 import { normalise } from '../../shared/collections'
+import { plainTitle } from '../../shared/titles'
 import type { Game, SteamOption } from '../../shared/types'
 import { detailsOf, fetchSteamStoreItems, fetchSteamTagNames, mapSteamStoreItems, type SteamStoreItem } from '../providers/steam'
-import { plainTitle } from '../providers/steam-lookup'
 import { fetchJson, realSystem, type System } from '../providers/system'
 import type { Clues } from './titles'
 

@@ -3,7 +3,7 @@ import type { Game } from '../../../shared/types'
 import { hueFor } from '../format'
 
 /** The first address that loads, or null once all have failed. */
-function useImage(urls: (string | undefined)[]): [string | undefined, () => void] {
+export function useImage(urls: (string | undefined)[]): [string | undefined, () => void] {
   const [failed, setFailed] = useState<string[]>([])
   const url = urls.find((candidate) => candidate?.startsWith('https://') && !failed.includes(candidate))
   return [url, () => url && setFailed((all) => [...all, url])]
