@@ -10,6 +10,7 @@ export const CHANGELOG: Release[] = [
     changes: [
       'EA games that you bought on Epic now start through Epic, so the EA app does not keep asking for your password. They show as Epic games, and keep their hours, favourites, collections and HDR.',
       'An open game cannot be started a second time. Click Running to close it. If it does not close, you can force it.',
+      'Fix: search did not find titles such as S.T.A.L.K.E.R. when you typed them without the dots.',
       'Fix: HDR stayed off when Steam counted a launcher or tool as an open game, such as the EA app started from Steam. The app now follows the game itself.'
     ]
   },

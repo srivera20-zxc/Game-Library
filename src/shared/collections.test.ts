@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { collectionMembers, createMatcher, parseCollection, parseRule, reasons, wantsHdr, type Outcome } from './collections'
+import { collectionMembers, createMatcher, normalise, parseCollection, parseRule, reasons, wantsHdr, type Outcome } from './collections'
 import type { CollectionRule, Game, UserGameData } from './types'
 
 // Local time, because days are counted by the user's calendar.
@@ -255,4 +255,8 @@ describe('reading rules from outside', () => {
     expect([make(0), make(21)]).toEqual([undefined, undefined])
     expect(make(20)?.automatic?.rules).toHaveLength(20)
   })
+})
+
+it('reads letters with dots between them as one word', () => {
+  expect(['S.T.A.L.K.E.R. 2: Heart', 'F.E.A.R.', 's.t.a', 'Dr. Mario', 'Vol.2 B.C'].map(normalise)).toEqual(['stalker 2 heart', 'fear', 'sta', 'dr mario', 'vol 2 bc'])
 })

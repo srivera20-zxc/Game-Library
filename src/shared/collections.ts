@@ -25,7 +25,7 @@ function lengthChoice({ length }: Game): LengthChoice | undefined {
 
 const STORE_IDS: readonly StoreId[] = ['steam', 'epic', 'xbox', 'gog', 'ubisoft', 'ea', 'battlenet', 'other']
 
-/** Lower case, without accents or punctuation, so "baldurs" finds "Baldur's". */
+/** Lower case, without accents or punctuation, so "baldurs" finds "Baldur's", and "stalker" finds "S.T.A.L.K.E.R.". */
 export function normalise(text: string): string {
   return text
     // Before the next step, which would turn ™ into the letters TM.
@@ -33,6 +33,7 @@ export function normalise(text: string): string {
     .normalize('NFKD')
     .replace(/[\u0300-\u036f'’`]/g, '')
     .toLowerCase()
+    .replace(/(?<![\p{L}\p{N}])\p{L}(?:\.\p{L})+(?![\p{L}\p{N}])/gu, (letters) => letters.replaceAll('.', ''))
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
 }

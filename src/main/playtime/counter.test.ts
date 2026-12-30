@@ -87,6 +87,7 @@ describe('PlaytimeCounter', () => {
   }
 
   it('counts a game until it closes, and says since when', async () => {
+    vi.setSystemTime('2026-01-01T12:00:00Z')
     const counter = await pc.start()
     const at = new Date().toISOString()
     const pid = await play(counter, 'Copper', 'Copper-Win64-Shipping.exe')
