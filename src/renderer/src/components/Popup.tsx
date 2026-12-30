@@ -123,12 +123,13 @@ export function Menu({ label, items, children, className = 'icon-button' }: Open
   )
 }
 
-export function Popover({ label, children, className, content, wide }: OpenerProps & { content: ReactNode; wide?: boolean }) {
+/** `content`: a function gets a way to close it, for a choice that ends there. */
+export function Popover({ label, children, className, content, wide }: OpenerProps & { content: ReactNode | ((close: () => void) => ReactNode); wide?: boolean }) {
   const { button, anchor, toggle, close } = useOpener()
   return (
     <span className="menu-anchor">
       <button ref={button} type="button" className={className} aria-haspopup="dialog" aria-expanded={anchor !== undefined} onClick={toggle}>{children}</button>
-      {anchor && <Panel label={label} wide={wide} anchor={anchor} opener={button} onClose={close}>{content}</Panel>}
+      {anchor && <Panel label={label} wide={wide} anchor={anchor} opener={button} onClose={close}>{typeof content === 'function' ? content(() => close(true)) : content}</Panel>}
     </span>
   )
 }

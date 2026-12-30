@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { UserDataChange } from '../shared/types'
 import { openStore } from './store'
-import { changeGames, createCollection, deleteCollection, emptyUserData, moveGame, parseUserData, updateCollection, type Change, type UserData } from './user-data'
+import { changeGames, createCollection, deleteCollection, dropAutomation, emptyUserData, moveGame, parseUserData, updateCollection, type Change, type UserData } from './user-data'
 
 const must = (change: Change): UserData => {
   if (!change.ok) throw new Error(change.error)
@@ -33,6 +33,21 @@ describe('changing many games', () => {
     expect(parseUserData(JSON.parse(JSON.stringify(chosen)))).toEqual(chosen)
     expect(parseUserData({ games: { 'steam:1': { hdr: 'always' }, 'steam:2': { hidden: true, hdr: 'never' } }, collections: [] })?.games).toEqual({ 'steam:1': { hdr: true }, 'steam:2': { hidden: true, hdr: false } })
     expect(parseUserData({ games: { 'steam:1': { hdr: 'sometimes' } }, collections: [] })).toBeUndefined()
+  })
+  it('keeps the switches of automations, on and off, and forgets them with the automation', () => {
+    const [a, b] = ['aaaaaaaaaaaa', 'bbbbbbbbbbbb']
+    const chosen = must(changeGames(start, ['steam:1', 'steam:2'], { automations: { [a]: true, [b]: false } }))
+    expect(chosen.games['steam:2']).toEqual({ automations: { [a]: true, [b]: false } })
+    expect(parseUserData(JSON.parse(JSON.stringify(chosen)))).toEqual(chosen)
+    expect(must(changeGames(chosen, ['steam:2'], { automations: { [a]: null } })).games['steam:2']).toEqual({ automations: { [b]: false } })
+    expect(must(changeGames(chosen, ['steam:1', 'steam:2'], { automations: { [a]: null, [b]: null } }))).toEqual(start)
+    const moved = moveGame(must(changeGames(chosen, ['gog:9'], { automations: { [a]: false } })), 'steam:2', 'gog:9')
+    expect(moved.games['gog:9']).toEqual({ automations: { [a]: false, [b]: false } })
+    const inCollection = must(updateCollection(chosen, 'RPG', { name: 'RPG', automations: [a, b] }))
+    expect(parseUserData(JSON.parse(JSON.stringify(inCollection)))).toEqual(inCollection)
+    const without = dropAutomation(dropAutomation(inCollection, a), b)
+    expect(without).toEqual(start)
+    expect(parseUserData({ games: { 'steam:1': { automations: { [a]: 'yes' } } }, collections: [] })).toBeUndefined()
   })
   it('keeps exclusions through a rename, and forgets them with the collection', () => {
     const data = must(changeGames(start, ['steam:2'], { excludeFrom: ['rpg'] }))

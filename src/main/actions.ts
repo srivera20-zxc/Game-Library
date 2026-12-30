@@ -176,8 +176,8 @@ export interface ActionSystem {
   runProgram(path: string, args: string | string[], folder: string): Promise<void>
   /** The name of a game's page in Epic's store, for example `borderlands-3`. */
   epicPage?(namespace: string): Promise<string | undefined>
-  /** Runs last before a game is opened. `cancel` undoes it when opening fails. */
-  beforePlay?(game: Game): Promise<{ note?: string; cancel(): Promise<void> }>
+  /** Runs last before a game is opened. `cancel` undoes it when opening fails. `stop`: the game must not open, and this is the answer. */
+  beforePlay?(game: Game): Promise<{ note?: string; stop?: Result; cancel(): Promise<void> }>
 }
 
 const LAUNCHER_NAME: Record<StoreId, string> = {
@@ -192,6 +192,13 @@ const LAUNCHER_NAME: Record<StoreId, string> = {
   emulator: 'The emulator'
 }
 
+/** Leaves `runAction` before anything is opened. */
+class Stopped extends Error {
+  constructor(readonly answer: Result) {
+    super('Stopped before the start.')
+  }
+}
+
 export async function runAction(game: Game, action: GameAction, system: ActionSystem): Promise<Result> {
   const namespace = game.store === 'epic' && action === 'openStorePage' ? game.launch?.epicNamespace : undefined
   const built = buildTarget(game, action, namespace && (await system.epicPage?.(namespace).catch(() => undefined)))
@@ -200,8 +207,9 @@ export async function runAction(game: Game, action: GameAction, system: ActionSy
   const target = built.target.kind === 'launcher' && !path && built.target.otherwise ? built.target.otherwise : built.target
   let launch: Awaited<ReturnType<NonNullable<ActionSystem['beforePlay']>>> | undefined
   const prepare = async (): Promise<void> => {
-    // Whatever goes wrong here, the game still opens.
+    // Whatever goes wrong here, the game still opens, unless the user wants it otherwise.
     if (action === 'play') launch = await system.beforePlay?.(game).catch(() => undefined)
+    if (launch?.stop) throw new Stopped(launch.stop)
   }
   try {
     switch (target.kind) {
@@ -246,6 +254,7 @@ export async function runAction(game: Game, action: GameAction, system: ActionSy
     const note = launch?.note ?? (target.kind === 'uri' || target.kind === 'launcher' ? target.note : undefined)
     return { ok: true, ...(note && { note }) }
   } catch (error) {
+    if (error instanceof Stopped) return error.answer
     // Not awaited, so the message does not wait for the display.
     void launch?.cancel().catch(() => undefined)
     return { ok: false, error: `Windows could not open this. ${describeError(error)}` }

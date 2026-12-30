@@ -37,6 +37,8 @@ interface Props {
   onPrices?: () => void
   /** Only for an installed game. */
   onMods?: () => void
+  /** What runs before and after it. Only for an installed game. */
+  automations?: ReactNode
   /** Its saves and their backups. */
   saves?: ReactNode
   /** Only for a game that the user added. */
@@ -141,6 +143,7 @@ export function Details(props: Props) {
 
         {game.description && <p className="description">{game.description}</p>}
 
+        {props.automations}
         {props.saves}
 
         <h3>Collections</h3>

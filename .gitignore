@@ -30,6 +30,7 @@ storage-sizes.json
 mods.json
 saves.json
 emulators.json
+automations.json
 
 *.log
 .claude/*

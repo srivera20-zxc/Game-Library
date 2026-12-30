@@ -4,6 +4,7 @@ import { FOCUS_SHORTCUT } from '../../../shared/overlay'
 import { MARKETS } from '../../../shared/markets'
 import { THEMES, type Theme } from '../../../shared/themes'
 import { capitalise, formatSince, STORES } from '../format'
+import { summaryOf } from '../automations'
 import type { Run } from '../useLibrary'
 import { FocusApps } from './FocusApps'
 import { Playtime } from './Playtime'
@@ -47,13 +48,14 @@ interface Props {
   folds?: Record<string, boolean>
   onFold?: (id: string, open: boolean) => void
   onOverlay?: () => void
+  onAutomations?: () => void
   onEmulators?: () => void
   onChangelog: () => void
   onUpdate: () => void
 }
 type PartProps = Pick<Props, 'api' | 'snapshot' | 'pending' | 'run'>
 
-export function Settings({ api, snapshot, pending, now, run, theme, folds = {}, onFold = () => undefined, onOverlay, onEmulators, onChangelog, onUpdate }: Props) {
+export function Settings({ api, snapshot, pending, now, run, theme, folds = {}, onFold = () => undefined, onOverlay, onAutomations, onEmulators, onChangelog, onUpdate }: Props) {
   const [search, setSearch] = useState('')
   const query = search.trim()
   const { settings, statuses, userData } = snapshot
@@ -102,6 +104,14 @@ export function Settings({ api, snapshot, pending, now, run, theme, folds = {}, 
             <Category id="play" title="While you play" icon="play" summary={`Focus mode ${settings.focusMode ? 'on' : 'off'} · HDR ${usesHdr ? 'in use' : 'not used'}`}>
               <Focus {...more} />
               <Hdr {...more} />
+              {snapshot.automations && (
+                <Part words="automations scripts programs run before after a game script launch close bat ps1 powershell">
+                  <div className="switch-row">
+                    <div><h3>Automations</h3><p>Your own programs and scripts, before a game starts and after it closes. {snapshot.automations.list.length > 0 && `${summaryOf(snapshot.automations)}.`}</p></div>
+                    <button type="button" className="button" aria-label="Open Automations" onClick={onAutomations}>Open</button>
+                  </div>
+                </Part>
+              )}
               <Part words="performance overlay fps frame rate latency temperature">
                 <div className="switch-row">
                   <div><h3>Performance overlay</h3><p>Has its own tab at the top.</p></div>

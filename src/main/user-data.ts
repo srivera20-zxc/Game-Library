@@ -26,6 +26,7 @@ function compact(entry: UserGameData): UserGameData | undefined {
   if (entry.isGame !== undefined) next.isGame = entry.isGame
   // Off is kept too, because it can differ from the game's collections.
   if (entry.hdr !== undefined) next.hdr = entry.hdr
+  if (entry.automations && Object.keys(entry.automations).length > 0) next.automations = entry.automations
   if (entry.collections?.length) next.collections = [...new Set(entry.collections)]
   if (entry.excludedFrom?.length) next.excludedFrom = [...new Set(entry.excludedFrom)]
   return Object.keys(next).length > 0 ? next : undefined
@@ -47,7 +48,7 @@ function mapNames(games: UserData['games'], change: (names: string[]) => string[
 const find = (data: UserData, name: string): Collection | undefined => data.collections.find((collection) => sameName(collection.name, name))
 
 export function changeGames(data: UserData, ids: string[], change: UserDataChange): Change {
-  const { addToCollections = [], removeFromCollections = [], excludeFrom = [], includeIn = [], hdr, isGame, ...flags } = change
+  const { addToCollections = [], removeFromCollections = [], excludeFrom = [], includeIn = [], hdr, isGame, automations, ...flags } = change
   const added = addToCollections.map((name) => find(data, name)?.name)
   const excluded = excludeFrom.map((name) => find(data, name)?.name)
   if (!added.every((name) => name !== undefined) || !excluded.every((name) => name !== undefined)) return GONE
@@ -62,6 +63,7 @@ export function changeGames(data: UserData, ids: string[], change: UserDataChang
       // Otherwise "Not a game" would keep it out of the place that it was just put in.
       isGame: isGame === undefined ? (claimsGame && entry.isGame === false ? undefined : entry.isGame) : (isGame ?? undefined),
       hdr: hdr === undefined ? entry.hdr : (hdr ?? undefined),
+      automations: withSwitches(entry.automations, automations),
       collections: [...without(entry.collections, removeFromCollections), ...added],
       excludedFrom: [...without(entry.excludedFrom, includeIn), ...excluded]
     })
@@ -71,13 +73,31 @@ export function changeGames(data: UserData, ids: string[], change: UserDataChang
   return { ok: true, data: { ...data, games } }
 }
 
+/** null takes the game's own choice away. */
+const withSwitches = (own: Record<string, boolean> | undefined, change: Record<string, boolean | null> = {}): Record<string, boolean> =>
+  Object.fromEntries(Object.entries({ ...own, ...change }).filter((one): one is [string, boolean] => one[1] !== null))
+
+/** Forgets an automation that the user has deleted. */
+export function dropAutomation(data: UserData, id: string): UserData {
+  const games: UserData['games'] = {}
+  for (const [game, entry] of Object.entries(data.games)) {
+    const kept = entry.automations?.[id] === undefined ? entry : compact({ ...entry, automations: withSwitches(entry.automations, { [id]: null }) })
+    if (kept) games[game] = kept
+  }
+  const collections = data.collections.map(({ automations, ...collection }): Collection => {
+    const left = automations?.filter((other) => other !== id) ?? []
+    return { ...collection, ...(left.length > 0 && { automations: left }) }
+  })
+  return { games, collections }
+}
+
 /** Gives a game what the user chose for it under another id. What was chosen under the new one counts more. */
 export function moveGame(data: UserData, from: string, to: string): UserData {
   const { [from]: old, ...games } = data.games
   if (!old || from === to) return data
   const now = games[to] ?? {}
   const both = (a: string[] = [], b: string[] = []): string[] => [...new Set([...a, ...b])]
-  const next = compact({ ...old, ...now, collections: both(now.collections, old.collections), excludedFrom: both(now.excludedFrom, old.excludedFrom) })
+  const next = compact({ ...old, ...now, automations: { ...old.automations, ...now.automations }, collections: both(now.collections, old.collections), excludedFrom: both(now.excludedFrom, old.excludedFrom) })
   return { ...data, games: next ? { ...games, [to]: next } : games }
 }
 
@@ -120,6 +140,7 @@ function parseGames(raw: unknown): UserData['games'] | undefined {
       isObject(entry) &&
       [entry.favourite, entry.hidden, entry.finished, entry.noFocus, entry.isGame].every((flag) => flag === undefined || typeof flag === 'boolean') &&
       [undefined, true, false, 'always', 'never'].includes(entry.hdr as string | boolean | undefined) &&
+      (entry.automations === undefined || (isObject(entry.automations) && Object.values(entry.automations).every((on) => typeof on === 'boolean'))) &&
       [entry.collections, entry.excludedFrom].every((names) => names === undefined || (Array.isArray(names) && names.every((name) => typeof name === 'string')))
   )
   if (!ok) return undefined

@@ -59,6 +59,8 @@ export interface EmulatorsOptions {
 /** What `beforePlay` gives. `started`: this program is the game. */
 export interface Launch {
   note?: string
+  /** The game must not start, and this is the answer. */
+  stop?: Result
   cancel(): Promise<void>
   started(pid: number): void
 }
@@ -558,6 +560,7 @@ export class Emulators {
     if (typeof command === 'string') return fail(command)
     const missing = this.facts.get(emulator.id)?.needs.find(({ system, state }) => system === game.system && state === 'missing')
     const launch = await before({ ...shown, launch: { ...shown.launch, exe: saved.exe } })
+    if (launch.stop) return launch.stop
     try {
       const { pid, ended } = await (this.options.start ?? startProgram)(command)
       launch.started(pid)

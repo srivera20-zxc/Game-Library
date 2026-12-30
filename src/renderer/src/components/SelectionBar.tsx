@@ -11,6 +11,8 @@ interface Props {
   /** Whether any selected game is installed. HDR is only for those. */
   installed: boolean
   collections: MenuItem[]
+  /** Missing: none are set up, or no selected game is installed. */
+  automations: MenuItem[] | undefined
   onFlag: (flag: Flag | 'hdr', on: boolean) => void
   /** Only in a collection, as is onRemove. */
   moveTo: MenuItem[] | undefined
@@ -19,7 +21,7 @@ interface Props {
   onClear: () => void
 }
 
-export function SelectionBar({ count, total, all, installed, collections, moveTo, onFlag, onRemove, onSelectAll, onClear }: Props) {
+export function SelectionBar({ count, total, all, installed, collections, automations, moveTo, onFlag, onRemove, onSelectAll, onClear }: Props) {
   const flag = (name: keyof Props['all'], icon: IconName, off: string, on: string) => (
     <button type="button" className="button compact" disabled={count === 0} onClick={() => onFlag(name, !all[name])}><Icon name={icon} />{all[name] ? on : off}</button>
   )
@@ -36,6 +38,7 @@ export function SelectionBar({ count, total, all, installed, collections, moveTo
           {flag('finished', 'flag', 'Mark finished', 'Mark not finished')}
           {flag('favourite', 'star', 'Favourite', 'Not favourite')}
           {installed && flag('hdr', 'screen', 'Turn on HDR', 'No HDR')}
+          {automations && <Menu label="Automations" className="button compact" items={automations}><Icon name="automatic" /><span className="auto-word" title="Automations">Automations</span></Menu>}
           {flag('hidden', 'hidden', 'Hide', 'Show in library')}
         </>
       )}

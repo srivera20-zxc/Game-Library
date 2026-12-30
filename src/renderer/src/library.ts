@@ -351,6 +351,14 @@ export const planHdr = (userData: UserData, ids: string[], fromCollections: Read
     return (before ?? byDefault) === on ? undefined : [{ hdr: on === byDefault ? null : on }, { hdr: before ?? null }]
   })
 
+/** `usually`: whether a game has it without its own choice. A game that ends up the same as that follows it again. */
+export const planAutomation = (userData: UserData, ids: string[], automation: string, usually: (id: string) => boolean, on: boolean): Edit =>
+  planEach(userData, ids, (id) => {
+    const before = userData[id]?.automations?.[automation]
+    const byDefault = usually(id)
+    return (before ?? byDefault) === on ? undefined : [{ automations: { [automation]: on === byDefault ? null : on } }, { automations: { [automation]: before ?? null } }]
+  })
+
 /**
  * Games that the rules would add are excluded when they are removed, because they would come straight back.
  * `byRules`: whether the rules match a game, leaving aside exclusions.

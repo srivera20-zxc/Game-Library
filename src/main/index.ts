@@ -4,6 +4,9 @@ import { app, BrowserWindow, globalShortcut, Menu, nativeImage, nativeTheme, scr
 import trayIcon from '../../build/icon.ico?asset'
 import { AddedGames } from './added/added-games'
 import { AppLibrary } from './app-library'
+import { Automations } from './automations/automations'
+import { createHosts } from './automations/command'
+import { createFinder, createStarter } from './automations/start'
 import { createSteamAccount, createStoreAccounts } from './auth'
 import { steamIdFromActiveUser } from './auth/steam'
 import { Deals } from './deals/deals'
@@ -45,6 +48,7 @@ import { Workshop } from './mods/workshop'
 import { findHomes } from './saves/homes'
 import { Saves } from './saves/saves'
 import { findUbisoftConnect } from './providers/ubisoft'
+import { FILE_KINDS } from '../shared/automations'
 import { USUAL_FOLDER } from '../shared/saves'
 import { openStore, type AppStore } from './store'
 import { windowsRegion, windowsSystem } from './system'
@@ -269,7 +273,28 @@ async function start(): Promise<void> {
     open: windowsSystem.openUri,
     onChange: () => library.refresh()
   })
-  const gameOpen = async (): Promise<boolean> => playtime.gameOpen || library.isGameOpen()
+  const gameOpen = async (): Promise<boolean> => playtime.gameOpen || automations.starting || library.isGameOpen()
+  const helper = join(native, 'overlay-helper.exe')
+  const automationFiles = [{ name: 'Automations', extensions: ['json'] }]
+  const automations: Automations = await Automations.open({
+    file: store.automations,
+    starter: createStarter(realSystem.run, helper),
+    findOpen: createFinder(helper),
+    findHost: createHosts(realSystem.run, homes.local),
+    send: sendClose(native),
+    gameFolders: () => library.games.flatMap(({ installPath }) => installPath ?? []),
+    wanted: (id) => library.automationsOf(id),
+    game: (id) => library.games.find((game) => game.id === id),
+    following: (id) => playtime.isWatching(id),
+    openGames: () => running.check(),
+    chooseFile: () => choose({ title: 'Choose a program or script', buttonLabel: 'Choose', properties: ['openFile', 'dontAddToRecent'], filters: [{ name: 'Programs, scripts and shortcuts', extensions: [...Object.keys(FILE_KINDS), 'lnk'] }] }),
+    chooseFolder: () => choose({ title: 'Choose the folder that it works in', buttonLabel: 'Choose', properties: ['openDirectory', 'dontAddToRecent'] }),
+    chooseExport: () => chooseNewFile({ title: 'Export automations', defaultPath: 'game-library-automations.json', filters: automationFiles }),
+    chooseImport: () => choose({ title: 'Import automations', buttonLabel: 'Import', properties: ['openFile', 'dontAddToRecent'], filters: automationFiles }),
+    confirm,
+    showFile: (path) => shell.showItemInFolder(path),
+    onChange: () => library?.refresh()
+  })
   const mods = await Mods.open({
     // The folder of an emulated game holds other games too.
     games: () => library.games.filter(({ store }) => store !== 'emulator'),
@@ -359,6 +384,7 @@ async function start(): Promise<void> {
     mods,
     saves,
     emulators,
+    automations,
     // This app shows itself no black.
     listOpenApps: async () => (await listApps(native)).filter(({ file }) => file !== basename(process.execPath).toLowerCase()),
     overlaySetup: new OverlaySetup({ run: realSystem.run, start: windowsSystem.openFolder, open: windowsSystem.openUri }),
@@ -388,7 +414,11 @@ async function start(): Promise<void> {
   hdr.onChange = () => library.refresh()
   void hdr.start().catch(() => undefined)
   playtime.onChange = () => library.refresh()
+  playtime.onClosed = (id, at) => automations.gameClosed(id, at)
+  playtime.onUnseen = (id) => automations.gameUnseen(id)
+  void automations.start().catch(() => undefined)
   playtime.start()
+  library.onSnapshot(({ running: open = [] }) => automations.follow(open))
   deals.start()
   void mods.start()
   library.onSnapshot(({ running = [] }) => saves.follow(running, playtime.gameOpen))

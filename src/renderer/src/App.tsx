@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { collectionMembers, createMatcher, isExcluded, isGamePass, reasons, rulesOf, sameName, startOfDay, type Automatic } from '../../shared/collections'
 import { isExtra } from '../../shared/extras'
+import { automationChoices, usualChoices, type Automation } from '../../shared/automations'
 import type { Collection, Game, GameAction, LibraryApi, LibrarySnapshot, PickedGame, Result } from '../../shared/types'
 import { CHANGELOG, newsKey, newsSince, type Release } from './changelog'
 import { CloseGame } from './components/CloseGame'
@@ -17,7 +18,7 @@ import { Emulators } from './components/Emulators'
 import { Dialog, NameDialog } from './components/Dialog'
 import { Games } from './components/Games'
 import { Icon } from './components/Icon'
-import { MenuList, type Anchor, type MenuItem } from './components/Popup'
+import { Menu, MenuList, type Anchor, type MenuItem } from './components/Popup'
 import { OverlayEditor, type Leave } from './components/OverlayEditor'
 import type { Help } from './components/OverlayStatus'
 import { Prices, type PriceSubject } from './components/Prices'
@@ -37,10 +38,13 @@ import { SaveDialogs } from './components/SaveDialogs'
 import { SavesInDetails } from './components/SaveParts'
 import { Saves } from './components/Saves'
 import type { SaveAsking } from './saves'
+import { AutomationsInDetails, AfterCard, RunPanel } from './components/AutomationParts'
+import { Automations } from './components/Automations'
+import type { Use } from './automations'
 import { gameCount, itemCount, STORES } from './format'
 import { noticeOf } from './overlay-help'
 import {
-  checkCollectionName, compareNames, countChoices, countGames, countGenreChoices, filterGames, filtersFor, gamesInView, gamesWithHdr, hasGenre, isFiltering, keyOf, NO_FILTERS, NOTHING_SELECTED, planFlag, planHdr, planMembership, planMove, movesOf, planIsGame,
+  checkCollectionName, compareNames, countChoices, countGames, countGenreChoices, filterGames, filtersFor, gamesInView, gamesWithHdr, hasGenre, isFiltering, keyOf, NO_FILTERS, NOTHING_SELECTED, planAutomation, planFlag, planHdr, planMembership, planMove, movesOf, planIsGame,
   RECENT_DAYS, rulesForView, sortGames, type Edit, type Filters, type Flag, type Selection, type Sort, type View,
   isGameOpen, notInCollection, planExceptions, startsSearch
 } from './library'
@@ -97,13 +101,14 @@ type OpenDialog =
 interface GameMenu {
   game: Game
   anchor: Anchor
-  step: 'actions' | 'collections' | 'move'
+  step: 'actions' | 'collections' | 'move' | 'automations'
 }
 
 const STEAM_HINT = 'steam-hint'
 const EXTRAS_HINT = 'extras-hint'
 const OVERLAY_WARNING = 'overlay-warning'
 const UNDO = 'Undo'
+const NO_AUTOMATIONS: Automation[] = []
 const CONTROLS = ['players', 'indie', 'vr', 'finished', 'hdr', 'playtime', 'length', 'store', 'install'] as const
 /** Every filter set to something, to see which ones a view turns off. */
 const ALL_SET: Filters = { ...NO_FILTERS, store: 'steam', install: 'installed', finished: 'finished', playtime: 'none', players: 'single', indie: 'indie', vr: 'vr', length: 'short', hdr: 'on' }
@@ -171,6 +176,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   /** The games whose collections turn HDR on. */
   const hdrDefaults = useMemo(() => new Set(collections.flatMap(({ name, hdr }) => (hdr ? [...members.get(name)!] : []))), [collections, members])
   const withHdr = useMemo(() => gamesWithHdr(games, collections, userData, today), [games, collections, userData, today])
+  const automations = snapshot.automations?.list ?? NO_AUTOMATIONS
+  const automationUses = useMemo(() => new Map(automations.map((one): [string, Use] => [one.id, { choices: automationChoices(one, games, collections, userData, today), usual: usualChoices(one, games, collections, userData, today) }])), [automations, games, collections, userData, today])
   const running = useMemo(() => new Set(snapshot.running), [snapshot.running])
   const usesHdr = (id: string) => withHdr.has(id)
   const counts = useMemo(() => countGames(games, userData, today), [games, userData, today])
@@ -267,6 +274,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         event.preventDefault()
         if (page === 'mods' && modsOf) setModsOf(undefined)
         else if (page === 'saves' && savesOf) setSavesOf(undefined)
+        else if (page === 'automations') setPage('settings')
         else leave(() => setPage(undefined))
       } else if (selecting) stopSelecting()
       else if (openId) {
@@ -318,6 +326,25 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const setHdr = (ids: string[], on: boolean) => {
     const edit = planHdr(userData, ids, hdrDefaults, on)
     if (edit.ids.length > 0) void apply(edit, on ? 'set to turn on HDR' : 'set to start without HDR')
+  }
+  const setAutomation = (ids: string[], { id, name }: Automation, on: boolean) => {
+    const { usual } = automationUses.get(id)!
+    const edit = planAutomation(userData, ids, id, (game) => usual.get(game)?.on === true, on)
+    if (edit.ids.length > 0) void apply(edit, on ? `set to run “${name}”` : `set to start without “${name}”`)
+  }
+  const automationsPage = () => leave(() => { setOpenId(undefined); setSelected(undefined); setPage('automations') })
+  const automationItems = (ids: string[]): MenuItem[] => [
+    ...automations.map((one): MenuItem => {
+      const on = ids.every((id) => automationUses.get(one.id)!.choices.get(id)?.on)
+      return { label: `${on ? 'Turn off' : 'Turn on'} “${one.name}”${one.off ? ' (off for now)' : ''}`, icon: on ? 'check' : one.icon, onSelect: () => setAutomation(ids, one, !on) }
+    }),
+    { label: 'Manage automations', icon: 'settings', onSelect: automationsPage }
+  ]
+  /** A default for all games of a collection. A game can still go against it. */
+  const setCollectionAutomation = (target: Collection, id: string, on: boolean) => {
+    const { automations: old = [], ...rest } = target
+    const next = on ? [...old, id] : old.filter((one) => one !== id)
+    return updateCollection(target, { ...rest, ...(next.length > 0 && { automations: next }) })
   }
   /** Whether the rules of a collection match a game, leaving aside exclusions. `leaving`: once it is out of that collection, which can be all that makes it a game. */
   const matching = (target: Collection | undefined, leaving?: string) => {
@@ -548,12 +575,14 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     if (step === 'collections') return collectionItems(ids, offeredFor(ids))
     if (step === 'move' && collection) return moveItems(ids, collection)
     const installed = ids.filter((id) => byId.get(id)?.installed)
+    if (step === 'automations') return automationItems(installed)
     const allHdr = installed.every(usesHdr)
     const noFocus = installed.every((id) => userData[id]?.noFocus)
     const all = (flag: Flag) => ids.every((id) => userData[id]?.[flag] === true)
     const what = many ? `${gameCount(ids.length)} ` : ''
     const added = addedActions(game)
     const emulated = emulatedActions(game)
+    const automate: MenuItem[] = automations.length > 0 && installed.length > 0 ? [{ label: many ? `Automations for ${gameCount(installed.length)}…` : 'Automations…', icon: 'automatic', onSelect: () => setMenu({ game, anchor, step: 'automations' }) }] : []
     const forOne: MenuItem[] = [
       game.installed
         ? { label: isOpen(game) ? 'Close game' : view.kind === 'extras' ? 'Open' : 'Play', icon: isOpen(game) ? 'close' : 'play', onSelect: () => act(game, 'play') }
@@ -564,7 +593,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     const selectOne: MenuItem = { label: 'Select', icon: 'check', onSelect: () => select({ ids: new Set([...(selected?.ids ?? []), game.id]) }) }
     if (view.kind === 'extras') {
       const back: MenuItem = { label: many ? `These ${itemCount(ids.length)} are games` : 'This is a game', icon: 'library', onSelect: () => setIsGame(ids, true) }
-      return many ? [back, hide] : [...forOne, back, hide, selectOne]
+      return many ? [back, ...automate, hide] : [...forOne, back, ...automate, hide, selectOne]
     }
     const shared: MenuItem[] = [
       { label: `Mark ${what}as ${all('finished') ? 'not finished' : 'finished'}`, icon: 'flag', onSelect: () => setFlag(ids, 'finished', !all('finished')) },
@@ -575,6 +604,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       ...(offersFocus(installed)
         ? [{ label: `${noFocus ? 'Use' : 'No'} focus mode for ${many ? gameCount(installed.length) : 'this game'}`, icon: 'hidden' as const, onSelect: () => setFlag(installed, 'noFocus', !noFocus) }]
         : []),
+      ...automate,
       { label: `Add ${what}to collection…`, icon: 'plus', onSelect: () => setMenu({ game, anchor, step: 'collections' }) },
       ...(view.kind === 'hidden' ? [] : [{ label: many ? `Not games: move ${itemCount(ids.length)}` : 'Not a game', icon: 'extras' as const, onSelect: () => setIsGame(ids, false) }]),
       hide
@@ -638,8 +668,10 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         <Saves api={api} snapshot={snapshot} gameId={savesOf} onGame={setSavesOf} onShow={(game) => goTo({ kind: 'library' }, game.id)} onAsk={setSaveAsking} now={now} pending={pending} run={run} />
       ) : page === 'storage' ? (
         <Storage api={api} snapshot={snapshot} now={now} pending={pending} run={run} isOpen={isOpen} onShow={(game) => goTo({ kind: 'library' }, game.id)} onUninstall={(game) => setDialog({ kind: 'uninstall', game })} />
+      ) : page === 'automations' ? (
+        <Automations api={api} snapshot={snapshot} collections={listed} uses={automationUses} now={now} pending={pending} run={run} onGames={(ids, automation, on) => setAutomation(ids, automation, on)} onCollection={(target, id, on) => void setCollectionAutomation(target, id, on)} onShow={(game) => goTo({ kind: 'library' }, game.id)} onBack={() => setPage('settings')} />
       ) : page === 'settings' ? (
-        <Settings onOverlay={() => setPage('overlay')} onEmulators={showEmulators} folds={prefs.folds} onFold={fold} api={api} snapshot={snapshot} pending={pending} now={now} run={run} theme={theme} onUpdate={() => setDialog({ kind: 'update' })} onChangelog={() => setDialog({ kind: 'changelog' })} />
+        <Settings onAutomations={automationsPage} onOverlay={() => setPage('overlay')} onEmulators={showEmulators} folds={prefs.folds} onFold={fold} api={api} snapshot={snapshot} pending={pending} now={now} run={run} theme={theme} onUpdate={() => setDialog({ kind: 'update' })} onChangelog={() => setDialog({ kind: 'changelog' })} />
       ) : (
         <main className="main">
           <Toolbar
@@ -679,6 +711,11 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
               <span title={collection.automatic && describeRules(collection.automatic)}>{collection.automatic ? describeRules(collection.automatic) : 'Filled by hand'}</span>
               <button type="button" className="link" onClick={() => setDialog({ kind: 'edit', collection })}>{collection.automatic ? 'Edit rules' : 'Add rules'}</button>
               {collection.automatic && <button type="button" className="link" onClick={() => setDialog({ kind: 'excluded', collection })}>Excluded games</button>}
+              {automations.length > 0 && (
+                <Menu label="Automations for these games" className="link view-automations" items={automations.map((one): MenuItem => { const on = collection.automations?.includes(one.id) === true; return { label: `${on ? 'Turn off' : 'Turn on'} “${one.name}”`, icon: on ? 'check' : one.icon, onSelect: () => void setCollectionAutomation(collection, one.id, !on) } })}>
+                  Automations{(collection.automations?.length ?? 0) > 0 && `: ${collection.automations!.length}`}
+                </Menu>
+              )}
               <label title="Play turns on HDR for the installed games in this collection. You can choose otherwise for a single game.">
                 HDR for these games
                 <input type="checkbox" role="switch" checked={collection.hdr === true} disabled={pending.has('collections')} onChange={(event) => void updateCollection(collection, { ...collection, hdr: event.target.checked })} />
@@ -745,6 +782,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
                 onUninstall={() => setDialog({ kind: 'uninstall', game: open })}
                 onPrices={open.access === 'gamepass' ? () => setDialog({ kind: 'prices', subject: { title: open.title } }) : undefined}
                 onMods={open.installed && open.store !== 'emulator' ? () => { setModsOf(open.id); setPage('mods') } : undefined}
+                automations={open.installed && snapshot.automations && <AutomationsInDetails state={snapshot.automations} choiceOf={(id) => { const { choices, usual } = automationUses.get(id)!; return { now: choices.get(open.id)!, usual: usual.get(open.id)! } }} onChange={(id, on) => setAutomation([open.id], automations.find((one) => one.id === id)!, on)} onPage={automationsPage} />}
                 saves={<SavesInDetails key={open.id} api={api} state={snapshot.saves} gameId={open.id} title={open.title} now={now} run={run} busy={pending.has('saves') || snapshot.saves?.work !== undefined} onAsk={setSaveAsking} onPage={() => { setSavesOf(open.id); setPage('saves') }} />}
                 onFlag={(flag, on) => setFlag([open.id], flag, on)}
                 onHdr={(on) => setHdr([open.id], on)}
@@ -761,6 +799,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
               all={{ favourite: allSelected('favourite'), finished: allSelected('finished'), hidden: allSelected('hidden'), hdr: selectedInstalled.every(usesHdr) }}
               installed={selectedInstalled.length > 0}
               collections={collectionItems(selectedIds, offeredFor(selectedIds))}
+              automations={automations.length > 0 && selectedInstalled.length > 0 ? automationItems(selectedInstalled) : undefined}
               onFlag={(flag, on) => (flag === 'hdr' ? setHdr(selectedInstalled, on) : setFlag(selectedIds, flag, on))}
               moveTo={collection && moveItems(selectedIds, collection)}
               onRemove={collection && (() => removeFromCollection(selectedIds, collection))}
@@ -774,7 +813,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       {menu && (
         <MenuList
           key={menu.step}
-          label={{ actions: `Actions for ${menu.game.title}`, collections: 'Add to collection', move: 'Move to collection' }[menu.step]}
+          label={{ actions: `Actions for ${menu.game.title}`, collections: 'Add to collection', move: 'Move to collection', automations: 'Automations' }[menu.step]}
           items={gameMenuItems(menu)}
           anchor={menu.anchor}
           onClose={(refocus) => {
@@ -795,6 +834,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
           now={today}
           checkName={(input) => checkCollectionName(input, names, dialog.kind === 'edit' ? dialog.collection.name : undefined)}
           checkHdr={() => api.checkHdr()}
+          automations={automations}
           onSave={(next, keep, excluded) => void (dialog.kind === 'edit'
             ? updateCollection(dialog.collection, next, keep, excludedFrom(dialog.collection.name).filter((id) => !excluded.includes(id)))
             : createCollection(next, [], excluded))}
@@ -893,6 +933,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       )}
       {saveAsking && snapshot.saves && <SaveDialogs api={api} state={snapshot.saves} asking={saveAsking} run={run} onAsk={setSaveAsking} onClose={() => setSaveAsking(undefined)} />}
       <Toasts toasts={toasts} onDismiss={dismiss}>
+        {snapshot.automations?.open.filter(({ asks }) => asks).slice(0, 2).map((game) => <AfterCard key={game.id} game={game} api={api} busy={pending.has('automations')} run={run} />)}
+        {snapshot.automations?.run && <RunPanel now={snapshot.automations.run} api={api} busy={pending.has('automation-answer')} run={run} />}
         {snapshot.hdr?.offAt !== undefined && <HdrCountdown at={snapshot.hdr.offAt} api={api} busy={pending.has('hdr-countdown')} run={run} />}
         {snapshot.hdr?.offSince !== undefined && snapshot.hdr.offSince !== hdrSeen && <HdrIsOff api={api} busy={pending.has('hdr-back')} run={run} onDismiss={() => setHdrSeen(snapshot.hdr?.offSince)} />}
       </Toasts>

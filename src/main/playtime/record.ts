@@ -2,6 +2,14 @@ import type { TrackedGame } from '../hdr/tracking'
 import { isTrackedGame } from '../hdr/record'
 import { isGameId } from '../ids'
 
+/** A game that is open, or about to be. */
+export interface FollowedGame extends TrackedGame {
+  /** Something is to run once it has closed. */
+  watched?: true
+  /** Only watched. Its store gives the hours, or the user does not want them counted. */
+  uncounted?: true
+}
+
 /** What this app counted for one game. */
 export interface CountedTime {
   ms: number
@@ -15,7 +23,7 @@ export interface PlaytimeRecord {
   /** By game id. */
   times: Record<string, CountedTime>
   /** Games that were open when this was saved, so that counting goes on after a restart. */
-  games: TrackedGame[]
+  games: FollowedGame[]
 }
 
 export const emptyPlaytime = (): PlaytimeRecord => ({ times: {}, games: [] })

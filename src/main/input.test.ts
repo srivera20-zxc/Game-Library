@@ -37,6 +37,8 @@ describe('input from the interface', () => {
     expect(readSettingsPatch({ theme: 'system', accent: 'own' })).toEqual({ theme: 'system', accent: 'own' })
     expect(readSettingsPatch({ coverEffect: 'off' })).toEqual({ coverEffect: 'off' })
     expect(readUserDataChange({ hdr: true })).toEqual({ hdr: true })
+    expect(readUserDataChange({ automations: { aaaaaaaaaaaa: true, bbbbbbbbbbbb: null } })).toEqual({ automations: { aaaaaaaaaaaa: true, bbbbbbbbbbbb: null } })
+    expect(readCollection({ name: 'x', automations: ['aaaaaaaaaaaa', 'aaaaaaaaaaaa'] })).toEqual({ name: 'x', automations: ['aaaaaaaaaaaa'] })
     expect(readUserDataChange({ hdr: null, excludeFrom: [' RPG '], includeIn: ['Next'] })).toEqual({ hdr: null, excludeFrom: ['RPG'], includeIn: ['Next'] })
     expect([true, false, null].map((isGame) => readUserDataChange({ isGame }))).toEqual([{ isGame: true }, { isGame: false }, { isGame: null }])
     expect(readSteamApiKey(` ${'aB'.repeat(16)} `)).toBe('aB'.repeat(16))
@@ -82,6 +84,10 @@ describe('input from the interface', () => {
     ['selection above 5,000', () => readGameIds(Array(5001).fill('steam:1'))],
     ['collection field', () => readCollection({ name: 'x', games: [] })],
     ['collection option', () => readCollection({ name: 'x', hdr: 'yes' })],
+    ['automation of a collection', () => readCollection({ name: 'x', automations: ['../x'] })],
+    ['automation of a game', () => readUserDataChange({ automations: { x: true } })],
+    ['switch of an automation', () => readUserDataChange({ automations: { aaaaaaaaaaaa: 'on' } })],
+    ['empty list of automations', () => readUserDataChange({ automations: {} })],
     ['collection list', () => readCollection([])],
     ['rule', () => readCollection({ name: 'x', automatic: { match: 'all', rules: [{ field: 'installed', is: 1 }] } })],
     ['number of rules', () => readCollection({ name: 'x', automatic: { match: 'all', rules: Array(21).fill({ field: 'installed', is: true }) } })],

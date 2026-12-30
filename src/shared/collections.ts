@@ -6,7 +6,7 @@ export type Automatic = NonNullable<Collection['automatic']>
 export type ScopedRules = Automatic & Pick<Collection, 'gamePass'>
 export type RuleField = CollectionRule['field']
 
-export const LIMITS = { rules: 20, name: 60, title: 100, genres: 50, minutes: 10_000_000, bytes: 2 ** 50, days: 36_500 }
+export const LIMITS = { automations: 50, rules: 20, name: 60, title: 100, genres: 50, minutes: 10_000_000, bytes: 2 ** 50, days: 36_500 }
 
 export const PLAY_MODES = ['single', 'multiplayer', 'coop', 'couch'] as const satisfies PlayMode[]
 export const PLAYERS = ['single', 'singleOnly', 'multiplayer', 'coop', 'couch'] as const satisfies (PlayMode | 'singleOnly')[]
@@ -339,11 +339,13 @@ export function parseCollectionName(value: unknown): string | undefined {
 
 export function parseCollection(value: unknown): Collection | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
-  if (!Object.keys(value).every((key) => ['name', 'automatic', 'hdr', 'gamePass'].includes(key))) return undefined
+  if (!Object.keys(value).every((key) => ['name', 'automatic', 'hdr', 'gamePass', 'automations'].includes(key))) return undefined
   const fields = value as Fields
   const name = parseCollectionName(fields.name)
   if (name === undefined || [fields.hdr, fields.gamePass].some((option) => option !== undefined && typeof option !== 'boolean')) return undefined
-  const options = { ...(fields.hdr === true && { hdr: true }), ...(fields.gamePass === true && { gamePass: true }) }
+  const { automations } = fields
+  if (automations !== undefined && !(Array.isArray(automations) && automations.length <= LIMITS.automations && automations.every((id) => typeof id === 'string' && /^[0-9a-f]{12}$/.test(id)))) return undefined
+  const options = { ...(fields.hdr === true && { hdr: true }), ...(fields.gamePass === true && { gamePass: true }), ...(Array.isArray(automations) && automations.length > 0 && { automations: [...new Set(automations as string[])] }) }
   if (fields.automatic === undefined) return { name, ...options }
   const automatic = parseAutomatic(fields.automatic)
   return automatic && { name, automatic, ...options }

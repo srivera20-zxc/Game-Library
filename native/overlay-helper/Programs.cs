@@ -1,5 +1,6 @@
 // What Windows' own list says about a program: when it started, and its file. Asking the list opens no program, which a game's anti-cheat could mind.
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -19,6 +20,16 @@ static class Programs {
 
   /// In milliseconds since 1970.
   static long? Started(uint pid) {
+    One one;
+    return All().TryGetValue(pid, out one) && one.Started > 0 ? (long?)one.Started : null;
+  }
+
+  /// `Started` in milliseconds since 1970, 0 when Windows does not say. `Parent`: the program that started it, which can have ended.
+  public struct One { public uint Pid, Parent; public long Started; }
+
+  /// Empty when Windows does not answer.
+  public static Dictionary<uint, One> All() {
+    var all = new Dictionary<uint, One>();
     int size = 1 << 20;
     for (int i = 0; i < 6; i++) {
       var buffer = Marshal.AllocHGlobal(size);
@@ -27,20 +38,19 @@ static class Programs {
         uint status = NtQuerySystemInformation(5, buffer, size, out needed);
         // The list can grow until the next try.
         if (status == TooSmall) { size = Math.Max(needed, size) + (1 << 18); continue; }
-        if (status != 0) return null;
+        if (status != 0) return all;
         // SYSTEM_PROCESS_INFORMATION for 64 bits.
         for (var at = buffer; ; ) {
-          if (Marshal.ReadInt64(at, 80) == pid) {
-            long time = Marshal.ReadInt64(at, 32);
-            return time > 0 ? (long?)(DateTime.FromFileTimeUtc(time) - new DateTime(1970, 1, 1)).TotalMilliseconds : null;
-          }
+          uint pid = (uint)Marshal.ReadInt64(at, 80);
+          long time = Marshal.ReadInt64(at, 32);
+          all[pid] = new One { Pid = pid, Parent = (uint)Marshal.ReadInt64(at, 88), Started = time > 0 ? (long)(DateTime.FromFileTimeUtc(time) - new DateTime(1970, 1, 1)).TotalMilliseconds : 0 };
           int next = Marshal.ReadInt32(at);
-          if (next == 0) return null;
+          if (next == 0) return all;
           at = IntPtr.Add(at, next);
         }
       } finally { Marshal.FreeHGlobal(buffer); }
     }
-    return null;
+    return all;
   }
 
   public static string File(uint pid) { return WithDrive(Image(pid)); }

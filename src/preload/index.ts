@@ -85,6 +85,13 @@ const api: LibraryApi = {
   addForEmulators: call('addForEmulators'),
   changeEmulators: call('changeEmulators'),
   openEmulatorLink: call('openEmulatorLink'),
+  checkAutomations: call('checkAutomations'),
+  pickAutomationFile: call('pickAutomationFile'),
+  pickAutomationFolder: call('pickAutomationFolder'),
+  saveAutomation: call('saveAutomation'),
+  changeAutomations: call('changeAutomations'),
+  testAutomation: call('testAutomation'),
+  answerAutomation: call('answerAutomation'),
   findSaves: call('findSaves'),
   playDisc: call('playDisc'),
   onSnapshot(listener) {
