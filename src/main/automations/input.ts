@@ -17,14 +17,15 @@ export const readSide = (value: unknown): Side => readOne(value, ['before', 'aft
 export const readRunAnswer = (value: unknown): RunAnswer => readOne(value, ['skip', 'start', 'cancel'] as const)
 
 function readStep(value: unknown, side: Side): StepDraft {
-  const { id, does, file, workFolder, args, window, then, limit, delay, onFail, mayChange } = readFields(value, ['id', 'does', 'file', 'workFolder', 'args', 'window', 'then', 'limit', 'delay', 'onFail', 'mayChange'])
+  const { id, does, file, workFolder, args, window, then, limit, delay, onFail, mayChange, admin } = readFields(value, ['id', 'does', 'file', 'workFolder', 'args', 'window', 'then', 'limit', 'delay', 'onFail', 'mayChange', 'admin'])
   const step = { id: readAutomationId(id), delay: readOne(delay as number, DELAYS as readonly number[]) }
   if (does === 'close' && side === 'after') return { ...step, does }
   if (does !== 'run') throw wrong()
   if (!isArguments(args)) throw new InvalidInput(`A step can have up to ${MOST_ARGUMENTS} arguments with ${LONGEST_ARGUMENTS.toLocaleString('en')} characters in all.`)
+  if (readBoolean(admin) && readBoolean(mayChange)) throw new InvalidInput('A file that may change cannot run as administrator.')
   return {
     ...step, does, args, window: readOne(window, ['hidden', 'minimised', 'normal'] as const), then: readOne(then, side === 'before' ? (['wait', 'go', 'with'] as const) : (['wait', 'go'] as const)),
-    limit: readOne(limit as number, TIME_LIMITS as readonly number[]), onFail: readOne(onFail, ['go', 'stop'] as const), mayChange: readBoolean(mayChange),
+    limit: readOne(limit as number, TIME_LIMITS as readonly number[]), onFail: readOne(onFail, ['go', 'stop'] as const), mayChange: readBoolean(mayChange), admin: readBoolean(admin),
     ...(file !== undefined && { file: readModId(file) }), ...(workFolder !== undefined && { workFolder: workFolder === null ? null : readModId(workFolder) })
   }
 }

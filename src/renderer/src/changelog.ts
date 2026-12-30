@@ -32,6 +32,7 @@ export const CHANGELOG: Release[] = [
       'New: Automations, in Settings under While you play. Let your own programs and scripts run before a game starts and after it closes. Set them up once with a name, and they become a switch for any game, for several games, for a collection or for all games.',
       'An automation can wait for a program to end, open one next to the game, and close again what it opened. While it runs, you can skip a step or start the game at once. The last runs show what worked and what a program said.',
       'You choose each file yourself. If it has changed since, it does not run until you say so, and nothing runs as administrator without the question from Windows.',
+      'A step can run as administrator, if you turn that on for it. Windows asks you each time. The app then cannot see what the program writes, and may not be able to close it.',
       'EA games that you bought on Epic now start through Epic, so the EA app does not keep asking for your password. They show as Epic games, and keep their hours, favourites, collections and HDR.',
       'An open game cannot be started a second time. Its Play button is now Close game. Force quit ends it at once, as Task Manager does.',
       'Now running, above Add game, shows the open game and lets you close it.',

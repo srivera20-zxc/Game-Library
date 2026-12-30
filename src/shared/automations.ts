@@ -45,6 +45,8 @@ interface StepChoices {
   onFail: OnFail
   /** The file updates itself, so the app does not mind when it changes. */
   mayChange?: true
+  /** Windows asks for permission each time. Never together with `mayChange`: a changed file would run with full rights, unchecked. */
+  admin?: true
 }
 
 export interface RunStep extends StepChoices {
@@ -57,6 +59,8 @@ export interface RunStep extends StepChoices {
   /** Missing when it is the folder of the file. */
   workFolder?: string
   problem?: FileProblem
+  /** Programs without administrator rights can change the file, or the program that runs it. */
+  changeable?: true
 }
 
 /** Closes what the steps before the game have started and left open. Only after a game. */
@@ -83,7 +87,7 @@ export interface Automation {
 }
 
 /** A step as the page sends it. Files and folders are tokens from Windows' own dialog. Missing ones stay as they were. */
-export type StepDraft = (Omit<StepChoices, 'mayChange'> & { id: string; does: 'run'; mayChange: boolean; file?: string; /** null: the folder of the file. */ workFolder?: string | null }) | CloseStep
+export type StepDraft = (Omit<StepChoices, 'mayChange' | 'admin'> & { id: string; does: 'run'; mayChange: boolean; admin: boolean; file?: string; /** null: the folder of the file. */ workFolder?: string | null }) | CloseStep
 
 export interface AutomationDraft {
   /** Missing for a new one. */
@@ -116,6 +120,7 @@ export interface StepRun {
   output?: string
   /** The game had closed while the app was not open. */
   afterRestart?: true
+  admin?: true
 }
 
 /** What is running now. */
@@ -133,6 +138,8 @@ export interface Progress {
   /** When its delay is over, or its time limit. */
   until?: number
   waiting?: true
+  /** Windows shows its question about administrator rights. */
+  asking?: true
 }
 
 /** A game with steps that are still to run after it. */
@@ -177,6 +184,7 @@ export interface PickedFile {
   window: StepWindow
   then: StepThen
   problem?: FileProblem
+  changeable?: true
 }
 /** Without `picked`, the user closed the dialog. */
 export type PickedFileResult = { ok: true; picked?: PickedFile } | { ok: false; error: string }

@@ -3,7 +3,7 @@ import type { LibrarySnapshot, Result } from '../../shared/types'
 import { newStepId } from './automations'
 
 /**
- * Sample automations. `mode` is ?automations=: `none`, `run` (before a game), `delay`, `after`, `test`, `ask` (games that the app cannot see),
+ * Sample automations. `mode` is ?automations=: `none`, `run` (before a game), `delay`, `after`, `test`, `asking` (Windows asks for administrator rights), `ask` (games that the app cannot see),
  * `failed` (Play stops), `changed` (files that need attention), `many`, `picks` (which file "Add" gives: ps1, ahk or bad).
  */
 export function mockAutomations(mode: string | null, get: () => LibrarySnapshot, update: (patch: Partial<LibrarySnapshot>) => void, drop: (id: string) => void) {
@@ -20,7 +20,7 @@ export function mockAutomations(mode: string | null, get: () => LibrarySnapshot,
   const samples = (): Automation[] => mode === 'none' ? [] : [
     { id: QUIET, name: 'Fast fans', icon: 'heat', before: [program('fan-profile.bat', { args: ['fast', 'two words'], onFail: 'stop' })], after: [program('fan-profile.bat', { args: ['quiet'] })], all: true },
     { id: MAP, name: 'Map and tracker', icon: 'layers', before: [program('Interactive Map.exe', { folder: 'D:\\Tools\\Interactive Map', then: 'with', delay: DELAYS[4], window: 'minimised' }), program('tracker.ahk', { then: 'go' })], after: [close(2)] },
-    { id: NIGHT, name: 'Pause the backup', icon: 'sync', before: [program('pause-backup.ps1', { args: ['-Minutes', '240'], ...(mode === 'changed' && { problem: 'changed' }) })], after: [program('resume-backup.ps1', mode === 'changed' ? { problem: 'gone' } : {})], outside: true },
+    { id: NIGHT, name: 'Pause the backup', icon: 'sync', before: [program('pause-backup.ps1', { args: ['-Minutes', '240'], admin: true, changeable: true, ...(mode === 'changed' && { problem: 'changed' }) })], after: [program('resume-backup.ps1', mode === 'changed' ? { problem: 'gone' } : {})], outside: true },
     { id: DRIVE, name: 'Wait for the network drive', icon: 'drive', off: true, before: [program('wait-for-drive.cmd', { limit: 120, onFail: 'stop', ...(mode === 'changed' && { problem: 'none', file: '', folder: '' }) })], after: [] },
     ...(mode === 'many' ? Array.from({ length: 14 }, (_, i): Automation => ({ id: id(20 + i), name: `Another one with a name that is long ${i + 1}`, icon: 'puzzle', before: [program(`step ${i + 1}.exe`, { then: 'go' })], after: [close()] })) : [])
   ]
@@ -33,7 +33,7 @@ export function mockAutomations(mode: string | null, get: () => LibrarySnapshot,
     line(140, { game: other, automation: 'Map and tracker', step: 'Interactive Map.exe', result: 'started', code: undefined! }),
     line(141, { game: other, result: 'done', output: 'Profile: fast', ms: 830 }),
     line(1500, { automation: 'Wait for the network drive', step: 'wait-for-drive.cmd', result: 'late', code: undefined!, ms: 120_000, output: 'Waiting for N:\nWaiting for N:\nWaiting for N:' }),
-    line(1520, { automation: 'Pause the backup', step: 'pause-backup.ps1', result: 'failed', code: 1, output: 'pause-backup.ps1 : The backup program is not running.' }),
+    line(1520, { automation: 'Pause the backup', step: 'pause-backup.ps1', result: 'failed', code: undefined!, admin: true, why: 'You said no when Windows asked for permission.' }),
     line(2900, { game: title, side: 'after', ms: 700, afterRestart: true, output: 'Profile: quiet' }),
     line(4400, { game: title, automation: 'Pause the backup', step: 'resume-backup.ps1', side: 'after', result: 'left', code: undefined!, why: 'The file is not there any more.' }),
     line(4500, { game: title, result: 'skipped', code: undefined! })
@@ -43,6 +43,7 @@ export function mockAutomations(mode: string | null, get: () => LibrarySnapshot,
     const base = { game: title, automation: 'Fast fans', icon: 'heat', step: 'fan-profile.bat', number: 1, of: 3, since: Date.now() - 4000, until: Date.now() + 56_000 } as const
     switch (mode) {
       case 'run': return { ...base, purpose: 'play', side: 'before' }
+      case 'asking': return { ...base, purpose: 'play', side: 'before', asking: true, until: undefined! }
       case 'delay': return { ...base, purpose: 'play', side: 'before', waiting: true, until: Date.now() + 9000 }
       case 'after': return { ...base, purpose: 'after', side: 'after', of: 2 }
       case 'test': return { ...base, purpose: 'test', side: 'before', game: undefined!, of: 1 }
@@ -70,7 +71,7 @@ export function mockAutomations(mode: string | null, get: () => LibrarySnapshot,
   }
 
   const picks: PickedFile[] = [
-    { token: '', file: 'set up.bat', folder: 'D:\\Tools\\Scripts', kind: 'batch', window: 'hidden', then: 'wait' },
+    { token: '', file: 'set up.bat', folder: 'D:\\Tools\\Scripts', kind: 'batch', window: 'hidden', then: 'wait', changeable: true },
     { token: '', file: 'Overlay Map.exe', folder: 'C:\\Program Files\\Overlay Map', kind: 'program', window: 'minimised', then: 'go' },
     { token: '', file: 'lights.ps1', folder: 'D:\\Tools\\Scripts', kind: 'powershell', window: 'hidden', then: 'wait' }
   ]
@@ -95,10 +96,10 @@ export function mockAutomations(mode: string | null, get: () => LibrarySnapshot,
       const known = new Map([...(old?.before ?? []), ...(old?.after ?? [])].map((step) => [step.id, step]))
       const steps = (side: 'before' | 'after'): Step[] => draft[side].map((step): Step => {
         if (step.does === 'close') return step
-        const { file, workFolder, mayChange, ...rest } = step
+        const { file, workFolder, mayChange, admin, ...rest } = step
         const before = known.get(step.id)
         const from = file ? files.get(file)! : before?.does === 'run' ? { file: before.file, folder: before.folder } : { file: 'x.bat', folder: 'D:\\' }
-        return { ...rest, file: from.file, folder: from.folder, kind: FILE_KINDS[from.file.split('.').at(-1)!.toLowerCase()]!, ...(workFolder && { workFolder: 'D:\\Tools\\Work folder' }), ...(mayChange && { mayChange }) }
+        return { ...rest, file: from.file, folder: from.folder, kind: FILE_KINDS[from.file.split('.').at(-1)!.toLowerCase()]!, ...(workFolder && { workFolder: 'D:\\Tools\\Work folder' }), ...(mayChange && { mayChange }), ...(admin && { admin }) }
       })
       const next: Automation = { id: old?.id ?? newStepId(), name: draft.name, icon: draft.icon, before: steps('before'), after: steps('after'), ...(old?.all && { all: true as const }), ...(old?.off && { off: true as const }), ...(draft.outside && { outside: true as const }) }
       return list(old ? state.list.map((one) => (one === old ? next : one)) : [...state.list, next])

@@ -39,9 +39,10 @@ export const failChoices = (side: Side): [RunStep['onFail'], string][] => side =
   : [['go', 'Go on with the next step'], ['stop', 'Leave out the rest']]
 
 /** One line about what a step does, next to its file. */
-export function describeStep(step: Pick<RunStep, 'window' | 'then' | 'limit' | 'delay' | 'onFail'>, side: Side): string {
-  const { window, then, limit, delay, onFail } = step
+export function describeStep(step: Pick<RunStep, 'window' | 'then' | 'limit' | 'delay' | 'onFail'> & { admin?: boolean }, side: Side): string {
+  const { window, then, limit, delay, onFail, admin } = step
   return [
+    admin && 'as administrator',
     delay > 0 && `after ${seconds(delay)}`,
     { hidden: 'hidden', minimised: 'minimised', normal: 'in a normal window' }[window],
     { wait: `waits up to ${seconds(limit)}`, go: 'goes on at once', with: 'starts right after the game' }[then],
@@ -51,9 +52,10 @@ export function describeStep(step: Pick<RunStep, 'window' | 'then' | 'limit' | '
 export const describeClose = ({ delay }: CloseStep): string => `Programs that the steps before the game left open${delay > 0 ? `, after ${seconds(delay)}` : ''}`
 
 /** In the editor. Arguments are one line there. */
-export type EditedStep = CloseStep | (Omit<RunStep, 'args' | 'mayChange' | 'workFolder'> & {
+export type EditedStep = CloseStep | (Omit<RunStep, 'args' | 'mayChange' | 'admin' | 'workFolder'> & {
   line: string
   mayChange: boolean
+  admin: boolean
   /** Missing: the folder of the file. */
   workFolder?: string | undefined
   /** From Windows' dialog. Missing: as it was. */
@@ -65,27 +67,28 @@ export type EditedRun = Exclude<EditedStep, CloseStep>
 export const newStepId = (): string => crypto.randomUUID().replaceAll('-', '').slice(0, 12)
 export const editStep = (step: Step): EditedStep => {
   if (step.does === 'close') return step
-  const { args, mayChange, ...rest } = step
-  return { ...rest, line: joinLine(args), mayChange: mayChange === true }
+  const { args, mayChange, admin, ...rest } = step
+  return { ...rest, line: joinLine(args), mayChange: mayChange === true, admin: admin === true }
 }
-export const newRun = ({ token, file, folder, kind, window, then, problem }: PickedFile): EditedRun =>
-  ({ id: newStepId(), does: 'run', file, folder, kind, window, then, fileToken: token, line: '', limit: USUAL_LIMIT, delay: 0, onFail: 'go', mayChange: false, ...(problem && { problem }) })
-/** Another file for a step keeps its choices. A working folder of its own stays too. */
-export const withFile = ({ problem: _, ...step }: EditedRun, { token, file, folder, kind, problem }: PickedFile): EditedRun => ({ ...step, fileToken: token, file, folder, kind, ...(problem && { problem }) })
+export const newRun = ({ token, file, folder, kind, window, then, problem, changeable }: PickedFile): EditedRun =>
+  ({ id: newStepId(), does: 'run', file, folder, kind, window, then, fileToken: token, line: '', limit: USUAL_LIMIT, delay: 0, onFail: 'go', mayChange: false, admin: false, ...(problem && { problem }), ...(changeable && { changeable }) })
+/** Another file for a step keeps its choices, and a working folder of its own. Administrator rights were for that one file only. */
+export const withFile = ({ problem: _, changeable: __, ...step }: EditedRun, { token, file, folder, kind, problem, changeable }: PickedFile): EditedRun =>
+  ({ ...step, fileToken: token, file, folder, kind, admin: step.admin && step.file === file && step.folder === folder, ...(problem && { problem }), ...(changeable && { changeable }) })
 
 /** undefined when a quotation mark in the arguments is not closed. */
 export function draftStep(step: EditedStep): StepDraft | undefined {
   if (step.does === 'close') return step
   const args = splitLine(step.line)
   if (!args) return undefined
-  const { id, does, window, then, limit, delay, onFail, mayChange, fileToken, folderToken } = step
-  return { id, does, args, window, then, limit, delay, onFail, mayChange, ...(fileToken && { file: fileToken }), ...(folderToken !== undefined && { workFolder: folderToken }) }
+  const { id, does, window, then, limit, delay, onFail, mayChange, admin, fileToken, folderToken } = step
+  return { id, does, args, window, then, limit, delay, onFail, mayChange, admin, ...(fileToken && { file: fileToken }), ...(folderToken !== undefined && { workFolder: folderToken }) }
 }
 
 export const kindName = ({ kind }: Pick<RunStep, 'kind'>): string => KIND_NAMES[kind]
 
 /** The steps of a side in one line. */
-export const stepsLine = (steps: Step[]): string => steps.map((step) => (step.does === 'close' ? 'close what was started' : stepName(step) || 'a step without a file')).join(', ')
+export const stepsLine = (steps: Step[]): string => steps.map((step) => (step.does === 'close' ? 'close what was started' : `${stepName(step) || 'a step without a file'}${step.admin ? ' (as administrator)' : ''}`)).join(', ')
 
 const count = (n: number, what: string): string => `${n.toLocaleString('en')} ${what}${n === 1 ? '' : 's'}`
 

@@ -8,7 +8,7 @@ import type { Opened } from './start'
 
 /** What the app has saved about automations. Paths in here are run, so whatever does not fit is left out, and the automation is then off. The rest stays. */
 
-export interface SavedRun extends Omit<RunStep, 'file' | 'folder' | 'kind' | 'problem'> {
+export interface SavedRun extends Omit<RunStep, 'file' | 'folder' | 'kind' | 'problem' | 'changeable'> {
   /** Missing after an import, until the user chooses it. `name`: what it was called on the other PC. */
   path?: string
   print?: Fingerprint
@@ -20,6 +20,8 @@ export type SavedAutomation = Omit<Automation, 'before' | 'after'> & { before: S
 /** A program that a step has started and left open. */
 export interface LeftOpen extends Opened {
   automation: string
+  /** The file of its step, when that runs as administrator. */
+  admin?: string
 }
 
 /** A game that was started with automations, and whose steps after it have not run yet. */
@@ -69,7 +71,7 @@ const readPrint = (raw: unknown): Fingerprint | undefined => {
 
 /** `side`: some choices make sense only before a game. */
 export function readStep(raw: unknown, side: 'before' | 'after'): SavedStep | undefined {
-  const { id, does, path, print, name, args, workFolder, window, then, limit, delay, onFail, mayChange } = asObject(raw)
+  const { id, does, path, print, name, args, workFolder, window, then, limit, delay, onFail, mayChange, admin } = asObject(raw)
   if (!isAutomationId(id)) return undefined
   if (does === 'close') return side === 'after' ? { id, does, delay: oneOf(delay, DELAYS, 0) } : undefined
   if (does !== 'run' || !isArguments(args)) return undefined
@@ -78,7 +80,8 @@ export function readStep(raw: unknown, side: 'before' | 'after'): SavedStep | un
   return given<SavedRun>({
     id, does, ...(isStepFile(path) && { path, print: known }), ...(isText(name, 200) && { name }), args, ...(isFolder(workFolder) && { workFolder }),
     window: oneOf(window, ['hidden', 'minimised', 'normal'], 'hidden'), then: oneOf(then, side === 'before' ? ['wait', 'go', 'with'] : ['wait', 'go'], 'wait'),
-    limit: oneOf(limit, TIME_LIMITS, USUAL_LIMIT), delay: oneOf(delay, DELAYS, 0), onFail: oneOf(onFail, ['go', 'stop'], 'go'), ...(mayChange === true && { mayChange })
+    limit: oneOf(limit, TIME_LIMITS, USUAL_LIMIT), delay: oneOf(delay, DELAYS, 0), onFail: oneOf(onFail, ['go', 'stop'], 'go'), ...(mayChange === true && { mayChange }),
+    ...(admin === true && mayChange !== true && { admin })
   })
 }
 
@@ -107,15 +110,15 @@ export function parseAutomations(raw: unknown): SavedAutomations | undefined {
       if (!isGameId(game) || !isText(title, 500) || asCount(at) === undefined || due.length === 0) return undefined
       return {
         game, title, ...(isFolder(folder) && { folder }), at: at as number, automations: due, begun: list(begun).filter(isAutomationId),
-        programs: listOf(programs, ({ pid, at: since, automation }): LeftOpen | undefined => (asCount(pid) && asCount(since) && isKnown(automation) ? { pid: pid as number, at: since as number, automation } : undefined)),
+        programs: listOf(programs, ({ pid, at: since, automation, admin }): LeftOpen | undefined => (asCount(pid) && asCount(since) && isKnown(automation) ? { pid: pid as number, at: since as number, automation, ...(isText(admin, 300) && { admin }) } : undefined)),
         ...(closing === true && { closing }), ...(unseen === true && { unseen }), ...(old === true && { old }), ...(outside === true && { outside })
       }
     }),
-    log: listOf(saved.log, ({ id, at, ms, automation, step, side, game, result, code, why, output, afterRestart }): StepRun | undefined =>
+    log: listOf(saved.log, ({ id, at, ms, automation, step, side, game, result, code, why, output, afterRestart, admin }): StepRun | undefined =>
       isAutomationId(id) && asCount(at) !== undefined && asCount(ms) !== undefined && isText(automation, MOST_NAME) && (side === 'before' || side === 'after') && RESULTS.includes(result as StepResult)
         ? given<StepRun>({
             id, at: at as number, ms: ms as number, automation, ...(isText(step, 300) && { step }), side, ...(isText(game, 500) && { game }), result: result as StepResult,
-            ...(typeof code === 'number' && Number.isInteger(code) && { code }), ...(isText(why, 500) && { why }), ...(isText(output, 3000) && { output }), ...(afterRestart === true && { afterRestart })
+            ...(typeof code === 'number' && Number.isInteger(code) && { code }), ...(isText(why, 500) && { why }), ...(isText(output, 3000) && { output }), ...(afterRestart === true && { afterRestart }), ...(admin === true && { admin })
           })
         : undefined
     ).slice(0, MOST_LOG)

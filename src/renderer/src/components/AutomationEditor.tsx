@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { AUTOMATION_ICONS, FILE_KINDS, LONGEST_ARGUMENTS, MOST_NAME, MOST_STEPS, PLACEHOLDERS, type Automation, type AutomationDraft, type AutomationIcon, type AutomationsApi, type PickedFile, type Side } from '../../../shared/automations'
 import { delayChoices, describeClose, describeStep, draftStep, editStep, failChoices, kindName, limitChoices, newRun, newStepId, PROBLEMS, thenChoices, WINDOWS, withFile, type EditedRun, type EditedStep } from '../automations'
 import { useOrder } from '../order'
+import { AdminBadge } from './AutomationParts'
 import { Dialog } from './Dialog'
 import { Icon } from './Icon'
 import { Popover } from './Popup'
@@ -132,7 +133,7 @@ function Steps({ side, steps, onChange, onPick, onPickFolder, staysOpen, busy }:
                 <div className="auto-step-head">
                   {steps.length > 1 && <button type="button" className="ov-grip" aria-label={`Move ${name}, place ${at + 1} of ${steps.length}. Use the up and down arrows.`} title="Drag to change the order" {...handle(step.id, at)}><Icon name="list" /></button>}
                   <span className="mod-words">
-                    <strong title={step.does === 'run' ? `${step.folder}\\${step.file}` : undefined}>{name}</strong>
+                    <span className="auto-step-title"><strong title={step.does === 'run' ? `${step.folder}\\${step.file}` : undefined}>{name}</strong>{step.does === 'run' && step.admin && <AdminBadge />}</span>
                     <span className="muted">{step.does === 'close' ? describeClose(step) : describeStep(step, side)}</span>
                     {step.does === 'run' && step.line.trim() && <code title={step.line}>{step.line}</code>}
                   </span>
@@ -182,6 +183,9 @@ const LANGUAGE: Partial<Record<EditedRun['kind'], string>> = {
   script: 'It runs with the script host of Windows.'
 }
 
+/** What the question of Windows says instead of the file. */
+const HOSTS: Partial<Record<EditedRun['kind'], string>> = { batch: 'Windows Command Processor', powershell: 'Windows PowerShell', script: 'Microsoft Console Based Script Host', autohotkey: 'AutoHotkey', python: 'Python' }
+
 function RunOptions({ step, side, busy, onChange, onFile, onFolder }: OptionsProps) {
   const waits = step.then === 'wait'
   return (
@@ -207,10 +211,23 @@ function RunOptions({ step, side, busy, onChange, onFile, onFolder }: OptionsPro
         <label className="field">Its window<Choice value={step.window} options={Object.entries(WINDOWS) as [EditedRun['window'], string][]} onChange={(window) => onChange({ window })} /></label>
         <label className="field">Wait before it<Choice value={step.delay} options={delayChoices(step.delay)} onChange={(delay) => onChange({ delay })} /></label>
         {step.then !== 'with' && <label className="field">If it does not work<Choice value={step.onFail} options={failChoices(side)} onChange={(onFail) => onChange({ onFail })} /></label>}
-        <label className="check auto-wide"><input type="checkbox" checked={step.mayChange} onChange={(event) => onChange({ mayChange: event.target.checked })} /><span>This file may change, for example when it updates itself</span></label>
+        <div className="auto-wide auto-hints">
+          <label className="check"><input type="checkbox" checked={step.mayChange} disabled={step.admin} aria-describedby={step.admin ? `both-${step.id}` : undefined} onChange={(event) => onChange({ mayChange: event.target.checked })} /><span>This file may change, for example when it updates itself</span></label>
+          <label className="check"><input type="checkbox" checked={step.admin} disabled={step.mayChange} aria-describedby={`admin-${step.id}`} onChange={(event) => onChange({ admin: event.target.checked })} /><span>Run as administrator</span></label>
+          <p id={`admin-${step.id}`} className="muted">Windows asks you each time. Choose it only for a file that you trust, because it can then change everything on this PC.{step.mayChange && ' It is not possible for a file that may change: whatever that file has become would run with full rights, unchecked.'}</p>
+          {step.admin && (
+            <>
+              <p id={`both-${step.id}`} className="muted">The file cannot be one that may change, because whatever it has become would run with full rights, unchecked.</p>
+              {step.changeable && <p className="mod-share"><Icon name="warning" /><span>Other programs can change this file{step.kind === 'program' ? '' : ', or the program that runs it,'} without asking you. The app does not run the file after a change, but it cannot check what the file uses. A folder such as Program Files is safer.</span></p>}
+              <p className="muted">The app cannot keep what it writes. Windows may not let the app end it, so it can stay open after its time limit, when you skip it, and after “Close what was started”.</p>
+              {HOSTS[step.kind] && <p className="muted">The question names “{HOSTS[step.kind]}”, which runs the file, and not the file itself.</p>}
+              {step.then === 'with' && <p className="muted">The question comes while the game opens, and can cover it.</p>}
+            </>
+          )}
+        </div>
         <div className="muted auto-wide auto-hints">
           {LANGUAGE[step.kind] && <p>{LANGUAGE[step.kind]}</p>}
-          <p>If it needs administrator rights, Windows asks you each time, before the game. The app never gives them by itself.</p>
+          {!step.admin && <p>If it asks for administrator rights by itself, Windows asks you each time too.</p>}
         </div>
       </div>
     </details>

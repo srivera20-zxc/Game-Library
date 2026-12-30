@@ -10,7 +10,7 @@ const game = (id: string, title = id): Game => ({ id, store: 'steam', storeGameI
 
 describe('a step in the editor', () => {
   it('goes back as it was when nothing changed, without its file', () => {
-    expect(draftStep(editStep({ ...step, workFolder: 'D:\\x', mayChange: true }))).toEqual({ id: step.id, does: 'run', args: step.args, window: 'hidden', then: 'wait', limit: 60, delay: 0, onFail: 'go', mayChange: true })
+    expect(draftStep(editStep({ ...step, workFolder: 'D:\\x', mayChange: true }))).toEqual({ id: step.id, does: 'run', args: step.args, window: 'hidden', then: 'wait', limit: 60, delay: 0, onFail: 'go', mayChange: true, admin: false })
     expect(draftStep({ ...(editStep(step) as EditedRun), folderToken: null })).toMatchObject({ workFolder: null })
     expect(draftStep({ ...(editStep(step) as EditedRun), line: 'say "hello' })).toBeUndefined()
   })
@@ -20,7 +20,16 @@ describe('a step in the editor', () => {
     expect(draftStep(withFile(editStep({ ...step, problem: 'gone' }) as EditedRun, picked))).toMatchObject({ id: step.id, file: 'cccccccccccc', args: step.args, window: 'hidden' })
     expect(withFile(editStep({ ...step, problem: 'gone' }) as EditedRun, picked).problem).toBeUndefined()
   })
+  it('keeps administrator rights only for the same file', () => {
+    const admin = editStep({ ...step, admin: true }) as EditedRun
+    expect(draftStep(admin)).toMatchObject({ admin: true, mayChange: false })
+    const picked = { token: 'cccccccccccc', file: 'a.bat', folder: 'C:\\Tools', kind: 'batch' as const, window: 'hidden' as const, then: 'wait' as const }
+    expect(withFile(admin, picked).admin).toBe(true)
+    expect(withFile(admin, { ...picked, folder: 'D:\\' }).admin).toBe(false)
+    expect(newRun(picked).admin).toBe(false)
+  })
   it('says what it does', () => {
+    expect(describeStep({ ...step, admin: true }, 'before')).toBe('As administrator · hidden · waits up to 1 min')
     expect(describeStep(step, 'before')).toBe('Hidden · waits up to 1 min')
     expect(describeStep({ ...step, delay: 5, then: 'go', window: 'normal', onFail: 'stop' }, 'before')).toBe('After 5 s · in a normal window · goes on at once · no game if it fails')
   })

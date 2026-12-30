@@ -64,6 +64,19 @@
 .auto-file .button, .auto-file .link { flex: none; }
 .auto-stays { align-self: end; padding-bottom: var(--space-1); font-size: var(--small); }
 .auto-hints { display: grid; gap: var(--space-2); font-size: var(--small); }
+.auto-hints p { margin: 0; }
+.auto-hints .check { font-size: var(--body); }
+.auto-hints .check:has(:disabled) { color: var(--muted); }
+.auto-hints .check + p { margin-top: calc(-1 * var(--space-1)); }
+.auto-hints .mod-share { align-items: flex-start; }
+.auto-hints .mod-share .icon { margin-top: 2px; }
+.auto-admin { display: inline-flex; align-items: center; gap: 3px; vertical-align: bottom; font-weight: 400; }
+.auto-admin .icon, .auto-shield .icon { width: 12px; height: 12px; color: var(--warn); }
+.auto-shield { margin-right: 3px; }
+.auto-shield .icon { display: inline; vertical-align: -1px; }
+.auto-step-title { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.auto-step-title strong { overflow: hidden; text-overflow: ellipsis; }
+.auto-step-title .badge { flex: none; background: var(--hover); }
 
 /* The games of one automation. */
 .dialog.wide:has(.auto-games) { width: min(680px, 94vw); }
