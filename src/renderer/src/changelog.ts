@@ -11,7 +11,7 @@ export const CHANGELOG: Release[] = [
       'EA games that you bought on Epic now start through Epic, so the EA app does not keep asking for your password. They show as Epic games, and keep their hours, favourites, collections and HDR.',
       'An open game cannot be started a second time. Its Play button is now Close game. Force quit ends it at once, as Task Manager does.',
       'Now running, above Add game, shows the open game and lets you close it.',
-      'After a game closes, a 10-second countdown lets you keep HDR on, or turn it off at once. It shows while the window is open. Otherwise HDR turns off right away, as before.',
+      'After a game closes, a 3-second countdown lets you keep HDR on, or turn it off at once. It shows while the window is open. Otherwise HDR turns off right away, as before. Missed it? For a minute, one button turns HDR back on.',
       'Covers keep their size when you open a game, if they fit next to its details.',
       'Fix: search did not find titles such as S.T.A.L.K.E.R. when you typed them without the dots.',
       'Fix: HDR stayed off when Steam counted a launcher or tool as an open game, such as the EA app started from Steam. The app now follows the game itself.'

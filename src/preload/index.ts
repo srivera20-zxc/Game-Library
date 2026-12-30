@@ -25,6 +25,7 @@ const api: LibraryApi = {
   deleteCollection: call('deleteCollection'),
   checkHdr: call('checkHdr'),
   answerHdr: call('answerHdr'),
+  turnHdrBackOn: call('turnHdrBackOn'),
   updateSettings: call('updateSettings'),
   clearPlaytime: call('clearPlaytime'),
   setStartWithWindows: call('setStartWithWindows'),

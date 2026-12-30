@@ -69,6 +69,7 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
   )
   handle('deleteCollection', async (name) => library.deleteCollection(readCollectionName(name)))
   handle('checkHdr', async () => library.checkHdr())
+  handle('turnHdrBackOn', async () => library.turnHdrBackOn())
   handle('answerHdr', async (keep) => library.answerHdr(readBoolean(keep)))
   handle('updateSettings', async (patch) => library.updateSettings(readSettingsPatch(patch)))
   handle('clearPlaytime', async () => library.clearPlaytime())

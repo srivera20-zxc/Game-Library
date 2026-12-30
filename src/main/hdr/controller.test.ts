@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { COUNTDOWN_MS, HdrController, NOTES } from './controller'
+import { COUNTDOWN_MS, HdrController, NOTES, OFFER_MS } from './controller'
 import type { GameFiles } from './game-files'
 import { HelperGone, Refused, type Display, type HdrMode, type Helper, type Process } from './helper'
 import { parseHdrRecord, type HdrRecord } from './record'
@@ -184,7 +184,7 @@ describe('HdrController', () => {
     await pass(MINUTE)
     expect(pc.switches).toEqual(['tv on', 'tv off'])
     expect(pc.saved).toBeNull()
-    expect(hdr.getState()).toEqual({ mainDisplay: 'off', turnedOn: false })
+    expect(hdr.getState()).toEqual({ mainDisplay: 'off', turnedOn: false, offSince: expect.any(Number) })
   })
 
   it('has no helper open when the launcher starts or while the game runs', async () => {
@@ -203,7 +203,7 @@ describe('HdrController', () => {
       pc.seen = true
       const hdr = pc.start()
       pc.stop(await playLong(hdr, id))
-      for (let i = 0; i < 60 && hdr.getState().offAt === undefined; i++) await pass(500)
+      for (let i = 0; i < 60 && hdr.getState().offAt === undefined; i++) await pass(100)
       expect(hdr.getState().offAt! - Date.now()).toBeGreaterThan(COUNTDOWN_MS - SECOND)
       expect(pc.switches).toEqual(['tv on'])
       return hdr
@@ -211,12 +211,57 @@ describe('HdrController', () => {
 
     it('turns HDR off when nobody answers', async () => {
       const hdr = await closed()
-      await pass(COUNTDOWN_MS - 2 * SECOND)
+      await pass(COUNTDOWN_MS - SECOND)
       expect(pc.switches).toEqual(['tv on'])
-      await pass(4 * SECOND)
+      await pass(2 * SECOND)
       expect(pc.switches).toEqual(['tv on', 'tv off'])
-      expect(hdr.getState()).toEqual({ mainDisplay: 'off', turnedOn: false })
+      expect(hdr.getState()).toEqual({ mainDisplay: 'off', turnedOn: false, offSince: expect.any(Number) })
       expect(await settle(hdr.answer(true))).toMatchObject({ ok: false })
+    })
+
+    it('starts within 3 seconds of the close, so HDR is off within 7', async () => {
+      pc.seen = true
+      const hdr = pc.start()
+      pc.stop(await playLong(hdr, 'a'))
+      await pass(3.1 * SECOND)
+      expect(hdr.getState().offAt).toBeDefined()
+      await pass(3.9 * SECOND)
+      expect(pc.switches).toEqual(['tv on', 'tv off'])
+    })
+
+    it.each([0.5, 1.5, 2.8])('stops when the game opens again after %s seconds', async (after) => {
+      const hdr = await closed()
+      await pass(after * SECOND)
+      const pid = pc.run('a')
+      await pass(5 * MINUTE)
+      expect(pc.switches).toEqual(['tv on'])
+      expect(hdr.getState()).toEqual({ mainDisplay: 'on', turnedOn: true })
+      pc.stop(pid)
+      await pass(MINUTE)
+      expect(pc.switches).toEqual(['tv on', 'tv off'])
+    })
+
+    it('says nothing yet after a run so short that it may be a launcher', async () => {
+      pc.seen = true
+      const hdr = pc.start()
+      pc.stop(await play(hdr, 'a'))
+      await pass(20 * SECOND)
+      expect(hdr.getState().offAt).toBeUndefined()
+      await pass(20 * SECOND)
+      expect(pc.switches).toEqual(['tv on', 'tv off'])
+    })
+
+    it('waits for the other game that is still open', async () => {
+      pc.seen = true
+      const hdr = pc.start()
+      const first = await playLong(hdr, 'a')
+      const second = await playLong(hdr, 'b')
+      pc.stop(first)
+      await pass(MINUTE)
+      expect(hdr.getState().offAt).toBeUndefined()
+      pc.stop(second)
+      await pass(8 * SECOND)
+      expect(pc.switches).toEqual(['tv on', 'tv off'])
     })
 
     it('keeps HDR on for good when told to', async () => {
@@ -276,6 +321,60 @@ describe('HdrController', () => {
       pc.stop(await play(hdr, 'a'))
       await pass(MINUTE)
       expect(hdr.getState()).toEqual({ mainDisplay: 'on', turnedOn: false })
+    })
+  })
+
+  describe('the offer to turn HDR back on', () => {
+    async function off(): Promise<HdrController> {
+      const hdr = pc.start()
+      pc.stop(await playLong(hdr, 'a'))
+      for (let i = 0; i < 60 && hdr.getState().offSince === undefined; i++) await pass(500)
+      expect(pc.switches).toEqual(['tv on', 'tv off'])
+      return hdr
+    }
+
+    it('turns HDR on for good', async () => {
+      const hdr = await off()
+      await pass(20 * SECOND)
+      expect(await settle(hdr.turnBackOn())).toEqual({ ok: true })
+      await pass(10 * MINUTE)
+      expect(pc.switches).toEqual(['tv on', 'tv off', 'tv on'])
+      expect(hdr.getState()).toEqual({ mainDisplay: 'on', turnedOn: false })
+      expect(pc.saved).toBeNull()
+    })
+
+    it('ends after a minute, at the next game, and when the user turns HDR on', async () => {
+      const hdr = await off()
+      await pass(OFFER_MS)
+      expect(hdr.getState().offSince).toBeUndefined()
+      expect(await settle(hdr.turnBackOn())).toMatchObject({ ok: false })
+      pc.switches = []
+      const next = await off()
+      pc.change('tv', 'on')
+      await pass(3 * SECOND)
+      expect(next.getState().offSince).toBeUndefined()
+      pc.display('tv').hdr = 'off'
+      pc.switches = []
+      const last = await off()
+      await settle(last.beforeLaunch(game('b'), true))
+      expect(last.getState().offSince).toBeUndefined()
+    })
+
+    it('says so when Windows refuses, and can be tried again', async () => {
+      const hdr = await off()
+      pc.refuses = true
+      expect(await settle(hdr.turnBackOn())).toEqual({ ok: false, error: NOTES.failed })
+      pc.refuses = false
+      expect(await settle(hdr.turnBackOn())).toEqual({ ok: true })
+    })
+
+    it('is not made to someone who has just turned HDR off', async () => {
+      pc.seen = true
+      const hdr = pc.start()
+      pc.stop(await playLong(hdr, 'a'))
+      for (let i = 0; i < 60 && hdr.getState().offAt === undefined; i++) await pass(100)
+      await settle(hdr.answer(false))
+      expect(hdr.getState()).toEqual({ mainDisplay: 'off', turnedOn: false })
     })
   })
 

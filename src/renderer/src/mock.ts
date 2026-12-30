@@ -1,6 +1,6 @@
 /**
  * Stand-in for the main process, for running the interface in an ordinary browser.
- * Development only. Try ?state=first-run|empty|loading|error|notice, ?hdr=on|off|closing|unsupported|unavailable|problem, ?games=2000, ?collections=30, ?sources=fallback|closed|setting|missing|hwinfo|denied|sign-out|failed, ?overlay=none|one|two|starting|waiting|absent|doubtful|closed|refused|restart|fixed|still|lost, and ?invented for no real titles.
+ * Development only. Try ?state=first-run|empty|loading|error|notice, ?hdr=on|off|closing|ended|unsupported|unavailable|problem, ?games=2000, ?collections=30, ?sources=fallback|closed|setting|missing|hwinfo|denied|sign-out|failed, ?overlay=none|one|two|starting|waiting|absent|doubtful|closed|refused|restart|fixed|still|lost, and ?invented for no real titles.
  */
 import { TRAILER_HOST } from '../../shared/trailers'
 import { CLIPS } from './mock-clips'
@@ -120,7 +120,8 @@ const manyCollections = (count: number): Collection[] =>
   }))
 
 function mockHdr(value: string | null): HdrState {
-  if (value === 'closing') return { mainDisplay: 'on', turnedOn: true, offAt: Date.now() + 10_000 }
+  if (value === 'ended') return { mainDisplay: 'off', turnedOn: false, offSince: Date.now() }
+  if (value === 'closing') return { mainDisplay: 'on', turnedOn: true, offAt: Date.now() + 3_000 }
   if (value === 'problem') return { mainDisplay: 'on', turnedOn: true, problem: 'HDR could not be turned off after the last game. You can turn it off in Windows display settings.' }
   return { mainDisplay: value === 'on' || value === 'unsupported' || value === 'unavailable' ? value : 'off', turnedOn: false }
 }
@@ -316,6 +317,10 @@ export function createMock(): LibraryApi {
     createCollection: async (collection) => (collection.hdr && noHdr) || change(createCollection(mine, collection)),
     updateCollection: async (name, collection) => (collection.hdr && !mine.collections.find((other) => other.name === name)?.hdr && noHdr) || change(updateCollection(mine, name, collection)),
     checkHdr: async () => noHdr || OK,
+    async turnHdrBackOn() {
+      update({ hdr: { mainDisplay: 'on', turnedOn: false } })
+      return OK
+    },
     async answerHdr(keep) {
       update({ hdr: { mainDisplay: keep ? 'on' : 'off', turnedOn: false } })
       return OK

@@ -21,7 +21,7 @@ import { RandomGame } from './components/RandomGame'
 import { SelectionBar } from './components/SelectionBar'
 import { Settings } from './components/Settings'
 import { Sidebar, viewTitle } from './components/Sidebar'
-import { HdrCountdown } from './components/HdrCountdown'
+import { HdrCountdown, HdrIsOff } from './components/HdrCountdown'
 import { FirstRun, Loading, Notices, State, Toasts, type Notice } from './components/States'
 import { Toolbar } from './components/Toolbar'
 import { gameCount, itemCount, STORES } from './format'
@@ -112,6 +112,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const { toasts, dismiss, pending, run } = useRequests()
   const [prefs, setPrefs] = useState(loadPrefs)
   const [search, setSearch] = useState('')
+  /** The offer to turn HDR on again that the user closed. */
+  const [hdrSeen, setHdrSeen] = useState<number>()
   const [openId, setOpenId] = useState<string>()
   const [selected, setSelected] = useState<Selection>()
   const [menu, setMenu] = useState<GameMenu>()
@@ -806,6 +808,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       )}
       <Toasts toasts={toasts} onDismiss={dismiss}>
         {snapshot.hdr?.offAt !== undefined && <HdrCountdown at={snapshot.hdr.offAt} api={api} busy={pending.has('hdr-countdown')} run={run} />}
+        {snapshot.hdr?.offSince !== undefined && snapshot.hdr.offSince !== hdrSeen && <HdrIsOff api={api} busy={pending.has('hdr-back')} run={run} onDismiss={() => setHdrSeen(snapshot.hdr?.offSince)} />}
       </Toasts>
       {snapshot.gamepad && snapshot.settings.controller !== false && <Controller />}
     </div>

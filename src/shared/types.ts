@@ -242,6 +242,8 @@ export interface HdrState {
   turnedOn: boolean
   /** The last game has closed, and HDR turns off then, in milliseconds since 1970. See `answerHdr`. */
   offAt?: number
+  /** It turned off then after a game, and `turnHdrBackOn` still works. */
+  offSince?: number
   /** Set when turning HDR off failed. */
   problem?: string
 }
@@ -365,6 +367,8 @@ export interface LibraryApi {
   checkHdr(): Promise<Result>
   /** While HDR is about to turn off after a game: keeps it on, or turns it off at once. */
   answerHdr(keep: boolean): Promise<Result>
+  /** For a minute after HDR has turned off after a game. */
+  turnHdrBackOn(): Promise<Result>
   updateSettings(patch: Partial<Settings>): Promise<Result>
   /** Deletes everything that this app counted itself. */
   clearPlaytime(): Promise<Result>

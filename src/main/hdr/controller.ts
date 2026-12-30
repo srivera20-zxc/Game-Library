@@ -39,8 +39,10 @@ export const NOTES = {
   notTurnedOff: 'HDR could not be turned off after the last game. You can turn it off in Windows display settings.'
 } as const
 
-/** Enough to look at the app after a game and press a button. */
-export const COUNTDOWN_MS = 10_000
+/** As long as a game has to be gone to count as closed, so the countdown takes the place of that wait. */
+export const COUNTDOWN_MS = QUICK.closed
+/** How long the app offers to turn HDR on again. */
+export const OFFER_MS = 60_000
 const TURN_ON_LIMIT_MS = 3_000
 const HELPER_LIMIT_MS = 5_000
 const CONFIRM_EVERY_MS = 100
@@ -93,9 +95,12 @@ export class HdrController {
   private steamClosedAt = 0
   private queue: Promise<unknown> = Promise.resolve()
   private pollTimer?: NodeJS.Timeout
-  /** The games have closed, and HDR turns off at this time unless the user keeps it. */
+  /** No game is open any more, and HDR turns off at this time unless the user keeps it. */
   private offAt?: number
   private offTimer?: NodeJS.Timeout
+  /** Turned off after a game, and offered to turn on again. `since`: when. */
+  private offer?: { since: number; displays: string[] }
+  private offerTimer?: NodeJS.Timeout
   private screenTimer?: NodeJS.Timeout
   /** Apart from screenTimer, because a display change starts that one again. Windows reports one at almost every start. */
   private resumeTimer?: NodeJS.Timeout
@@ -127,7 +132,7 @@ export class HdrController {
   getState(): HdrState {
     const main = this.options.screen.main()
     const mainDisplay = main.hdr ? 'on' : main.id === this.unsupported ? 'unsupported' : this.unavailable ? 'unavailable' : 'off'
-    return { mainDisplay, turnedOn: this.displays.length > 0, ...(this.offAt !== undefined && { offAt: this.offAt }), ...(this.problem && { problem: this.problem }) }
+    return { mainDisplay, turnedOn: this.displays.length > 0, ...(this.offAt !== undefined && { offAt: this.offAt }), ...(this.offer && { offSince: this.offer.since }), ...(this.problem && { problem: this.problem }) }
   }
 
   /** The user's answer to the countdown. Without one, HDR turns off when it ends. */
@@ -135,9 +140,40 @@ export class HdrController {
     return this.inTurn(async (): Promise<Result> => {
       if (this.offAt === undefined) return keep ? { ok: false, error: 'HDR has already been turned off.' } : { ok: true }
       if (keep) await this.release([])
-      else await this.turnOff(false)
+      else {
+        await this.turnOff(false)
+        // They have just chosen this.
+        this.endOffer()
+      }
       return this.problem ? { ok: false, error: this.problem } : { ok: true }
     })
+  }
+
+  /** After a game. From then on HDR belongs to the user, so nothing turns it off again. */
+  turnBackOn(): Promise<Result> {
+    return this.inTurn(async (): Promise<Result> => {
+      const { offer } = this
+      if (!offer || this.closed) return { ok: false, error: 'This is no longer possible. You can turn HDR on in Windows display settings.' }
+      const helper = this.open()
+      const timer = setTimeout(() => helper.close(), HELPER_LIMIT_MS)
+      try {
+        for (const id of offer.displays) await helper.setHdr(id, true)
+        this.endOffer()
+        return { ok: true }
+      } catch {
+        return { ok: false, error: NOTES.failed }
+      } finally {
+        clearTimeout(timer)
+        helper.close()
+      }
+    })
+  }
+
+  private endOffer(): void {
+    clearTimeout(this.offerTimer)
+    if (!this.offer) return
+    this.offer = undefined
+    this.publish()
   }
 
   /** Whether the main display can show HDR. True when that cannot be found out, because Play still tries then. Never rejects. */
@@ -176,9 +212,17 @@ export class HdrController {
     let added = false
     const work = this.inTurn(async () => {
       if (this.closed) return undefined
+      this.endOffer()
       const counting = this.offAt !== undefined
-      if (counting && wanted) this.stopCountdown()
-      else if (counting) await this.turnOff(false)
+      if (counting && wanted) {
+        this.stopCountdown()
+        // The others have closed.
+        this.games = this.games.filter(({ id }) => id === game.id)
+      }
+      else if (counting) {
+        await this.turnOff(false)
+        this.endOffer()
+      }
       const files = await (this.options.findFiles ?? findGameFiles)(game).catch((): GameFiles => ({ folders: [], programs: [] }))
       const known = this.games.some(({ id }) => id === game.id)
       // HDR may have been turned off while this launch waited for its turn.
@@ -216,6 +260,7 @@ export class HdrController {
     clearTimeout(this.screenTimer)
     clearTimeout(this.resumeTimer)
     await this.queue
+    clearTimeout(this.offerTimer)
     await this.followSteam()
   }
 
@@ -349,9 +394,16 @@ export class HdrController {
       return this.pollIn(RUNNING_POLL_MS)
     }
     if (this.games.length === 0) return this.finish()
+    const gone = this.games.every((game) => isClosing(game) && !wasShort(game))
+    if (gone && this.mayCount()) await this.countDown()
+    else if (!gone && this.offAt !== undefined) {
+      // It closed only to start again.
+      this.stopCountdown()
+      this.publish()
+    }
     this.activeAt = now
     if (now - this.savedAt >= SAVE_EVERY_MS) await this.save()
-    const closing = this.games.filter(({ running, seen, launchedAt }) => running.length === 0 && seen && seen.last >= launchedAt)
+    const closing = this.games.filter(isClosing)
     const ending = now - this.steamClosedAt < ENDING_LIMIT_MS || closing.some((game) => !wasShort(game))
     this.pollIn(ending ? CLOSING_POLL_MS : closing.length > 0 ? HANDOVER_POLL_MS : this.games.every((game) => game.running.length > 0) ? RUNNING_POLL_MS : STARTING_POLL_MS)
   }
@@ -359,10 +411,18 @@ export class HdrController {
   /** The last game has closed. */
   private async finish(): Promise<void> {
     if (this.offAt !== undefined) return
-    if (!this.options.isSeen?.() || !this.displays.some(({ state }) => state === 'on') || !this.mayTurnOff()) return this.turnOff(false)
+    return this.mayCount() ? this.countDown() : this.turnOff(false)
+  }
+
+  private mayCount(): boolean {
+    return this.offAt === undefined && !!this.options.isSeen?.() && this.displays.some(({ state }) => state === 'on') && this.mayTurnOff()
+  }
+
+  private async countDown(): Promise<void> {
     this.offAt = Date.now() + COUNTDOWN_MS
     this.offTimer = setTimeout(() => void this.inTurn(async () => {
-      // A game may have been started while this waited for its turn.
+      // The game may be back since the last look, or another one was started.
+      if (this.offAt !== undefined && this.games.length > 0) await this.poll()
       if (this.offAt !== undefined) await this.turnOff(false)
     }), COUNTDOWN_MS)
     await this.save()
@@ -386,6 +446,7 @@ export class HdrController {
     const helper = this.open()
     const timer = setTimeout(() => helper.close(), HELPER_LIMIT_MS)
     let left = mine
+    const off: string[] = []
     let problem: string | undefined
     try {
       const displays = await helper.displays()
@@ -393,7 +454,10 @@ export class HdrController {
         const display = displays.find(({ id }) => id === held.id)
         // Not connected now. It gets another chance after the next game or start.
         if (!display) continue
-        if (display.hdr === 'on' || display.hdr === 'waiting') await helper.setHdr(held.id, false)
+        if (display.hdr === 'on' || display.hdr === 'waiting') {
+          await helper.setHdr(held.id, false)
+          off.push(held.id)
+        }
         left = left.filter((one) => one !== held)
       }
     } catch {
@@ -401,6 +465,12 @@ export class HdrController {
     } finally {
       clearTimeout(timer)
       helper.close()
+    }
+    if (off.length > 0 && !undo && !this.closed) {
+      clearTimeout(this.offerTimer)
+      this.offer = { since: Date.now(), displays: off }
+      this.offerTimer = setTimeout(() => this.endOffer(), OFFER_MS)
+      this.offerTimer.unref?.()
     }
     await this.release(left, problem)
   }
@@ -436,6 +506,7 @@ export class HdrController {
   private async readScreen(): Promise<void> {
     if (this.closed) return
     const { screen } = this.options
+    if (screen.main().hdr) this.endOffer()
     if (this.displays.length === 0) return
 
     const now = Date.now()
@@ -481,6 +552,9 @@ export class HdrController {
     return done
   }
 }
+
+/** It ran, and none of its programs is left. */
+const isClosing = ({ running, seen, launchedAt }: TrackedGame): boolean => running.length === 0 && !!seen && seen.last >= launchedAt
 
 const fromSteam = ({ id }: TrackedGame): boolean => id.startsWith('steam:')
 
