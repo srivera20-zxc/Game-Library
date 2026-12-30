@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { wishState, type Deal, type Offer, type SteamPrice, type Wish } from '../../shared/deals'
+import { MARKETS, PRICE_REGIONS } from '../../shared/markets'
 import type { Game } from '../../shared/types'
 import { DEFAULT_PREFS, parsePrefs } from './prefs'
-import { amountText, moneyOf, dealsShown, endOf, FIRST_FILTERS, haveGames, parseAmount, priceOf, usd, wishesShown } from './deals'
+import { amountText, moneyOf, dealsShown, endOf, FIRST_FILTERS, haveGames, parseAmount, priceOf, regions, usd, wishesShown } from './deals'
 
 const game = (title: string, patch: Partial<Game> = {}): Game => ({ id: `epic:${title}`, store: 'epic', storeGameId: title, title, access: 'owned', installed: false, ...patch })
 const have = (games: Game[], settings = {}) => haveGames({ games, userData: {}, settings: { market: 'SE', language: 'sv-se', hdrOffAfter: true, gameLengths: true, ...settings } })
@@ -66,6 +67,16 @@ it('marks every converted price, and says what the store asks', () => {
   // Without a rate, nothing is made up.
   expect(moneyOf('SEK', RATES).text(749)).toBe('$7.49')
   expect(moneyOf('EUR', undefined)).toMatchObject({ currency: 'USD' })
+})
+
+it('lists every region once, by name', () => {
+  expect(new Set(PRICE_REGIONS).size).toBe(PRICE_REGIONS.length)
+  const listed = regions(PRICE_REGIONS, 'GT')
+  expect(listed).toContainEqual({ code: 'GT', name: 'Guatemala' })
+  expect(listed.filter(({ code, name }) => code === name)).toEqual([])
+  expect(new Set(listed.map(({ name }) => name)).size).toBe(listed.length)
+  // One that is not in the list stays, when it is in use.
+  expect(regions(MARKETS, 'DO').map(({ code }) => code)).toContain('DO')
 })
 
 it('remembers the choices on the page, except damaged ones', () => {

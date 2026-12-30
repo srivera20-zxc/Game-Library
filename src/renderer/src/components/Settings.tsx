@@ -1,6 +1,7 @@
 import { useContext, useState } from 'react'
 import type { AccountStore, HdrState, LibraryApi, LibrarySnapshot, SyncedStore, StoreStatus } from '../../../shared/types'
 import { FOCUS_SHORTCUT } from '../../../shared/overlay'
+import { MARKETS } from '../../../shared/markets'
 import { regions } from '../deals'
 import { THEMES, type Theme } from '../../../shared/themes'
 import { capitalise, formatSince, STORES } from '../format'
@@ -233,7 +234,7 @@ function Region({ api, snapshot, pending, run }: PartProps) {
       {shown && <label className="field field-short">
         Catalogue region
         <select value={market} disabled={pending.has('market')} onChange={(event) => run('market', () => api.updateSettings({ market: event.target.value }))}>
-          {regions(market).map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
+          {regions(MARKETS, market).map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
         </select>
         <span className="muted">Deals uses it too, unless you choose another region there. The currency, and whether you have Game Pass, are in Deals, under Settings.</span>
       </label>}

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { dealMarket, type DealSettings as Choices } from '../../../shared/deals'
+import { PRICE_REGIONS } from '../../../shared/markets'
 import type { LibraryApi, LibrarySnapshot } from '../../../shared/types'
 import { currencies, nameOfRegion, regions } from '../deals'
 import { formatReleased, gameCount } from '../format'
@@ -30,7 +31,7 @@ export function DealSettings({ api, snapshot, pending, run, actions }: Props) {
         <h2><label htmlFor="deal-region">Region for prices</label></h2>
         <select id="deal-region" value={choices.market ?? ''} disabled={busy} onChange={({ target }) => change({ market: target.value || undefined })}>
           <option value="">Same as for Game Pass ({nameOfRegion(settings.market)})</option>
-          {regions(dealMarket(settings)).map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
+          {regions(PRICE_REGIONS, dealMarket(settings)).map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
         </select>
         <p className="muted">Steam gives its real price for this region. CheapShark, where the prices of all stores come from, knows only what they ask in the US. A price that you set for Steam counts only in the region where you set it.</p>
       </div>

@@ -18,6 +18,7 @@ export const CHANGELOG: Release[] = [
       'Price history: the prices of a game now have a chart, with the lowest price, the average of a year and how today compares. The app keeps the prices that it sees for your wishlist and the games you open. With your own free key for IsThereAnyDeal, you see every store over the years.',
       'Wishlist: select the heart on a game to follow its price, and set what you would pay. The Deals tab counts the ones with a good price. You can also bring in your Steam wishlist.',
       'Deals has its own Settings, next to the wishlist: choose the region for prices and a currency. Prices that are worked out from US dollars have the sign ≈ and show what the store asks.',
+      'Many more countries to choose from for Game Pass and for prices, such as Guatemala, Costa Rica and Peru. Prices on Steam can be much lower there than in the US.',
       'New: Storage, in its own tab. See how full each drive is, how much the games of each store take, and all installed games by size.',
       'Make room, in Storage: choose a drive and how much space you want, and see which large games you finished or have not played for months. You still uninstall them in the store.',
       'Leftovers, in Storage, finds what Steam left behind: shader caches, unfinished downloads and game folders that no installed game uses. You choose what goes, and it goes to the Recycle Bin.',

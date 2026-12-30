@@ -1,5 +1,5 @@
 import { DEAL_SORTS, DISCOUNTS, FIRST_QUERY, HIGHEST_TARGET, TOP_PRICES, wishState, type Deal, type DealQuery, type Offer, type PricedGame, type Rates, type SteamPrice, type Wish, type Wishlist, type WishPrice } from '../../shared/deals'
-import { CURRENCIES, MARKETS } from '../../shared/markets'
+import { CURRENCIES } from '../../shared/markets'
 import { isExtra } from '../../shared/extras'
 import { searchTitles } from '../../shared/find'
 import { titleKey } from '../../shared/titles'
@@ -25,8 +25,8 @@ const regionName = new Intl.DisplayNames('en', { type: 'region' })
 const currencyName = new Intl.DisplayNames('en', { type: 'currency' })
 export const nameOfRegion = (code: string): string => regionName.of(code) ?? code
 /** By name, and always with the one in use. */
-export const regions = (used: string): { code: string; name: string }[] =>
-  [...new Set([...MARKETS, used])].map((code) => ({ code, name: nameOfRegion(code) })).sort((a, b) => a.name.localeCompare(b.name))
+export const regions = (all: readonly string[], used: string): { code: string; name: string }[] =>
+  [...new Set([...all, used])].map((code) => ({ code, name: nameOfRegion(code) })).sort((a, b) => a.name.localeCompare(b.name))
 export const currencies = (): { code: string; name: string }[] =>
   CURRENCIES.map((code) => ({ code, name: `${currencyName.of(code) ?? code} (${code})` })).sort((a, b) => a.name.localeCompare(b.name))
 

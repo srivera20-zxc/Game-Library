@@ -24,7 +24,7 @@ import type {
 import type { Automations } from './automations/automations'
 import type { AddedGames } from './added/added-games'
 import { runAction, type ActionSystem } from './actions'
-import { MARKETS } from '../shared/markets'
+import { MARKETS, PRICE_REGIONS } from '../shared/markets'
 import type { AuthStatus, SteamKeyController, StoreAccountController } from './auth-contract'
 import type { PriceHistory } from '../shared/price-history'
 import { dealMarket } from '../shared/deals'
@@ -149,6 +149,7 @@ export class AppLibrary implements LibraryApi {
     if (firstRun) {
       const region = await options.region()
       if (region && MARKETS.includes(region)) settings.current = { ...loadedSettings, market: region }
+      else if (region && PRICE_REGIONS.includes(region)) settings.current = { ...loadedSettings, deals: { ...loadedSettings.deals, market: region } }
       // Saved even when unchanged, so a later start does not choose again.
       await store.settings.save(settings.current).catch(() => undefined)
     }

@@ -610,6 +610,7 @@ describe('syncing', () => {
 
   it.each([
     ['a supported region', 'SE', 'SE'],
+    ['a supported region of Central America', 'GT', 'GT'],
     ['a region without Game Pass', 'AQ', 'US'],
     ['no region', undefined, 'US']
   ])('starts with %s on the first run, and never chooses again', async (_name, windows, market) => {
@@ -617,6 +618,11 @@ describe('syncing', () => {
     expect((await (await open()).getSnapshot()).settings.market).toBe(market)
     region = 'DE'
     expect((await (await open()).getSnapshot()).settings.market).toBe(market)
+  })
+
+  it('takes a region without Game Pass for prices only', async () => {
+    region = 'DO'
+    expect((await (await open()).getSnapshot()).settings).toMatchObject({ market: 'US', deals: { market: 'DO' } })
   })
 
   it('leaves the region alone when an earlier version already ran', async () => {
