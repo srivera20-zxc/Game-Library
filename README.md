@@ -4,7 +4,7 @@
 
 The button always gets the newest version, for Windows 10 and 11. Open the downloaded file and the app installs itself. If Windows says **Windows protected your PC**, that is because the installer is not code-signed: choose **More info**, then **Run anyway**.
 
-A Windows app that shows your Steam, Epic, PC Game Pass, GOG, Ubisoft, EA and Battle.net games in one list. You can search, filter and sort them, mark favourites and finished games, and group them in collections that fill themselves by rules. Filters and rules include single-player, co-op, indie and about how long a game takes, to help you choose what to play next. A page of its own shows deals, free games and prices over many stores, with a wishlist. Another shows how full your drives are, which games take the space, and what you could remove. A third adds mods to games and takes them out again. A fourth adds your own games for consoles, which emulators on your PC play. Play, install and uninstall open the store's own app, which does the work. Play can also turn on HDR first, for the games you choose.
+A Windows app that shows your Steam, Epic, PC Game Pass, GOG, Ubisoft, EA and Battle.net games in one list. You can search, filter and sort them, mark favourites and finished games, and group them in collections that fill themselves by rules. Filters and rules include single-player, co-op, indie and about how long a game takes, to help you choose what to play next. A page of its own shows deals, free games and prices over many stores, with a wishlist. Another shows how full your drives are, which games take the space, and what you could remove. A third adds mods to games and takes them out again. A fourth adds your own games for consoles, which emulators on your PC play. A fifth backs up your saves and puts them back. Play, install and uninstall open the store's own app, which does the work. Play can also turn on HDR first, for the games you choose.
 
 ## Run, test and build
 
@@ -81,10 +81,11 @@ Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm st
 | `mods.json`, `mods` | The mods you added, a copy of each file of a game that a mod replaced, and what is in which game. Turn all mods off before you delete these |
 | `emulators.json` | Your emulators and game folders, the games found there, and what you chose for them |
 | `emulators` | Games that the app unpacked, and lists of discs. An emulator can put saves next to an unpacked game, so look inside before you delete it |
+| `saves.json`, `saves` | Your choices for backups of saves, and files that a restore is working with. The backups themselves are in the folder that you see in **Saves**, usually `Game Library Saves` in your user folder |
 | `window.json` | Window position |
 | `hdr.json` | Which display to turn HDR off on, while the app has it turned on |
 
-To move to another PC, copy `user-data.json`, `settings.json`, `playtime.json`, `added-games.json`, `emulators.json` and `wishlist.json`. The Steam key and the sign-ins cannot be decrypted there, so add them again.
+To move to another PC, copy `user-data.json`, `settings.json`, `playtime.json`, `added-games.json`, `emulators.json` and `wishlist.json`. The Steam key and the sign-ins cannot be decrypted there, so add them again. For backups of saves, copy their folder and choose it there in **Saves**, under **Settings**.
 
 ## Where the games come from
 
@@ -247,13 +248,43 @@ The **Emulators** tab puts your own games for consoles into the library and star
 
 **Covers and details.** Without a cover, a game has a coloured one with its title. **Fill in** takes the cover and details from a game in your library with exactly the same title. You can also type them, with the address of a picture on the web. For these games the app sends nothing to anyone, neither titles nor systems. A cover loads from the address that it has.
 
-**Saves.** The details of a game list its saves, and open them in Explorer. The app does not copy or change them.
+**Saves.** The details of a game list its saves, and open them in Explorer. The **Saves** tab backs them up. See [Saves](#saves).
 
 **Export setup** writes your emulators, folders and choices to a file, and **Import setup** reads one. The file holds no games, but it says where your folders are.
 
 Version 0.11.0 and older ignore these games and keep what you chose for them. They cannot read a collection with a rule for the store Emulators.
 
 The list of systems, types of files, program names and system files comes in part from [GameIndex](https://github.com/atxoxx/GameIndex), under the MIT licence. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Saves
+
+The **Saves** tab backs up the saves of your games and puts them back. It is on from the start. You can turn it off for one game or for all.
+
+**When.** After a game closes, the app compares its saves with the last backup and copies them if they changed. It does not matter how the game was started. Nothing is copied while any game is open. What changed while the app was closed is caught up later. **Back up now** and **Back up all** do it by hand, with a note if you like, and adding a mod offers it too.
+
+**Finding saves.** The app looks in Steam's folder for Steam Cloud, in the folders of Ubisoft Connect, GOG Galaxy and the Xbox app, in the places that Unreal, Unity, Godot and Ren'Py games use, for folders with the name of the game in the usual places, for save folders inside the game, in a list of known games, and at the saves of your emulators. It fetches nothing from the internet for this. Each place shows where it is and why the app chose it. You can turn a place off, name it, or add a folder or file yourself. Online games keep your progress on their servers, so there is nothing to back up.
+
+**Never copied:** sign-ins, tokens and cookies, browser data, programs, logs, caches, shaders and crash reports, and what is behind links. You can add more to leave out. A place with far more than saves need stays off until you turn it on, and one backup holds up to 20,000 files or 2 GB.
+
+**The backups** are normal `.zip` files, one for each backup, in a folder that you choose. Each one says which game it is of and when it was made, so another PC, or a new copy of the app, finds them in the same folder. If the folder is in OneDrive, Google Drive or Dropbox, that app uploads it. Game Library itself sends nothing. A backup that is only in the cloud shows in the list, and arrives when you open it. The files are not encrypted.
+
+**Keeping.** The app keeps the last 10 backups of each game and up to 10 GB for all. You can change both. The oldest go first. The last one of a game and those that you **keep for good** are never deleted by themselves. What you delete by hand goes to the Recycle Bin.
+
+**Restoring.** The app first shows which files are replaced, added or came later, and you choose what happens to the later ones. Then:
+
+1. It checks that no game and no program from the folder of the game is open, that nothing changed since you looked, that no link leads elsewhere, and that there is enough space.
+2. It makes a full backup of the present saves and checks it. Without that, nothing is restored.
+3. It unpacks and checks the backup in its own folder, keeps a copy of each file that changes, and writes down what it is going to do.
+4. It writes each file next to its target and then swaps it in.
+
+If any step fails, everything goes back to how it was, right away or the next time the app starts, also after a power cut. Until then the app does not start that game.
+
+- A backup never decides where files go. The place comes from what this PC knows about the game, or you choose it.
+- Saves of the Xbox app are tied to your account, and some games keep progress in the Windows registry. The app backs up both, but does not put them back.
+- After a restore, Steam can ask which saves to keep. Choose the ones on this PC.
+- Backups that are damaged, or that somebody changed, are refused.
+
+The idea and a part of the list of known games come from [GameIndex](https://github.com/atxoxx/GameIndex), under the MIT licence. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Playing a game
 

@@ -33,6 +33,10 @@ import { FirstRun, Loading, Notices, State, Toasts, type Notice } from './compon
 import { Toolbar } from './components/Toolbar'
 import { gamePassGames, goodWishes } from './deals'
 import { playerOf } from './emulators'
+import { SaveDialogs } from './components/SaveDialogs'
+import { SavesInDetails } from './components/SaveParts'
+import { Saves } from './components/Saves'
+import type { SaveAsking } from './saves'
 import { gameCount, itemCount, STORES } from './format'
 import { noticeOf } from './overlay-help'
 import {
@@ -133,6 +137,9 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const [page, setPage] = useState<Page>()
   /** The game whose mods show on the Mods page. */
   const [modsOf, setModsOf] = useState<string>()
+  /** The game whose saves show on the Saves page. */
+  const [savesOf, setSavesOf] = useState<string>()
+  const [saveAsking, setSaveAsking] = useState<SaveAsking>()
   /** The game that the user cannot see the overlay in. */
   const [help, setHelp] = useState<Help>()
   const guard = useRef<Leave>(undefined)
@@ -259,6 +266,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         // The same press would close the question that it opens.
         event.preventDefault()
         if (page === 'mods' && modsOf) setModsOf(undefined)
+        else if (page === 'saves' && savesOf) setSavesOf(undefined)
         else leave(() => setPage(undefined))
       } else if (selecting) stopSelecting()
       else if (openId) {
@@ -586,7 +594,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     <div className="app" data-page={page}>
       <Tabs
         page={page}
-        onPage={(next) => leave(() => { setModsOf(undefined); setPage(next) })}
+        onPage={(next) => leave(() => { setModsOf(undefined); setSavesOf(undefined); setPage(next) })}
         goodWishes={snapshot.wishlist ? goodWishes(snapshot.wishlist, snapshot.settings.market) : 0}
         running={games.filter(isOpen)}
         onShow={(game) => goTo({ kind: 'library' }, game.id)}
@@ -626,6 +634,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         <Mods api={api} snapshot={snapshot} gameId={modsOf} onGame={setModsOf} onShow={(game) => goTo({ kind: 'library' }, game.id)} now={now} pending={pending} run={run} />
       ) : page === 'emulators' ? (
         <Emulators api={api} snapshot={snapshot} now={now} pending={pending} run={run} onPlay={(game) => act(game, 'play')} onShow={(game) => goTo({ kind: 'library' }, game.id)} onFavourite={(game) => setFlag([game.id], 'favourite', !userData[game.id]?.favourite)} onEdit={(id, part) => setDialog({ kind: 'emulated', id, part })} />
+      ) : page === 'saves' ? (
+        <Saves api={api} snapshot={snapshot} gameId={savesOf} onGame={setSavesOf} onShow={(game) => goTo({ kind: 'library' }, game.id)} onAsk={setSaveAsking} now={now} pending={pending} run={run} />
       ) : page === 'storage' ? (
         <Storage api={api} snapshot={snapshot} now={now} pending={pending} run={run} isOpen={isOpen} onShow={(game) => goTo({ kind: 'library' }, game.id)} onUninstall={(game) => setDialog({ kind: 'uninstall', game })} />
       ) : page === 'settings' ? (
@@ -735,6 +745,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
                 onUninstall={() => setDialog({ kind: 'uninstall', game: open })}
                 onPrices={open.access === 'gamepass' ? () => setDialog({ kind: 'prices', subject: { title: open.title } }) : undefined}
                 onMods={open.installed && open.store !== 'emulator' ? () => { setModsOf(open.id); setPage('mods') } : undefined}
+                saves={<SavesInDetails key={open.id} api={api} state={snapshot.saves} gameId={open.id} title={open.title} now={now} run={run} busy={pending.has('saves') || snapshot.saves?.work !== undefined} onAsk={setSaveAsking} onPage={() => { setSavesOf(open.id); setPage('saves') }} />}
                 onFlag={(flag, on) => setFlag([open.id], flag, on)}
                 onHdr={(on) => setHdr([open.id], on)}
                 onRemove={(target) => removeFromCollection([open.id], target)}
@@ -880,6 +891,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
           {(snapshot.mods?.games[dialog.game.id]?.on ?? 0) > 0 && <p className="removals-warning"><Icon name="warning" /><span>Mods from Game Library are on. Turn them off first, in Mods, or some of their files may stay in the folder. The app keeps its own copies of the mods either way.</span></p>}
         </Dialog>
       )}
+      {saveAsking && snapshot.saves && <SaveDialogs api={api} state={snapshot.saves} asking={saveAsking} run={run} onAsk={setSaveAsking} onClose={() => setSaveAsking(undefined)} />}
       <Toasts toasts={toasts} onDismiss={dismiss}>
         {snapshot.hdr?.offAt !== undefined && <HdrCountdown at={snapshot.hdr.offAt} api={api} busy={pending.has('hdr-countdown')} run={run} />}
         {snapshot.hdr?.offSince !== undefined && snapshot.hdr.offSince !== hdrSeen && <HdrIsOff api={api} busy={pending.has('hdr-back')} run={run} onDismiss={() => setHdrSeen(snapshot.hdr?.offSince)} />}

@@ -2,7 +2,7 @@ import type { AppUpdate, Game } from '../../../shared/types'
 import { Icon, type IconName } from './Icon'
 
 /** Everything beside the library has a tab of its own. */
-export type Page = 'deals' | 'storage' | 'mods' | 'emulators' | 'overlay' | 'settings'
+export type Page = 'deals' | 'storage' | 'mods' | 'emulators' | 'saves' | 'overlay' | 'settings'
 
 const TABS: { page?: Page; label: string; icon: IconName }[] = [
   { label: 'Library', icon: 'library' },
@@ -10,6 +10,7 @@ const TABS: { page?: Page; label: string; icon: IconName }[] = [
   { page: 'storage', label: 'Storage', icon: 'drive' },
   { page: 'mods', label: 'Mods', icon: 'puzzle' },
   { page: 'emulators', label: 'Emulators', icon: 'controller' },
+  { page: 'saves', label: 'Saves', icon: 'save' },
   { page: 'overlay', label: 'Overlay', icon: 'gauge' }
 ]
 
@@ -30,7 +31,7 @@ interface Props {
 
 export function Tabs({ page, onPage, goodWishes, running, onShow, version, onVersion, update, onUpdate }: Props) {
   const tab = ({ page: target, label, icon }: (typeof TABS)[number]) => (
-    <button key={label} type="button" className="tab" data-view aria-current={page === target ? 'page' : undefined} onClick={() => (page !== target || target === 'mods') && onPage(target)}>
+    <button key={label} type="button" className="tab" data-view aria-current={page === target ? 'page' : undefined} onClick={() => (page !== target || target === 'mods' || target === 'saves') && onPage(target)}>
       <Icon name={icon} />{label}
       {target === 'deals' && goodWishes > 0 && <span className="count-badge" title="On your wishlist with a good price" aria-label={`${goodWishes} on your wishlist with a good price`}>{goodWishes}</span>}
     </button>

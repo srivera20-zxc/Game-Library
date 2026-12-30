@@ -1,7 +1,7 @@
 import type { FocusApp } from '../shared/focus'
 import type { GameAnswer, LayoutConfig } from '../shared/overlay'
 import { sameName, startOfDay, wantsHdr } from '../shared/collections'
-import { isExtra } from '../shared/extras'
+import { isExtra, isSetAside } from '../shared/extras'
 import type { SourceCheck, SourceFix } from '../shared/sources'
 import type {
   AccountStore,
@@ -44,6 +44,8 @@ import { openMover } from './storage/move'
 import type { Storage } from './storage/storage'
 import type { IfChanged, ModAnswer, ModChange, ModLink, ModPickResult, ModPlanResult } from '../shared/mods'
 import type { Mods } from './mods/mods'
+import type { Extras, InsideResult, RestorePlanResult, SavesChange, SavesLink } from '../shared/saves'
+import type { Saves } from './saves/saves'
 import type { EmulatorChange, EmulatorLink, PickedChoice, PickedResult, SavesResult } from '../shared/emulators'
 import type { Emulators, Launch } from './emulators/emulators'
 import type { AppStore, StoreData } from './store'
@@ -79,6 +81,7 @@ export interface AppLibraryOptions {
   deals?: Pick<Deals, 'wishlist' | 'findDeals' | 'findFreeGames' | 'findGames' | 'compare' | 'openLink' | 'changeWishlist' | 'refresh' | 'importFromSteam' | 'close'>
   storage?: Pick<Storage, 'state' | 'check' | 'measure' | 'findLeftovers' | 'openLeftover' | 'removeLeftovers' | 'close'>
   mods?: Pick<Mods, 'state' | 'check' | 'pick' | 'plan' | 'add' | 'drop' | 'change' | 'openLink' | 'close'>
+  saves?: Pick<Saves, 'state' | 'check' | 'backUpNow' | 'stop' | 'change' | 'pickPlace' | 'pickFolder' | 'addFile' | 'remove' | 'inside' | 'planRestore' | 'pickRestorePlace' | 'restore' | 'openLink' | 'beforePlay' | 'close'>
   /** Games that emulators play. */
   emulators?: Pick<Emulators, 'games' | 'state' | 'check' | 'refresh' | 'pick' | 'add' | 'change' | 'openLink' | 'findSaves' | 'play' | 'settingsChanged' | 'close'>
   listOpenApps?(): Promise<FocusApp[]>
@@ -185,6 +188,11 @@ export class AppLibrary implements LibraryApi {
   async isGameOpen(): Promise<boolean> {
     const open = (await this.options.running?.check()) ?? []
     return open.length > 0 && this.games.some((game) => open.includes(game.id) && !isExtra(game, this.userData.games[game.id]))
+  }
+
+  /** Whether something is a tool, or hidden by the user. */
+  isAside(game: Game): boolean {
+    return isSetAside(game, this.userData.games[game.id])
   }
 
   /** Looks for installed games again, without a full sync. */
@@ -301,6 +309,8 @@ export class AppLibrary implements LibraryApi {
       return { ok: false, error: `${game.title} is already open.` }
     }
     if (action === 'play' && game.store === 'emulator') return this.playEmulated(gameId)
+    const held = action === 'play' ? await this.options.saves?.beforePlay(gameId) : undefined
+    if (held && !held.ok) return held
     return runAction(game, action, {
       ...this.options.system,
       beforePlay: (played) => this.beforePlay(played),
@@ -459,6 +469,58 @@ export class AppLibrary implements LibraryApi {
     return this.options.mods?.openLink(gameId, link) ?? NO_STORAGE
   }
 
+  async checkSaves(gameId?: string): Promise<Result> {
+    return this.options.saves?.check(gameId) ?? NO_STORAGE
+  }
+
+  async backUpSaves(gameIds?: string[], note?: string): Promise<Result> {
+    return this.options.saves?.backUpNow(gameIds, note) ?? NO_STORAGE
+  }
+
+  async stopSaves(): Promise<Result> {
+    return this.options.saves?.stop() ?? NO_STORAGE
+  }
+
+  async changeSaves(change: SavesChange): Promise<Result> {
+    return this.options.saves?.change(change) ?? NO_STORAGE
+  }
+
+  async pickSavePlace(gameId: string, is: 'folder' | 'file'): Promise<Result> {
+    return this.options.saves?.pickPlace(gameId, is) ?? NO_STORAGE
+  }
+
+  async pickSavesFolder(): Promise<Result> {
+    return this.options.saves?.pickFolder() ?? NO_STORAGE
+  }
+
+  async addBackupFile(): Promise<Result> {
+    return this.options.saves?.addFile() ?? NO_STORAGE
+  }
+
+  async removeBackups(ids: string[]): Promise<Result> {
+    return this.options.saves?.remove(ids) ?? NO_STORAGE
+  }
+
+  async readBackup(id: string): Promise<InsideResult> {
+    return this.options.saves?.inside(id) ?? NO_STORAGE
+  }
+
+  async planRestore(id: string): Promise<RestorePlanResult> {
+    return this.options.saves?.planRestore(id) ?? NO_STORAGE
+  }
+
+  async pickRestorePlace(token: string, place: number): Promise<RestorePlanResult> {
+    return this.options.saves?.pickRestorePlace(token, place) ?? NO_STORAGE
+  }
+
+  async restoreSaves(token: string, extras: Extras): Promise<Result> {
+    return this.options.saves?.restore(token, extras) ?? NO_STORAGE
+  }
+
+  async openSavesLink(link: SavesLink): Promise<Result> {
+    return this.options.saves?.openLink(link) ?? NO_STORAGE
+  }
+
   async checkEmulators(again: boolean): Promise<Result> {
     return this.options.emulators?.check(again) ?? NO_STORAGE
   }
@@ -540,7 +602,7 @@ export class AppLibrary implements LibraryApi {
     this.options.deals?.close()
     this.options.storage?.close()
     this.options.emulators?.close()
-    await Promise.all([this.options.mods?.close(), this.options.hdr?.close(), this.options.playtime?.close(), this.options.overlay?.close()])
+    await Promise.all([this.options.mods?.close(), this.options.saves?.close(), this.options.hdr?.close(), this.options.playtime?.close(), this.options.overlay?.close()])
     await Promise.all([this.options.store.flush(), this.options.steamKey.close(), ...Object.values(this.options.accounts ?? {}).map((account) => account.close())])
   }
 
@@ -562,6 +624,8 @@ export class AppLibrary implements LibraryApi {
   }
 
   private async playEmulated(gameId: string, disc?: number): Promise<Result> {
+    const held = await this.options.saves?.beforePlay(gameId)
+    if (held && !held.ok) return held
     const result = (await this.options.emulators?.play(gameId, disc, (game) => this.beforePlay(game))) ?? NO_STORAGE
     if (result.ok) void this.options.running?.check()
     return result
@@ -608,6 +672,7 @@ export class AppLibrary implements LibraryApi {
       ...(this.options.deals && { wishlist: this.options.deals.wishlist }),
       ...(this.options.storage?.state && { storage: this.options.storage.state }),
       ...(this.options.mods?.state && { mods: this.options.mods.state }),
+      ...(this.options.saves && { saves: this.options.saves.state }),
       ...(this.options.emulators?.state && { emulators: this.options.emulators.state }),
       ...(notices.length > 0 && { notices })
     }

@@ -7,7 +7,7 @@ import { samePath } from '../storage/steam-leftovers'
 import { antiCheatIn } from './anti-cheat'
 import { foldersOf, nameOf, parentOf } from './names'
 
-/** Changes files of a game one at a time. Each change can be done again, or the other way round, wherever the last try stopped. */
+/** Changes files of a game, or its saves, one at a time. Each change can be done again, or the other way round, wherever the last try stopped. */
 
 /** What a file holds, and where in the app's own folder a copy of it is. */
 export interface Content {
@@ -67,7 +67,7 @@ export async function checkWay(root: string, path: string): Promise<void> {
     })
     if (!info) break
     if (info.isSymbolicLink()) throw elsewhere
-    if (!info.isDirectory()) throw new CannotChange(`“${folder}” is a file in the game, and the mod needs a folder of that name.`)
+    if (!info.isDirectory()) throw new CannotChange(`“${folder}” is a file, and a folder of that name is needed.`)
     last = full
   }
   if (!samePath(await realpath(last), last)) throw elsewhere
@@ -79,7 +79,7 @@ export async function lookAt(root: string, path: string): Promise<{ hash: string
   const full = win32.join(root, path)
   try {
     const info = await lstat(full)
-    if (info.isDirectory()) throw new CannotChange(`“${path}” is a folder in the game, and the mod has a file of that name.`)
+    if (info.isDirectory()) throw new CannotChange(`“${path}” is a folder, and a file of that name is needed.`)
     if (!info.isFile() || !samePath(await realpath(full), full)) throw new CannotChange(`“${path}” leads to another place through a link, so the app does not touch it.`)
     return { hash: await hashFile(full), bytes: info.size, mtime: info.mtimeMs }
   } catch (error) {
@@ -129,7 +129,7 @@ export async function apply(root: string, vault: string, path: string, from: Con
 
 function inWords(error: unknown, path: string): unknown {
   const { code } = error as NodeJS.ErrnoException
-  if (code && LOCKED.includes(code)) return new CannotChange(`Windows did not let the app change “${nameOf(path)}”. Either a program is using it, or the folder of the game is protected.`)
+  if (code && LOCKED.includes(code)) return new CannotChange(`Windows did not let the app change “${nameOf(path)}”. Either a program is using it, or its folder is protected.`)
   if (code === 'ENOSPC') return new CannotChange('The drive is full.')
   return error
 }

@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { MOST_NOTE } from '../../../shared/saves'
 import { OTHER_PLACE, type IfChanged, type ModPlan, type PickedMod } from '../../../shared/mods'
 import { listed } from '../format'
+import type { Standing } from '../../../shared/saves'
 import type { Run } from '../useLibrary'
 import { Dialog } from './Dialog'
 import { Icon } from './Icon'
@@ -10,7 +12,10 @@ const FEW = 3
 
 interface AddProps {
   api: ModsApi
+  gameId: string
   title: string
+  /** Of the saves of this game. Missing when none were found. */
+  saves: Standing | undefined
   picked: PickedMod
   pending: ReadonlySet<string>
   run: Run
@@ -18,10 +23,12 @@ interface AddProps {
 }
 
 /** Shows what an archive would do to the game, before it does anything. */
-export function AddMod({ api, title, picked, pending, run, onClose }: AddProps) {
+export function AddMod({ api, gameId, title, picked, saves, pending, run, onClose }: AddProps) {
   const [plan, setPlan] = useState<ModPlan>(picked.plan)
   const [name, setName] = useState(picked.name)
   const [on, setOn] = useState(true)
+  // Nothing to do when the last backup has the same saves.
+  const [backsUp, setBacksUp] = useState(saves !== undefined && saves !== 'idle')
   const [error, setError] = useState<string>()
   const busy = pending.has('planMod') || pending.has('mods')
   const show = (place: string, strip: boolean) => void run('planMod', async () => {
@@ -34,7 +41,17 @@ export function AddMod({ api, title, picked, pending, run, onClose }: AddProps) 
   const add = () => {
     if (busy) return
     if (!name.trim()) return setError('Give the mod a name.')
-    void run('mods', () => api.addMod(picked.token, plan.place, plan.strip, name, on))
+    void run('mods', async () => {
+      if (backsUp) {
+        const backup = await api.backUpSaves([gameId], `Before the mod ${name}`.slice(0, MOST_NOTE))
+        // Without the backup, the mod waits.
+        if (!backup.ok) {
+          void api.dropMod().catch(() => undefined)
+          return { ok: false, error: `The mod was not added, because its saves could not be backed up. ${backup.error}` }
+        }
+      }
+      return api.addMod(picked.token, plan.place, plan.strip, name, on)
+    })
     onClose(true)
   }
   const { programs } = picked
@@ -53,6 +70,7 @@ export function AddMod({ api, title, picked, pending, run, onClose }: AddProps) 
             </select>
           </label>
           {picked.outer && <label className="check"><input type="checkbox" checked={plan.strip} disabled={busy} onChange={({ target }) => show(plan.place, target.checked)} /><span>Leave out the folder “{picked.outer}” that everything is in</span></label>}
+          {saves && <label className="check"><input type="checkbox" checked={backsUp} onChange={({ target }) => setBacksUp(target.checked)} /><span>Back up the saves of this game first{saves === 'idle' && <span className="muted"> (the last backup has the same)</span>}</span></label>}
         </div>
 
         <ul className="mod-facts">

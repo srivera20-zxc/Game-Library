@@ -31,6 +31,7 @@ import {
 } from './input'
 import { readDisc, readEmulatorChange, readEmulatorLink, readPickedChoice, readPickKind } from './emulators/input'
 import { readSourceFix } from './overlay/setup'
+import { readBackupIds, readExtras, readGames, readNote, readPart, readPlaceKind, readSavesChange, readSavesLink } from './saves/input'
 
 /** Lets one window, and only its own top-level page, use the library. */
 export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl: (url: string) => boolean): void {
@@ -133,6 +134,19 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
   handle('dropMod', async () => library.dropMod())
   handle('changeMods', async (gameId, change, ifChanged) => library.changeMods(readGameId(gameId), readModChange(change), readIfChanged(ifChanged)))
   handle('openModLink', async (gameId, link) => library.openModLink(readGameId(gameId), readModLink(link)))
+  handle('checkSaves', async (gameId) => library.checkSaves(gameId === undefined ? undefined : readGameId(gameId)))
+  handle('backUpSaves', async (gameIds, note) => library.backUpSaves(readGames(gameIds), readNote(note)))
+  handle('stopSaves', async () => library.stopSaves())
+  handle('changeSaves', async (change) => library.changeSaves(readSavesChange(change)))
+  handle('pickSavePlace', async (gameId, is) => library.pickSavePlace(readGameId(gameId), readPlaceKind(is)))
+  handle('pickSavesFolder', async () => library.pickSavesFolder())
+  handle('addBackupFile', async () => library.addBackupFile())
+  handle('removeBackups', async (ids) => library.removeBackups(readBackupIds(ids)))
+  handle('readBackup', async (id) => library.readBackup(readModId(id)))
+  handle('planRestore', async (id) => library.planRestore(readModId(id)))
+  handle('pickRestorePlace', async (token, place) => library.pickRestorePlace(readModId(token), readPart(place)))
+  handle('restoreSaves', async (token, extras) => library.restoreSaves(readModId(token), readExtras(extras)))
+  handle('openSavesLink', async (link) => library.openSavesLink(readSavesLink(link)))
   handle('checkEmulators', async (again) => library.checkEmulators(readBoolean(again)))
   handle('pickForEmulators', async (what, token) => library.pickForEmulators(readPickKind(what), token === undefined ? undefined : readModId(token)))
   handle('addForEmulators', async (token, choice) => library.addForEmulators(readModId(token), readPickedChoice(choice)))
