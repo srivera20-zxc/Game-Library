@@ -89,7 +89,7 @@ export function readAccountStore(value: unknown): AccountStore {
   return value
 }
 
-const SWITCHES = ['startInTray', 'closeToTray', 'minimiseToTray', 'checkUpdates', 'gamePassCatalogue', 'animatedArt', 'focusMode', 'focusFade', 'controller'] as const
+const SWITCHES = ['startInTray', 'closeToTray', 'minimiseToTray', 'checkUpdates', 'gamePassCatalogue', 'hasGamePass', 'animatedArt', 'focusMode', 'focusFade', 'controller'] as const
 
 export function readSettingsPatch(value: unknown): Partial<Settings> {
   const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, coverEffect, overlay, overlayLayouts, overlayLayout, hiddenStores, focusShortcut, focusApps, ...switches } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', 'coverEffect', 'overlay', 'overlayLayouts', 'overlayLayout', 'hiddenStores', 'focusShortcut', 'focusApps', ...SWITCHES])
@@ -188,7 +188,7 @@ export function readDealLink(value: unknown): DealLink {
   if (to === 'deal' && isDealId(id)) return { to, id }
   if (to === 'giveaway' && isPageName(page)) return { to, page }
   if (to === 'steam' && isGameNumber(appId)) return { to, appId }
-  if (to === 'cheapshark' || to === 'gamerpower') return { to }
+  if (to === 'cheapshark' || to === 'gamerpower' || to === 'gamepass') return { to }
   throw new InvalidInput('That page cannot be opened.')
 }
 

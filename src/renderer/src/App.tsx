@@ -29,7 +29,7 @@ import { Tabs, type Page } from './components/Tabs'
 import { HdrCountdown, HdrIsOff } from './components/HdrCountdown'
 import { FirstRun, Loading, Notices, State, Toasts, type Notice } from './components/States'
 import { Toolbar } from './components/Toolbar'
-import { goodWishes } from './deals'
+import { gamePassGames, goodWishes } from './deals'
 import { gameCount, itemCount, STORES } from './format'
 import { noticeOf } from './overlay-help'
 import {
@@ -138,6 +138,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     return releases.length > 0 ? { kind: 'news', releases } : undefined
   })
   const cards = useCardActions(api, snapshot, run)
+  const findInGamePass = useMemo(() => gamePassGames(snapshot), [snapshot.games, snapshot.settings])
   const [dismissed, setDismissed] = useState<string[]>([])
   const searchRef = useRef<HTMLInputElement>(null)
   const now = useNow()
@@ -765,7 +766,14 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       {dialog?.kind === 'news' && <Changelog version={snapshot.version} news={dialog.releases} onAll={() => { readNews(); setDialog({ kind: 'changelog' }) }} onClose={() => { readNews(); closeDialog() }} />}
       {dialog?.kind === 'changelog' && <Changelog version={snapshot.version} onClose={closeDialog} />}
       {dialog?.kind === 'update' && snapshot.update && <UpdateDialog update={snapshot.update} version={snapshot.version} playing={(snapshot.running?.length ?? 0) > 0} onUpdate={() => void run('installUpdate', () => api.installUpdate())} onClose={closeDialog} />}
-      {dialog?.kind === 'prices' && <Prices subject={dialog.subject} api={api} actions={cards} onClose={closeDialog} />}
+      {dialog?.kind === 'prices' && (
+        <Prices subject={dialog.subject} api={api} actions={cards} onClose={closeDialog} gamePass={{
+          find: findInGamePass,
+          has: snapshot.settings.hasGamePass === true,
+          onHave: () => void run('hasGamePass', () => api.updateSettings({ hasGamePass: true })),
+          onGet: (game) => { closeDialog(); act(game, game.installed ? 'play' : 'install') }
+        }} />
+      )}
       {dialog?.kind === 'random' && <RandomGame games={dialog.games} from={viewTitle(view)} now={now} onPlay={(game) => { closeDialog(); act(game, 'play') }} onClose={closeDialog} />}
       {dialog?.kind === 'excluded' && dialog.collection.automatic && (
         <ExcludedGames

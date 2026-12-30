@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import type { Comparison, GameNumbers, Offer } from '../../../shared/deals'
+import type { Comparison, Deal, GameNumbers, Offer } from '../../../shared/deals'
 import { titleKey } from '../../../shared/titles'
-import type { LibraryApi } from '../../../shared/types'
+import type { Game, LibraryApi } from '../../../shared/types'
 import { isSteam, lowestText, priceOf, usd, type ShownPrice } from '../deals'
 import { useFound } from '../useFound'
 import { Art, Discount, FoundRow, HaveMark, Price, WishButton, type CardActions } from './DealCards'
@@ -9,34 +9,45 @@ import { Dialog } from './Dialog'
 import { Icon } from './Icon'
 import { State } from './States'
 
-/** Without a number, the game is looked for by its title. */
-export type PriceSubject = { title: string } & GameNumbers
+/** Without a number, the game is looked for by its title. The rest is what the page knows already, to show until the stores answer. */
+export type PriceSubject = { title: string } & GameNumbers & Partial<Pick<Deal, 'pictureUrl' | 'heroUrl' | 'offer' | 'steam'>>
+
+/** The way to a game through Game Pass. */
+export interface GamePass {
+  find: (title: string) => Game | undefined
+  /** The user says that they have it. */
+  has: boolean
+  onHave: () => void
+  onGet: (game: Game) => void
+}
 
 interface Props {
   subject: PriceSubject
   api: Pick<LibraryApi, 'comparePrices' | 'findPrices'>
   actions: Omit<CardActions, 'onPrices'>
+  gamePass: GamePass
   onClose: () => void
 }
 
 /** What every store asks for one game. */
-export function Prices({ subject, api, actions, onClose }: Props) {
+export function Prices({ subject, api, actions, gamePass, onClose }: Props) {
   const [chosen, setChosen] = useState<PriceSubject | undefined>(subject.gameId || subject.steamAppId ? subject : undefined)
   const search = useFound(chosen ? undefined : subject.title, () => api.findPrices(subject.title.slice(0, 120)))
   const found = search.found?.ok ? search.found.data : undefined
   // Only the game itself. With another name, the user chooses.
-  const game = chosen ?? found?.find(({ title }) => titleKey(title) === titleKey(subject.title))
+  const game: PriceSubject | undefined = chosen ?? found?.find(({ title }) => titleKey(title) === titleKey(subject.title))
   const { gameId, steamAppId } = game ?? {}
-  const { found: prices, retry } = useFound(game && `${gameId ?? steamAppId}`, () => api.comparePrices({ ...(gameId ? { gameId } : { steamAppId }) }))
+  const { found: prices, retry } = useFound(game && `${gameId ?? steamAppId}`, () => api.comparePrices({ ...(gameId && { gameId }), ...(steamAppId && { steamAppId }) }))
 
   const failed = prices ?? search.found
+  const early: Comparison | undefined = game && { gameId: gameId ?? '', title: game.title, offers: game.offer ? [game.offer] : [], ...(steamAppId && { steamAppId }), ...(game.pictureUrl && { pictureUrl: game.pictureUrl }), ...(game.heroUrl && { heroUrl: game.heroUrl }), ...(game.steam && { steam: game.steam }) }
   return (
     <Dialog title={game?.title ?? subject.title} confirm="Close" wide readOnly plain onConfirm={onClose} onClose={onClose}>
       <div className="prices" aria-busy={!prices && !found}>
         {failed && !failed.ok ? (
           <State alert title="No prices right now" text={failed.error}><button type="button" className="button" onClick={prices ? retry : search.retry}>Try again</button></State>
         ) : prices?.ok ? (
-          <Offers game={prices.data} old={prices.old} actions={actions} />
+          <Offers game={prices.data} old={prices.old} actions={actions} gamePass={gamePass} />
         ) : !game && found ? (
           found.length === 0 ? <State title="No store found" text="CheapShark knows no store on PC that sells this game." /> : (
             <>
@@ -44,7 +55,7 @@ export function Prices({ subject, api, actions, onClose }: Props) {
               <ul className="deal-rows">{found.slice(0, 12).map((one) => <FoundRow key={one.gameId} game={one} actions={{ ...actions, onPrices: setChosen }} />)}</ul>
             </>
           )
-        ) : <PricesLoading />}
+        ) : early ? <Offers game={early} waiting actions={actions} gamePass={gamePass} /> : <PricesLoading />}
       </div>
     </Dialog>
   )
@@ -57,35 +68,50 @@ const PricesLoading = () => (
   </div>
 )
 
-function Offers({ game, old, actions }: { game: Comparison; old?: string; actions: Props['actions'] }) {
+function Offers({ game, old, waiting = false, actions, gamePass }: { game: Comparison; old?: string; /** More stores may follow. */ waiting?: boolean; actions: Props['actions']; gamePass: GamePass }) {
   const { offers, steam, lowest, steamAppId } = game
   const best = offers[0]
+  const pass = gamePass.find(game.title)
+  // The link that says it is gone then, and the focus goes on to Install.
+  const [said, setSaid] = useState(false)
+  const have = actions.have(game)
   const isLowest = best && lowest && best.cents <= lowest.cents
   const row = (key: string, name: string, price: ShownPrice, open: () => void, note?: string) => (
     <li key={key}>
       <span className="offer-shop">{name}{note && <small>{note}</small>}</span>
       <Discount percent={price.discount} />
       <Price price={price} />
-      <button type="button" className={`button ${key === best?.dealId ? 'primary' : ''}`} aria-label={`Open ${name}`} onClick={open}>Open<Icon name="open" /></button>
+      <button type="button" className={`button ${key === best?.dealId && !(pass && gamePass.has) ? 'primary' : ''}`} aria-label={`Open ${name}`} onClick={open}>Open<Icon name="open" /></button>
     </li>
   )
   const offerRow = (offer: Offer) => row(offer.dealId, offer.shop.name, priceOf(offer, steam), () => actions.onOpen({ to: 'deal', id: offer.dealId }), steam && isSteam(offer) ? `In your region. ${usd(offer.cents)} in the US.` : undefined)
   return (
     <>
-      <Art game={game} big={game.heroUrl} whole={!steamAppId}><HaveMark have={actions.have(game)} /></Art>
+      <Art game={game} big={game.heroUrl} whole={!steamAppId}>{have === 'owned' && <HaveMark have={have} />}</Art>
       <div className="prices-top">
         <dl>
-          <div><dt>Best now</dt><dd>{best ? usd(best.cents) : 'Not for sale'}{best && <small>{best.shop.name}</small>}</dd></div>
+          <div><dt>Best now</dt><dd>{best ? usd(best.cents) : waiting ? <span className="muted">Looking</span> : 'Not for sale'}{best && <small>{best.shop.name}</small>}</dd></div>
           {lowest && <div><dt>Lowest ever seen</dt><dd>{isLowest ? <span className="good">This is it</span> : usd(lowest.cents)}<small>{isLowest ? usd(lowest.cents) : lowestText(lowest).replace(/^\S+ /, '')}</small></dd></div>}
           {steam && <div><dt>Steam, your region</dt><dd>{steam.text}{steam.discount > 0 && <small>{steam.discount}% off</small>}</dd></div>}
         </dl>
         <WishButton game={game} wishes={actions.wishes} onWish={actions.onWish} />
       </div>
       {old && <p className="old" role="status">{old} These are the last known prices.</p>}
-      {offers.length === 0 && <p>No store has it for sale right now.</p>}
-      <ul className="offers">
+      {offers.length === 0 && !waiting && <p>No store has it for sale right now.</p>}
+      <ul className="offers" aria-busy={waiting}>
+        {pass && (
+          <li className="offer-pass">
+            <span className="offer-shop">Game Pass<small>{gamePass.has ? 'Included in your subscription.' : <>Included with PC Game Pass. <button type="button" className="link" onClick={() => { setSaid(true); gamePass.onHave() }}>I have Game Pass</button></>}</small></span>
+            {gamePass.has && <span className="discount">Free</span>}
+            <span />
+            {gamePass.has || pass.installed
+              ? <button key="get" type="button" autoFocus={said} className={`button ${gamePass.has ? 'primary' : ''}`} onClick={() => gamePass.onGet(pass)}><Icon name={pass.installed ? 'play' : 'installed'} />{pass.installed ? 'Play' : 'Install'}</button>
+              : <button key="join" type="button" className="button" onClick={() => actions.onOpen({ to: 'gamepass' })}>Get Game Pass<Icon name="open" /></button>}
+          </li>
+        )}
         {offers.map(offerRow)}
         {steam && steamAppId && !offers.some(isSteam) && row('steam', 'Steam', { now: steam.text, discount: steam.discount, ...(steam.wasText && { was: steam.wasText }) }, () => actions.onOpen({ to: 'steam', appId: steamAppId }), 'In your region')}
+        {waiting && Array.from({ length: 3 }, (_, i) => <li key={`waiting${i}`} className="waiting" aria-hidden="true" />)}
       </ul>
       <p className="source">In US dollars, except the price on Steam. Your store can ask another price in your country. <button type="button" className="link" onClick={() => actions.onOpen({ to: 'cheapshark' })}>Prices from CheapShark</button></p>
     </>

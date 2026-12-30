@@ -38,6 +38,12 @@ export function haveGames({ games, userData, settings }: Pick<LibrarySnapshot, '
   }
 }
 
+/** Finds a game in the Game Pass catalogue, also when the user owns it elsewhere. */
+export function gamePassGames({ games, settings }: Pick<LibrarySnapshot, 'games' | 'settings'>): (title: string) => Game | undefined {
+  const known = new Map(settings.gamePassCatalogue === false ? [] : games.filter(({ access }) => access === 'gamepass').map((game) => [titleKey(game.title), game]))
+  return (title) => known.get(titleKey(title))
+}
+
 export const HAVING_TEXT: Record<Having, string> = { owned: 'In your library', gamepass: 'In Game Pass' }
 
 export const usd = (cents: number): string => (cents === 0 ? 'Free' : `$${(cents / 100).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)

@@ -35,11 +35,17 @@ export interface ServicesOptions {
   now(): number
 }
 
+/** What waits for one service. */
+interface Line {
+  busy: boolean
+  waiting: { run: () => Promise<void>; later: boolean }[]
+}
+
 /** Asks public services for prices, one request at a time for each, and keeps the answers. */
 export class Services {
   private saved?: Promise<SavedAnswers>
   private readonly asking = new Map<string, Promise<Answer>>()
-  private readonly queues = new Map<string, Promise<unknown>>()
+  private readonly lines = new Map<string, Line>()
   /** Until when a service wants to be left alone. */
   private readonly breaks = new Map<string, number>()
 
@@ -75,21 +81,33 @@ export class Services {
     }
   }
 
-  /** Asks without keeping the answer. Rejects with a ServiceError. */
-  async ask(name: string, url: string, pauseMs = 0): Promise<unknown> {
+  /** Asks without keeping the answer. `later`: nobody waits for it, so everything else goes first. Rejects with a ServiceError. */
+  async ask(name: string, url: string, pauseMs = 0, later = false): Promise<unknown> {
     try {
-      return await this.inTurn(name, pauseMs, () => this.request(name, url))
+      return await this.inTurn(name, pauseMs, later, () => this.request(name, url))
     } catch (error) {
       if (error instanceof ServiceError) throw error
       throw new ServiceError(this.options.online() ? `${name} did not answer. Try again later.` : 'This PC is not connected to the internet.')
     }
   }
 
-  private inTurn<T>(name: string, pauseMs: number, work: () => Promise<T>): Promise<T> {
-    const turn = (this.queues.get(name) ?? Promise.resolve()).then(work)
-    const rest = (): Promise<void> => this.options.system.sleep(pauseMs)
-    this.queues.set(name, turn.then(rest, rest))
-    return turn
+  private inTurn<T>(name: string, pauseMs: number, later: boolean, work: () => Promise<T>): Promise<T> {
+    const line = this.lines.get(name) ?? { busy: false, waiting: [] }
+    this.lines.set(name, line)
+    return new Promise<T>((resolve, reject) => {
+      line.waiting.push({ later, run: () => work().then(resolve, reject).then(() => this.options.system.sleep(pauseMs)) })
+      if (!line.busy) void this.workOff(line)
+    })
+  }
+
+  private async workOff(line: Line): Promise<void> {
+    line.busy = true
+    while (line.waiting.length > 0) {
+      const urgent = line.waiting.findIndex(({ later }) => !later)
+      const [next] = line.waiting.splice(Math.max(0, urgent), 1)
+      await next!.run()
+    }
+    line.busy = false
   }
 
   private async request(name: string, url: string): Promise<unknown> {

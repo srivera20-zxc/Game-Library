@@ -68,6 +68,7 @@ describe('free games', () => {
 
 it('opens known pages only', () => {
   expect(linkAddress({ to: 'deal', id: PLAIN_ID })).toBe(`https://www.cheapshark.com/redirect?dealID=${ID}`)
+  expect(linkAddress({ to: 'gamepass' })).toBe('https://www.xbox.com/xbox-game-pass/pc-game-pass')
   expect(linkAddress({ to: 'giveaway', page: 'quiet-harbour' })).toBe('https://www.gamerpower.com/open/quiet-harbour')
   expect(linkAddress({ to: 'steam', appId: '570' })).toBe('https://store.steampowered.com/app/570/')
   const bad = [{ to: 'deal', id: '../x' }, { to: 'deal', id: `${PLAIN_ID}&url=https://evil.example` }, { to: 'giveaway', page: '../../x' }, { to: 'steam', appId: '1/../2' }, { to: 'https://evil.example' }]

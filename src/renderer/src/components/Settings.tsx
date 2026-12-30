@@ -198,7 +198,7 @@ export function ConnectDialog({ name, onConfirm, onClose }: { name: string; onCo
 }
 
 function Region({ api, snapshot, pending, run }: PartProps) {
-  const { market, gamePassCatalogue } = snapshot.settings
+  const { market, gamePassCatalogue, hasGamePass } = snapshot.settings
   const shown = gamePassCatalogue !== false
   const markets = [...new Set([...MARKETS, market])].map((code) => ({ code, name: regionName.of(code) ?? code })).sort((a, b) => a.name.localeCompare(b.name))
   return (
@@ -210,6 +210,15 @@ function Region({ api, snapshot, pending, run }: PartProps) {
         </div>
         <input type="checkbox" role="switch" id="gamePassCatalogue" aria-describedby="gamePassCatalogue-help" checked={shown} disabled={pending.has('gamePassCatalogue')} onChange={(event) => { const on = event.target.checked; run('gamePassCatalogue', () => api.updateSettings({ gamePassCatalogue: on })) }} />
       </div>
+      {shown && (
+        <div className="switch-row">
+          <div>
+            <label htmlFor="hasGamePass">I have Game Pass</label>
+            <p id="hasGamePass-help">Games in Game Pass then show as free in Deals, with a button to install them.</p>
+          </div>
+          <input type="checkbox" role="switch" id="hasGamePass" aria-describedby="hasGamePass-help" checked={hasGamePass === true} disabled={pending.has('hasGamePass')} onChange={(event) => { const on = event.target.checked; run('hasGamePass', () => api.updateSettings({ hasGamePass: on })) }} />
+        </div>
+      )}
       {shown && <label className="field field-short">
         Catalogue region
         <select value={market} disabled={pending.has('market')} onChange={(event) => run('market', () => api.updateSettings({ market: event.target.value }))}>

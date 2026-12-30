@@ -207,6 +207,8 @@ export interface Settings {
   minimiseToTray?: boolean
   /** Show and update the Game Pass catalogue. Its games on this PC always show. Missing means yes. */
   gamePassCatalogue?: boolean
+  /** The user says that they have a subscription. The app cannot see it. Missing means no. */
+  hasGamePass?: boolean
   /** Stores the user has turned off. Their data stays. Missing means none. */
   hiddenStores?: SyncedStore[]
   /** Play a short clip from the trailer above a game's details. Missing means yes. */

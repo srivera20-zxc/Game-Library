@@ -3,7 +3,7 @@ import { plainTitle, titleKey } from '../../shared/titles'
 import type { Result } from '../../shared/types'
 import { mapSteamStoreItems, type SteamStoreItem } from '../providers/steam'
 import { asArray, asObject, chunk } from '../providers/system'
-import { dealsOnSteamUrl, dealsUrl, GAMES_AT_ONCE, gamesUrl, groupDeals, PAGE_SIZE, readDeals, readGames, readSearch, readShops, searchUrl, shopNames, SHOPS_URL, type ShopName } from './cheapshark'
+import { dealsOnSteamUrl, dealsUrl, GAMES_AT_ONCE, gamesUrl, groupDeals, PAGE_SIZE, readDeals, readGames, readSearch, readShops, searchUrl, shopNames, SHOPS_URL, type GamePrices, type ShopName } from './cheapshark'
 import { GIVEAWAYS_URL, readGiveaways } from './free-games'
 import { linkAddress } from './links'
 import { ServiceError, type Answer, type Services } from './service'
@@ -50,6 +50,8 @@ export class Deals {
   private problem?: string
   private queue: Promise<unknown> = Promise.resolve()
   private timer?: NodeJS.Timeout
+  /** What the services said lately, so that a game on the page opens at once. By CheapShark's number and by Steam's. */
+  private readonly lately = { prices: new Map<string, { at: number; prices: GamePrices }>(), items: new Map<string, { at: number; market: string; item: SteamStoreItem }>() }
 
   private constructor(
     private readonly options: DealsOptions,
@@ -98,6 +100,7 @@ export class Deals {
       }
       const games = groupDeals(deals)
       const items = await this.onSteam(games, noted)
+      void this.lookAhead(games, shopNames(shops))
       return { deals: games.map((deal) => this.dressed(deal, items)), shops, ...(more && { next: page }) }
     })
   }
@@ -113,6 +116,7 @@ export class Deals {
       const place = (game: FoundGame): number => { const name = titleKey(game.title); return name === wanted ? 0 : name.startsWith(wanted) ? 1 : 2 }
       const games = readSearch(noted(await this.cheapShark(searchUrl(plainTitle(title)))).body).sort((a, b) => place(a) - place(b))
       const items = await this.onSteam(games, noted)
+      void this.shops().then((shops) => this.lookAhead(games, shopNames(shops)))
       return games.map((game) => { const { steam: _, heroUrl: __, ...rest } = this.dressed(game, items); return rest })
     })
   }
@@ -122,10 +126,57 @@ export class Deals {
     return this.found(async (noted) => {
       const shop = shopNames(await this.shops())
       const id = gameId ?? (steamAppId && (await this.gamesFor([{ steamAppId, title: '' }], shop)).get(steamAppId))
-      const prices = id ? readGames(noted(await this.cheapShark(gamesUrl([id]))).body, shop).get(id) : undefined
-      if (!prices) throw new ServiceError('CheapShark has no prices for this game.')
-      return this.dressed(prices, await this.onSteam([prices], noted))
+      if (!id) throw new ServiceError('CheapShark has no prices for this game.')
+      // Steam is asked at the same time when its number is known.
+      const early = steamAppId ? this.itemsOf([steamAppId], noted) : undefined
+      const prices = await this.pricesOf(id, shop, noted)
+      const known = await early
+      const items = prices.steamAppId && !known?.has(prices.steamAppId) ? await this.itemsOf([prices.steamAppId], noted) : (known ?? new Map())
+      return this.dressed(prices, items)
     })
+  }
+
+  private async pricesOf(gameId: string, shop: ShopName, noted: (answer: Answer) => Answer): Promise<GamePrices> {
+    const known = this.lately.prices.get(gameId)
+    if (known && this.isNew(known.at)) {
+      noted({ body: undefined, at: known.at })
+      return known.prices
+    }
+    const prices = readGames(noted(await this.cheapShark(gamesUrl([gameId]))).body, shop).get(gameId)
+    if (!prices) throw new ServiceError('CheapShark has no prices for this game.')
+    return prices
+  }
+
+  private async itemsOf(appIds: string[], noted: (answer: Answer) => Answer): Promise<Map<string, SteamStoreItem>> {
+    const known = appIds.flatMap((appId) => { const one = this.lately.items.get(appId); return one && one.market === this.options.market() && this.isNew(one.at) ? [{ appId, ...one }] : [] })
+    if (known.length < appIds.length) return this.steamItems(appIds, noted).catch(() => new Map())
+    noted({ body: undefined, at: Math.min(...known.map(({ at }) => at)) })
+    return new Map(known.map(({ appId, item }) => [appId, item]))
+  }
+
+  /** Gets the prices of every store for the games on the page, many with one request, after everything that the user waits for. */
+  private async lookAhead(games: PricedGame[], shop: ShopName): Promise<void> {
+    const ids = [...new Set(games.map(({ gameId }) => gameId))].filter((id) => !this.isNew(this.lately.prices.get(id)?.at))
+    for (const part of chunk(ids, GAMES_AT_ONCE)) {
+      try {
+        this.remember(readGames(await this.options.services.ask('CheapShark', gamesUrl(part), PAUSE_MS, true), shop))
+      } catch {
+        // Then the game is asked for when the user opens it.
+        return
+      }
+    }
+  }
+
+  private remember(games: Map<string, GamePrices>): void {
+    const { prices, items } = this.lately
+    for (const [id, { at }] of prices) if (!this.isNew(at)) prices.delete(id)
+    for (const [id, { at }] of items) if (!this.isNew(at)) items.delete(id)
+    for (const [id, one] of games) prices.set(id, { at: this.now(), prices: one })
+  }
+
+  private isNew(at: number | undefined): boolean {
+    const age = at === undefined ? Infinity : this.now() - at
+    return age >= 0 && age < PRICE_HOURS * HOUR_MS
   }
 
   async openLink(link: DealLink): Promise<Result> {
@@ -213,7 +264,8 @@ export class Deals {
     const gameIds = new Map(due.flatMap(({ id, gameId, steamAppId }): [string, string][] => { const known = gameId ?? found.get(steamAppId ?? ''); return known ? [[id, known]] : [] }))
     this.list = { ...this.list, wishes: this.list.wishes.map((wish) => ({ ...wish, ...(wish.gameId === undefined && gameIds.has(wish.id) && { gameId: gameIds.get(wish.id) }) })) }
     for (const part of chunk([...gameIds], GAMES_AT_ONCE)) {
-      const games = readGames(await this.options.services.ask('CheapShark', gamesUrl(part.map(([, gameId]) => gameId)), PAUSE_MS), shop)
+      const games = readGames(await this.options.services.ask('CheapShark', gamesUrl(part.map(([, gameId]) => gameId)), PAUSE_MS, true), shop)
+      this.remember(games)
       for (const [id, gameId] of part) {
         const { offers: [best] = [], lowest } = games.get(gameId) ?? {}
         this.price(id, { at: this.now(), best, lowest: lowest?.cents })
@@ -263,11 +315,15 @@ export class Deals {
   /** `noted`: the answers may come from before, and are kept. The wishlist keeps its prices itself. */
   private async steamItems(appIds: string[], noted?: (answer: Answer) => Answer): Promise<Map<string, SteamStoreItem>> {
     const items = new Map<string, SteamStoreItem>()
+    const market = this.options.market()
     for (const part of chunk([...new Set(appIds)], STEAM_AT_ONCE)) {
-      const input = { ids: part.map((id) => ({ appid: Number(id) })), context: { language: 'english', country_code: this.options.market() }, data_request: { include_assets: true } }
+      const input = { ids: part.map((id) => ({ appid: Number(id) })), context: { language: 'english', country_code: market }, data_request: { include_assets: true } }
       const url = `https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?${new URLSearchParams({ input_json: JSON.stringify(input) })}`
-      const body = noted ? noted(await this.options.services.get('Steam', url, { hours: PRICE_HOURS })).body : await this.options.services.ask('Steam', url)
-      for (const [appId, item] of mapSteamStoreItems(body)) items.set(appId, item)
+      const { body, at } = noted ? noted(await this.options.services.get('Steam', url, { hours: PRICE_HOURS })) : { body: await this.options.services.ask('Steam', url), at: this.now() }
+      for (const [appId, item] of mapSteamStoreItems(body)) {
+        items.set(appId, item)
+        this.lately.items.set(appId, { at, market, item })
+      }
     }
     return items
   }

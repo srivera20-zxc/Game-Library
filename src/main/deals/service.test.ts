@@ -76,6 +76,13 @@ it('asks one service one thing at a time, and goes on after a failure', async ()
   expect([most, answers.map(({ status }) => status)]).toEqual([1, ['rejected', 'fulfilled', 'fulfilled']])
 })
 
+it('lets what the user waits for go before what can wait', async () => {
+  const { world, services } = setUp((url) => Response.json(url))
+  const at = (n: number) => `https://prices.example/${n}`
+  await Promise.all([services.ask('Shop', at(1), 0, true), services.ask('Shop', at(2), 0, true), services.ask('Shop', at(3)), services.ask('Shop', at(4))])
+  expect(world.asked).toEqual([1, 3, 4, 2].map(at))
+})
+
 it('does not keep answers for ever', async () => {
   const many = Object.fromEntries(Array.from({ length: 80 }, (_, i) => [`https://prices.example/${i}`, { at: (i < 5 ? 100 : 990) * HOUR + i, body: i }]))
   const { world, services } = setUp(() => Response.json(1), many)

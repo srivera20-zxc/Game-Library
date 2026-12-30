@@ -46,6 +46,21 @@ it('finds deals, and adds the price on Steam only for the same game', async () =
   expect(world.asked.find((url) => url.includes('GetItems'))).toContain('"country_code":"SE"')
 })
 
+it('opens a game from the page without asking again, for an hour', async () => {
+  const items = { response: { store_items: [onSteam(20, 'Quiet Harbour')] } }
+  const both = { 1: { info: { title: 'Quiet Harbour', steamAppID: '20' }, deals: [{ storeID: '7', dealID: ID, price: '5.00', retailPrice: '10.00' }, { storeID: '1', dealID: ID, price: '4.00', retailPrice: '10.00' }] } }
+  const { deals, world } = await setUp({ '/stores': SHOPS, '/deals': [line('1', 'Quiet Harbour', '20')], '/games?ids=': both, GetItems: items })
+  await deals.findDeals(QUERY)
+  await vi.waitFor(() => expect(world.asked.some((url) => url.includes('ids=1'))).toBe(true))
+  world.asked = []
+  const open = async () => { const found = await deals.compare({ gameId: '1', steamAppId: '20' }); return found.ok && [found.data.offers.map(({ shop }) => shop.name), found.data.steam?.text] }
+  expect(await open()).toEqual([['Steam', 'GOG'], '4.5€'])
+  expect(world.asked.filter((url) => !url.includes('/stores'))).toEqual([])
+  world.now += HOUR
+  expect(await open()).toEqual([['Steam', 'GOG'], '4.5€'])
+  expect(world.asked.filter((url) => !url.includes('/stores'))).toHaveLength(2)
+})
+
 it('still has the deals when Steam or the names of the stores are away', async () => {
   const { deals, world } = await setUp({ '/deals': [line('1', 'Quiet Harbour', '20')] })
   expect(await deals.findDeals(QUERY)).toMatchObject({ ok: true, data: { shops: [], deals: [{ title: 'Quiet Harbour', offer: { shop: { name: 'Another store' } } }] } })

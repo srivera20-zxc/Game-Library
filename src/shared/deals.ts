@@ -6,7 +6,7 @@ export type DealLink =
   | { to: 'deal'; id: string }
   | { to: 'giveaway'; page: string }
   | { to: 'steam'; appId: string }
-  | { to: 'cheapshark' | 'gamerpower' }
+  | { to: 'cheapshark' | 'gamerpower' | 'gamepass' }
 
 export interface Shop {
   id: string

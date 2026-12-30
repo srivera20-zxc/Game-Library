@@ -332,6 +332,7 @@ function parseSettings(raw: unknown): Settings | undefined {
     ...(raw.closeToTray === false && { closeToTray: false }),
     ...(raw.minimiseToTray === true && { minimiseToTray: true }),
     ...(raw.gamePassCatalogue === false && { gamePassCatalogue: false }),
+    ...(raw.hasGamePass === true && { hasGamePass: true }),
     ...(hiddenStores.length > 0 && { hiddenStores }),
     ...(raw.checkUpdates === false && { checkUpdates: false }),
     ...(raw.animatedArt === false && { animatedArt: false }),

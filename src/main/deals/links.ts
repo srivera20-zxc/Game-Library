@@ -13,6 +13,8 @@ export function linkAddress(link: DealLink): string | undefined {
       return 'https://www.cheapshark.com/'
     case 'gamerpower':
       return 'https://www.gamerpower.com/'
+    case 'gamepass':
+      return 'https://www.xbox.com/xbox-game-pass/pc-game-pass'
     default:
       return undefined
   }
