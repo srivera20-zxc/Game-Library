@@ -4,7 +4,7 @@
 
 The button always gets the newest version, for Windows 10 and 11. Open the downloaded file and the app installs itself. If Windows says **Windows protected your PC**, that is because the installer is not code-signed: choose **More info**, then **Run anyway**.
 
-A Windows app that shows your Steam, Epic, PC Game Pass, GOG, Ubisoft, EA and Battle.net games in one list. You can search, filter and sort them, mark favourites and finished games, and group them in collections that fill themselves by rules. Filters and rules include single-player, co-op, indie and about how long a game takes, to help you choose what to play next. A page of its own shows deals, free games and prices over many stores, with a wishlist. Play, install and uninstall open the store's own app, which does the work. Play can also turn on HDR first, for the games you choose.
+A Windows app that shows your Steam, Epic, PC Game Pass, GOG, Ubisoft, EA and Battle.net games in one list. You can search, filter and sort them, mark favourites and finished games, and group them in collections that fill themselves by rules. Filters and rules include single-player, co-op, indie and about how long a game takes, to help you choose what to play next. A page of its own shows deals, free games and prices over many stores, with a wishlist. Another shows how full your drives are, which games take the space, and what you could remove. Play, install and uninstall open the store's own app, which does the work. Play can also turn on HDR first, for the games you choose.
 
 ## Run, test and build
 
@@ -77,6 +77,7 @@ Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm st
 | `sign-in-gog.bin`, `sign-in-ubisoft.bin`, `sign-in-ea.bin`, `sign-in-battlenet.bin` | Your sign-in at that store, if you connected it, encrypted the same way |
 | `library-*.json`, `gamepass-catalogue.json`, `steam-lookups.json`, `steam-lengths.json`, `xbox-sizes.json` | Copies of the last sync |
 | `deals.json` | Answers about prices from the last week, with what you searched for |
+| `storage-sizes.json` | How large game folders are that their store gives no size for |
 | `window.json` | Window position |
 | `hdr.json` | Which display to turn HDR off on, while the app has it turned on |
 
@@ -182,6 +183,22 @@ These can change or stop without notice. If a sync fails, the app keeps the last
 - `IStoreBrowseService`, `IStoreQueryService` and `IStoreService/GetTagList` on Steam, for names, art, prices, genres, player modes, release dates and tags
 - `store.steampowered.com/api/appdetails`, for whether a developer lists a game as Indie
 - Steam's and Xbox's local files, for installed games
+
+## Storage
+
+**Storage**, in the sidebar, shows each drive that holds games: how full it is, and how much the games of each store take. A drive counts as nearly full with less than 10% and less than 100 GB free. Below are all installed games, by size, drive, store or last played.
+
+Steam, Epic, EA and Xbox games have a size already. The app measures the folders of the others itself, one at a time, only while no game is open, and keeps the result for a week. **Stop** ends it.
+
+**Make room** suggests what to uninstall on a drive: large games that you finished, never played, or last played more than 3 months ago. It leaves out favourites, open games and games that you added yourself. Games without a last played date are in a list of their own. **Uninstall** opens the store or Windows settings, as everywhere in the app.
+
+**Leftovers** looks in the folders of Steam for what no installed game uses: folders in `common`, shader caches, and parts of downloads. It lists nothing where it cannot be sure, for example when a manifest cannot be read, and says so. It does not look at workshop content, saves outside the game folders, or other stores.
+
+What you choose there goes to the Recycle Bin after you confirm it, and is checked again right before. The app stops when something changed, when a game is open, or when it does not fit in the Recycle Bin, because Windows would then delete it for good. The space is free once you empty the bin.
+
+**Move** opens the place where the store moves a game. Steam and the Xbox app can do that. The other stores need the game installed again on the other drive. The app never moves game files itself.
+
+The idea comes from [GameIndex](https://github.com/atxoxx/GameIndex). The code is our own.
 
 ## Playing a game
 

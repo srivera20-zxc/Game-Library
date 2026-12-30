@@ -32,20 +32,22 @@ export function parseSavedSizes(raw: unknown): SavedSizes | undefined {
   return ok && raw === asObject(raw) ? (raw as SavedSizes) : undefined
 }
 
-/** Adds up a folder without following links, one file at a time. Throws when any part cannot be read. */
+/** Adds up a folder without following links, one file at a time. `longest`: of the paths inside it, in characters. Throws when any part cannot be read. */
 export async function measureFolder(
   root: string,
   rest: () => Promise<void> = async () => undefined
-): Promise<{ bytes: number; changedAt: number }> {
+): Promise<{ bytes: number; changedAt: number; longest: number }> {
   const folders = [root]
   let bytes = 0
   let changedAt = 0
+  let longest = 0
   let seen = 0
   for (const folder of folders) {
     for (const name of await readdir(folder)) {
       const path = join(folder, name)
       // lstat describes a link or junction itself, which is then neither a file nor a folder.
       const info = await lstat(path)
+      longest = Math.max(longest, path.length - root.length)
       if (info.isDirectory()) folders.push(path)
       else if (info.isFile()) {
         bytes += info.size
@@ -55,7 +57,7 @@ export async function measureFolder(
       if (++seen % FILES_PER_STEP === 0) await rest()
     }
   }
-  return { bytes, changedAt }
+  return { bytes, changedAt, longest }
 }
 
 export interface FolderSizesOptions {

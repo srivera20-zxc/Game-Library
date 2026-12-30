@@ -1,10 +1,11 @@
 /**
  * Stand-in for the main process, for running the interface in an ordinary browser.
- * Development only. Try ?state=first-run|empty|loading|error|notice, ?hdr=on|off|closing|ended|unsupported|unavailable|problem, ?games=2000, ?collections=30, ?sources=fallback|closed|setting|missing|hwinfo|denied|sign-out|failed, ?overlay=none|one|two|starting|waiting|absent|doubtful|closed|refused|restart|fixed|still|lost, and ?invented for no real titles.
+ * Development only. Try ?state=first-run|empty|loading|error|notice, ?hdr=on|off|closing|ended|unsupported|unavailable|problem, ?games=2000, ?collections=30, ?sources=fallback|closed|setting|missing|hwinfo|denied|sign-out|failed, ?overlay=none|one|two|starting|waiting|absent|doubtful|closed|refused|restart|fixed|still|lost, ?storage=measuring|waiting|stopped|failed|gone|clean|problem|binfull, and ?invented for no real titles.
  */
 import { changeWishes } from '../../main/deals/wishes'
 import type { Wish } from '../../shared/deals'
 import { mockDeals, mockWishlist } from './mock-deals'
+import { mockLeftovers, mockStorage } from './mock-storage'
 import { TRAILER_HOST } from '../../shared/trailers'
 import { CLIPS } from './mock-clips'
 import { changeGames, createCollection, deleteCollection, updateCollection, type Change, type UserData } from '../../main/user-data'
@@ -273,6 +274,33 @@ export function createMock(): LibraryApi {
     async refreshWishlist() {
       return OK
     },
+    async checkStorage() {
+      await wait(snapshot.storage ? 0 : 200)
+      if (query.get('storage') === 'failed') return { ok: false, error: 'This is not available on this PC.' }
+      if (!snapshot.storage) update({ storage: mockStorage(snapshot.games, query.get('storage')) })
+      return OK
+    },
+    async measureStorage(on) {
+      const { measuring, stopped, ...rest } = snapshot.storage!
+      const left = measuring?.left ?? stopped ?? 0
+      update({ storage: on ? { ...rest, measuring: { name: 'Hades', left } } : { ...rest, stopped: left } })
+      return OK
+    },
+    async findLeftovers() {
+      update({ storage: { ...snapshot.storage!, leftovers: { state: 'looking', libraries: 0, items: snapshot.storage!.leftovers?.items ?? [], problems: [] } } })
+      await wait(400)
+      update({ storage: { ...snapshot.storage!, leftovers: mockLeftovers(query.get('storage')) } })
+      return OK
+    },
+    openLeftover: async () => OK,
+    async removeLeftovers(ids) {
+      await wait(500)
+      if (query.get('storage') === 'binfull') return { ok: false, error: 'The Recycle Bin on D: holds up to 40.0 GB, and this is 41.8 GB. Choose less, or select Look inside and delete it yourself. Nothing was removed.' }
+      const leftovers = snapshot.storage!.leftovers!
+      update({ storage: { ...snapshot.storage!, leftovers: { ...leftovers, items: leftovers.items.filter(({ id }) => !ids.includes(id)) } } })
+      return { ok: true, note: `${ids.length === 1 ? '1 item is' : `${ids.length} items are`} in the Recycle Bin. The space is free once you empty it.` }
+    },
+    openMover: async () => OK,
     async importSteamWishlist() {
       await wait(800)
       if (query.get('deals') === 'nowishes') setWishes(mockWishlist(null).wishes)

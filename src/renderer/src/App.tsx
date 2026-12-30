@@ -23,6 +23,7 @@ import { RandomGame } from './components/RandomGame'
 import { SelectionBar } from './components/SelectionBar'
 import { Settings } from './components/Settings'
 import { Sidebar, viewTitle } from './components/Sidebar'
+import { Storage } from './components/Storage'
 import { HdrCountdown, HdrIsOff } from './components/HdrCountdown'
 import { FirstRun, Loading, Notices, State, Toasts, type Notice } from './components/States'
 import { Toolbar } from './components/Toolbar'
@@ -122,7 +123,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const [selected, setSelected] = useState<Selection>()
   const [menu, setMenu] = useState<GameMenu>()
   /** Shown in place of the games. */
-  const [page, setPage] = useState<'settings' | 'overlay' | 'deals'>()
+  const [page, setPage] = useState<'settings' | 'overlay' | 'deals' | 'storage'>()
   /** The game that the user cannot see the overlay in. */
   const [help, setHelp] = useState<Help>()
   const guard = useRef<Leave>(undefined)
@@ -570,6 +571,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         onSettings={() => leave(() => setPage('settings'))}
         onOverlay={() => setPage('overlay')}
         onDeals={() => leave(() => setPage('deals'))}
+        onStorage={() => leave(() => setPage('storage'))}
         goodWishes={snapshot.wishlist ? goodWishes(snapshot.wishlist, snapshot.settings.market) : 0}
         onVersion={() => setDialog({ kind: 'changelog' })}
         running={games.filter(isOpen)}
@@ -588,6 +590,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         <OverlayEditor guard={guard} folds={prefs.folds} onFold={fold} api={api} snapshot={snapshot} run={run} help={help} onHelp={setHelp} />
       ) : page === 'deals' ? (
         <Deals api={api} snapshot={snapshot} now={now} pending={pending} run={run} actions={cards} filters={prefs.deals} onFilters={(deals) => patchPrefs({ deals })} onPrices={(subject) => setDialog({ kind: 'prices', subject })} />
+      ) : page === 'storage' ? (
+        <Storage api={api} snapshot={snapshot} now={now} pending={pending} run={run} isOpen={isOpen} onShow={(game) => goTo({ kind: 'library' }, game.id)} onUninstall={(game) => setDialog({ kind: 'uninstall', game })} />
       ) : page === 'settings' ? (
         <Settings onOverlay={() => setPage('overlay')} folds={prefs.folds} onFold={fold} api={api} snapshot={snapshot} pending={pending} now={now} run={run} theme={theme} onUpdate={() => setDialog({ kind: 'update' })} onChangelog={() => setDialog({ kind: 'changelog' })} />
       ) : (

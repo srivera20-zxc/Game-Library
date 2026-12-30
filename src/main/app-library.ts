@@ -40,6 +40,8 @@ import type { Overlay } from './overlay/overlay'
 import type { OverlayGames } from './overlay/games'
 import type { OverlaySetup } from './overlay/setup'
 import type { SteamLookup } from './providers/steam-lookup'
+import { openMover } from './storage/move'
+import type { Storage } from './storage/storage'
 import type { AppStore, StoreData } from './store'
 import { changeGames, createCollection, deleteCollection, moveGame, updateCollection, type Change, type UserData } from './user-data'
 import type { Updater } from './updater'
@@ -71,6 +73,7 @@ export interface AppLibraryOptions {
   overlayGames?: Pick<OverlayGames, 'answer'>
   focus?: { readonly problem?: string }
   deals?: Pick<Deals, 'wishlist' | 'findDeals' | 'findFreeGames' | 'findGames' | 'compare' | 'openLink' | 'changeWishlist' | 'refresh' | 'importFromSteam' | 'close'>
+  storage?: Pick<Storage, 'state' | 'check' | 'measure' | 'findLeftovers' | 'openLeftover' | 'removeLeftovers' | 'close'>
   listOpenApps?(): Promise<FocusApp[]>
   /** Finds what the overlay can read on this PC, and repairs it. */
   overlaySetup?: Pick<OverlaySetup, 'check' | 'fix'>
@@ -92,6 +95,7 @@ const NOT_HERE = { ok: false, error: 'Games cannot be added here.' } as const
 const NO_ACCOUNT = { ok: false, error: 'You cannot sign in to this store here.' } as const
 const OK: Result = { ok: true }
 const NO_DEALS = { ok: false, error: 'Prices are not available here.' } as const
+const NO_STORAGE = { ok: false, error: 'This is not available on this PC.' } as const
 const NO_HDR = 'Your main monitor does not support HDR, so it stays off.'
 const STEAM_KEY_PAGE = 'https://steamcommunity.com/dev/apikey'
 
@@ -163,6 +167,17 @@ export class AppLibrary implements LibraryApi {
       return programs.some((exe) => exe.startsWith(folder))
     }
     return [...this.coordinator.games().filter((game) => !isAdded(game)), ...added]
+  }
+
+  /** Every folder that a store has a game in, whether the app shows that store or not. */
+  get installedFolders(): string[] {
+    return STORES.flatMap((store) => this.coordinator.data(store).installed.flatMap(({ installPath }) => installPath ?? []))
+  }
+
+  /** Whether a game is open now, whoever started it. Tools such as Wallpaper Engine can stay open for days and do not count. */
+  async isGameOpen(): Promise<boolean> {
+    const open = (await this.options.running?.check()) ?? []
+    return open.length > 0 && this.games.some((game) => open.includes(game.id) && !isExtra(game, this.userData.games[game.id]))
   }
 
   /** Looks for installed games again, without a full sync. */
@@ -387,6 +402,30 @@ export class AppLibrary implements LibraryApi {
     return this.options.deals?.importFromSteam() ?? NO_DEALS
   }
 
+  async checkStorage(): Promise<Result> {
+    return this.options.storage?.check() ?? NO_STORAGE
+  }
+
+  async measureStorage(on: boolean): Promise<Result> {
+    return this.options.storage?.measure(on) ?? NO_STORAGE
+  }
+
+  async findLeftovers(): Promise<Result> {
+    return this.options.storage?.findLeftovers() ?? NO_STORAGE
+  }
+
+  async openLeftover(id: string): Promise<Result> {
+    return this.options.storage?.openLeftover(id) ?? NO_STORAGE
+  }
+
+  async removeLeftovers(ids: string[]): Promise<Result> {
+    return this.options.storage?.removeLeftovers(ids) ?? NO_STORAGE
+  }
+
+  async openMover(store: SyncedStore): Promise<Result> {
+    return openMover(store, this.options.providers.find((provider) => provider.store === store), this.options.system)
+  }
+
   async openSteamKeyPage(): Promise<Result> {
     return this.attempt(async () => {
       await this.options.system.openUri(STEAM_KEY_PAGE)
@@ -433,6 +472,7 @@ export class AppLibrary implements LibraryApi {
     this.options.lookup?.close()
     this.options.lengths?.close()
     this.options.deals?.close()
+    this.options.storage?.close()
     await Promise.all([this.options.hdr?.close(), this.options.playtime?.close(), this.options.overlay?.close()])
     await Promise.all([this.options.store.flush(), this.options.steamKey.close(), ...Object.values(this.options.accounts ?? {}).map((account) => account.close())])
   }
@@ -489,6 +529,7 @@ export class AppLibrary implements LibraryApi {
       ...(this.options.dlssManager?.installed && { dlssManager: true }),
       ...(this.options.startup && { startsWithWindows: this.options.startup.isOn() }),
       ...(this.options.deals && { wishlist: this.options.deals.wishlist }),
+      ...(this.options.storage?.state && { storage: this.options.storage.state }),
       ...(notices.length > 0 && { notices })
     }
   }

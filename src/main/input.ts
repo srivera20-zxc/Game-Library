@@ -4,6 +4,7 @@ import { parseCollection, parseCollectionName } from '../shared/collections'
 import { MAX_FOCUS_APPS, parseFocusApps } from '../shared/focus'
 import { GAME_ANSWERS, isLayoutId, isProgram, isShortcut, parseLayoutConfig, parseLayouts, parseOverlay, type GameAnswer, type LayoutConfig } from '../shared/overlay'
 import { isCoverEffect } from '../shared/covers'
+import { isLeftoverId } from '../shared/storage'
 import { isAccent, isThemeChoice } from '../shared/themes'
 import type { AccountStore, Collection, GameAction, Settings, SyncedStore, UserDataChange } from '../shared/types'
 import { isAccountStore, isGameId, isStoreId } from './ids'
@@ -198,6 +199,17 @@ export function readWishChange(value: unknown): WishChange {
   const wanted = target === null ? null : parseTarget(target)
   if (isWishId(of) && wanted !== undefined) return { target: wanted, of }
   throw new InvalidInput('That change is not valid.')
+}
+
+/** An id from the last list. The main process knows which folder it stands for. */
+export function readLeftoverId(value: unknown): string {
+  if (!isLeftoverId(value)) throw new InvalidInput('Unknown folder.')
+  return value
+}
+
+export function readLeftoverIds(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_GAMES) throw new InvalidInput('Select at least one item.')
+  return [...new Set(value.map(readLeftoverId))]
 }
 
 export function readSteamApiKey(value: unknown): string {
