@@ -7,6 +7,7 @@ import type { Comparison, DealLink, DealPage, DealQuery, Found, FoundGame, FreeG
 import type { FocusApp } from './focus'
 import type { GameAnswer, LayoutConfig, OverlayConfig, OverlayLayout, OverlayState } from './overlay'
 import type { SourceCheck, SourceFix } from './sources'
+import type { StorageState } from './storage'
 import type { CoverEffect } from './covers'
 import type { Accent, ThemeChoice } from './themes'
 
@@ -333,6 +334,8 @@ export interface LibrarySnapshot {
   countedGames?: number
   /** Missing where prices are not looked up. */
   wishlist?: Wishlist
+  /** How full the drives are. Missing until `checkStorage`. */
+  storage?: StorageState
   /** Problems with saved data that the user should know about, in plain language. */
   notices?: string[]
 }
@@ -420,6 +423,18 @@ export interface LibraryApi {
   refreshWishlist(): Promise<Result>
   /** Adds the games on the public wishlist of the account that is signed in to Steam now. */
   importSteamWishlist(): Promise<Result>
+  /** Looks at the drives and the folders of games, and measures those without a size. What it finds arrives in the snapshot. */
+  checkStorage(): Promise<Result>
+  /** Stops the measuring, or goes on with it. */
+  measureStorage(on: boolean): Promise<Result>
+  /** Looks for folders of Steam that no installed game uses. They arrive in the snapshot. */
+  findLeftovers(): Promise<Result>
+  /** Shows the folder in Explorer. */
+  openLeftover(id: string): Promise<Result>
+  /** Checks each one again and moves it to the Recycle Bin. Stops at the first that does not go. */
+  removeLeftovers(ids: string[]): Promise<Result>
+  /** Opens the place in the store's own app where games move to another drive. */
+  openMover(store: SyncedStore): Promise<Result>
   /** Returns an unsubscribe function. */
   onSnapshot(listener: (snapshot: LibrarySnapshot) => void): () => void
 }

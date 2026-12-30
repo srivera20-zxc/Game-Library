@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_OVERLAY, layoutOf } from '../shared/overlay'
 import { describeError } from './errors'
-import { InvalidInput, readAction, readCollection, readCollectionName, readDealLink, readDealQuery, readGameAnswer, readGameNumbers, readWishChange, readGameId, readGameIds, readOverlayLook, readProgram, readSettingsPatch, readSteamApiKey, readStore, readUserDataChange } from './input'
+import { InvalidInput, readAction, readCollection, readCollectionName, readDealLink, readDealQuery, readGameAnswer, readGameNumbers, readLeftoverId, readLeftoverIds, readWishChange, readGameId, readGameIds, readOverlayLook, readProgram, readSettingsPatch, readSteamApiKey, readStore, readUserDataChange } from './input'
 
 describe('input from the interface', () => {
   it('accepts and tidies valid values', () => {
     expect([readProgram("Baldur's Gate (x64).exe"), readGameAnswer('undo')]).toEqual(["Baldur's Gate (x64).exe", 'undo'])
     expect(readStore('epic')).toBe('epic')
+    expect(readLeftoverIds(['0123456789abcdef0123', '0123456789abcdef0123'])).toEqual(['0123456789abcdef0123'])
     expect(readGameId('steam:570')).toBe('steam:570')
     expect(readAction('openFolder')).toBe('openFolder')
     expect(readCollectionName('  Co-op ')).toBe('Co-op')
@@ -54,6 +55,9 @@ describe('input from the interface', () => {
     ['deal address', () => readDealLink({ to: 'deal', id: 'https://evil.example/' })],
     ['address instead of a place', () => readDealLink({ to: 'https://evil.example/' })],
     ['game without a number', () => readGameNumbers({})],
+    ['path in place of a leftover', () => readLeftoverId('D:\\Games')],
+    ['path among leftovers', () => readLeftoverIds(['0123456789abcdef0123', '..\\..\\0123456789abcd'])],
+    ['no leftovers', () => readLeftoverIds([])],
     ['wish without a title', () => readWishChange({ add: { gameId: '1', title: '' } })],
     ['price below nothing', () => readWishChange({ target: { cents: -1 }, of: 'game:1' })],
     ['wish of no game', () => readWishChange({ remove: 'epic:x' })],

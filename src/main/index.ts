@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { basename, join } from 'node:path'
-import { app, BrowserWindow, globalShortcut, Menu, nativeImage, nativeTheme, screen, net, session, Tray, dialog, type Rectangle } from 'electron'
+import { app, BrowserWindow, globalShortcut, Menu, nativeImage, nativeTheme, screen, net, session, shell, Tray, dialog, type Rectangle } from 'electron'
 import trayIcon from '../../build/icon.ico?asset'
 import { AddedGames } from './added/added-games'
 import { AppLibrary } from './app-library'
@@ -29,9 +29,12 @@ import { isAppUrl, isDev, PAGE_URL, registerScheme, servePage } from './page'
 import { PlaytimeCounter } from './playtime/counter'
 import { createProviders } from './providers'
 import { readRegistry, realSystem } from './providers/system'
+import { findSteamRoot } from './providers/steam'
 import { SteamLength } from './providers/steam-length'
 import { SteamClips } from './providers/steam-clips'
 import { SteamLookup } from './providers/steam-lookup'
+import { createRecycleBin } from './storage/recycle'
+import { Storage } from './storage/storage'
 import { openStore, type AppStore } from './store'
 import { windowsRegion, windowsSystem } from './system'
 import { dressPage, WindowTheme } from './theme'
@@ -218,6 +221,16 @@ async function start(): Promise<void> {
     open: windowsSystem.openUri,
     onChange: () => library.refresh()
   })
+  const storage = new Storage({
+    games: () => library.games,
+    folders: () => library.installedFolders,
+    gameOpen: async () => playtime.gameOpen || library.isGameOpen(),
+    steamRoot: () => findSteamRoot(),
+    bin: createRecycleBin(realSystem.run, (path) => shell.trashItem(path)),
+    cache: store.storageSizes,
+    openFolder: windowsSystem.openFolder,
+    onChange: () => library.refresh()
+  })
   const pads = new Pads({ any: () => anyPad(native), isFront: () => BrowserWindow.getFocusedWindow() !== null, onChange: () => library.refresh() })
   const library: AppLibrary = await AppLibrary.open({
     store,
@@ -248,6 +261,7 @@ async function start(): Promise<void> {
     overlayGames,
     focus,
     deals,
+    storage,
     // This app shows itself no black.
     listOpenApps: async () => (await listApps(native)).filter(({ file }) => file !== basename(process.execPath).toLowerCase()),
     overlaySetup: new OverlaySetup({ run: realSystem.run, start: windowsSystem.openFolder, open: windowsSystem.openUri }),

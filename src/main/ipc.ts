@@ -14,6 +14,8 @@ import {
   readGameId,
   readGameIds,
   readGameNumbers,
+  readLeftoverId,
+  readLeftoverIds,
   readBoolean,
   readSettingsPatch,
   readSteamApiKey,
@@ -117,6 +119,12 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
   handle('changeWishlist', async (change) => library.changeWishlist(readWishChange(change)))
   handle('refreshWishlist', async () => library.refreshWishlist())
   handle('importSteamWishlist', async () => library.importSteamWishlist())
+  handle('checkStorage', async () => library.checkStorage())
+  handle('measureStorage', async (on) => library.measureStorage(readBoolean(on)))
+  handle('findLeftovers', async () => library.findLeftovers())
+  handle('openLeftover', async (id) => library.openLeftover(readLeftoverId(id)))
+  handle('removeLeftovers', async (ids) => library.removeLeftovers(readLeftoverIds(ids)))
+  handle('openMover', async (store) => library.openMover(readStore(store)))
 
   const unsubscribe = library.onSnapshot((snapshot) => {
     if (!contents.isDestroyed()) contents.send(SNAPSHOT_CHANNEL, snapshot)

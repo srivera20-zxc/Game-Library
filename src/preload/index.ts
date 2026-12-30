@@ -54,6 +54,12 @@ const api: LibraryApi = {
   changeWishlist: call('changeWishlist'),
   refreshWishlist: call('refreshWishlist'),
   importSteamWishlist: call('importSteamWishlist'),
+  checkStorage: call('checkStorage'),
+  measureStorage: call('measureStorage'),
+  findLeftovers: call('findLeftovers'),
+  openLeftover: call('openLeftover'),
+  removeLeftovers: call('removeLeftovers'),
+  openMover: call('openMover'),
   onSnapshot(listener) {
     // The event object is kept back because it exposes ipcRenderer.
     const forward = (_event: IpcRendererEvent, snapshot: LibrarySnapshot): void => listener(snapshot)
