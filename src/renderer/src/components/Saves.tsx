@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { LIMITS, type Backup, type SavesChange, type SavesLink, type SavesState } from '../../../shared/saves'
+import { type Backup, type SavesChange, type SavesLink, type SavesState } from '../../../shared/saves'
 import type { Game, LibrarySnapshot } from '../../../shared/types'
 import { formatSize } from '../format'
 import { ALL_BACKUPS, backupCount, BACKUP_SORTS, byDay, dayOf, figuresOf, formatBytes, formatWhen, groupBy, isEmpty, kindsOf, patternsOf, ROW_SORTS, rowsOf, showBackups, showRows, SHOWS, showsIn, usableIds, type BackupFilters, type BackupSort, type GameRow, type RowSort, type SaveAsking, type SavesApi, type SaveSorts, type SavesSection, type Show } from '../saves'
 import type { Run } from '../useLibrary'
 import { Cover } from './Cover'
 import { Icon } from './Icon'
-import { KeepSetting } from './KeepSetting'
+import { KeepSetting, LimitSetting } from './KeepSetting'
 import { Menu, type MenuItem } from './Popup'
 import { BackupRow, Standing } from './SaveParts'
 import { SavesOfGame } from './SavesOfGame'
@@ -353,7 +353,7 @@ function BackupList({ api, state: { backups }, now, busy, run, search, filters, 
 }
 
 function SavesSettings({ api, state, busy, run, change, onAsk, onOpen }: { api: SavesApi; state: SavesState; busy: boolean; run: Run; change: (change: SavesChange) => void; onAsk: (asking: SaveAsking) => void; onOpen: () => void }) {
-  const { on, limitGb, emulated, ignore, folder, bytes } = state
+  const { on, emulated, ignore, folder } = state
   const [text, setText] = useState(() => ignore.join(', '))
   const wanted = patternsOf(text)
   const isChanged = wanted.join('\n') !== ignore.join('\n')
@@ -373,10 +373,7 @@ function SavesSettings({ api, state, busy, run, change, onAsk, onOpen }: { api: 
         <p className="muted">In a folder of OneDrive, Google Drive or Dropbox, that app uploads your backups, and another PC with Game Library finds them there. {!folder.usual && <button type="button" className="link" disabled={busy} onClick={() => change({ do: 'usualFolder' })}>Use the usual folder</button>}</p>
       </div>
       <KeepSetting state={state} busy={busy} onKeep={(to) => change({ do: 'keep', to })} />
-      <div className="switch-row">
-        <div><label htmlFor="saves-limit">Space for all backups</label><p>They take {formatBytes(bytes)} now. Above the limit, the oldest go, but never the last one of a game.</p></div>
-        <select id="saves-limit" value={limitGb} disabled={busy} onChange={({ target }) => change({ do: 'limit', to: Number(target.value) })}>{LIMITS.map((one) => <option key={one} value={one}>{one === 0 ? 'No limit' : `Up to ${one} GB`}</option>)}</select>
-      </div>
+      <LimitSetting state={state} busy={busy} onLimit={(to) => change({ do: 'limit', to })} />
       <div className="switch-row">
         <div><label htmlFor="saves-emulated">Saves of emulators</label><p>Memory cards and save files of the games in your Emulators tab.</p></div>
         <input type="checkbox" role="switch" id="saves-emulated" checked={emulated} disabled={busy} onChange={({ target }) => change({ do: 'emulated', on: target.checked })} />

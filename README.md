@@ -272,7 +272,7 @@ The **Saves** tab backs up the saves of your games and puts them back. It is on 
 
 **Notes.** A backup can have a note of up to 200 characters. Add, change or remove it later in the menu of the backup. The note is in the `.zip` file, so your other PCs see it. The app writes a new file next to the old one, reads all of it, and only then puts it in the place of the old one.
 
-**Keeping.** The app keeps the last 10 backups of each game and up to 10 GB for all. You can change both, and keep any number up to 1,000, or all. If a lower number deletes backups, the page first says how many. The oldest go first. The last one of a game and those that you **keep for good** are never deleted by themselves. What you delete by hand goes to the Recycle Bin.
+**Keeping.** The app keeps the last 10 backups of each game and up to 10 GB for all. You can change both, and keep any number up to 1,000, or all. If a lower number or less space deletes backups, the page first says how many. The oldest go first. The last one of a game and those that you **keep for good** are never deleted by themselves. What you delete by hand goes to the Recycle Bin.
 
 **Restoring.** The app first shows which files are replaced, added or came later, and you choose what happens to the later ones. Then:
 
