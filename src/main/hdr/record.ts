@@ -15,6 +15,8 @@ export interface HeldDisplay {
 export interface HdrRecord {
   displays: HeldDisplay[]
   games: TrackedGame[]
+  /** The user kept HDR on after a game. It waits for the next one that starts with HDR. */
+  kept?: true
   /** When the app last knew that one of the games was open. */
   at: number
 }
@@ -46,6 +48,7 @@ export function parseHdrRecord(raw: unknown): HdrRecord | null | undefined {
   const ok =
     isObject(raw) &&
     isTime(raw.at) &&
+    (raw.kept === undefined || raw.kept === true) &&
     isListOf(raw.games, isTrackedGame) &&
     isListOf(raw.displays, ({ id, screenId, state, since }) => typeof id === 'string' && typeof screenId === 'number' && (state === 'asked' || state === 'on') && isTime(since))
   return ok ? (raw as unknown as HdrRecord) : undefined

@@ -264,13 +264,50 @@ describe('HdrController', () => {
       expect(pc.switches).toEqual(['tv on', 'tv off'])
     })
 
-    it('keeps HDR on for good when told to', async () => {
+    it('keeps HDR on when told to', async () => {
       const hdr = await closed()
       expect(await settle(hdr.answer(true))).toEqual({ ok: true })
       await pass(10 * MINUTE)
       expect(pc.switches).toEqual(['tv on'])
-      expect(hdr.getState()).toEqual({ mainDisplay: 'on', turnedOn: false })
+      expect(hdr.getState()).toEqual({ mainDisplay: 'on', turnedOn: true })
+    })
+
+    it('keeps it only that once: the next game with HDR counts down again', async () => {
+      const hdr = await closed()
+      await settle(hdr.answer(true))
+      // One without HDR changes nothing.
+      await settle(hdr.beforeLaunch(game('plain'), false))
+      pc.stop(pc.run('plain'))
+      await pass(10 * MINUTE)
+      expect(pc.switches).toEqual(['tv on'])
+      pc.stop(await playLong(hdr, 'b'))
+      await pass(3.1 * SECOND)
+      expect(hdr.getState().offAt).toBeDefined()
+      await pass(5 * SECOND)
+      expect(pc.switches).toEqual(['tv on', 'tv off'])
+    })
+
+    it('remembers that after a restart, and lets go when the user turns HDR off', async () => {
+      const hdr = await closed()
+      await settle(hdr.answer(true))
+      await hdr.close()
+      const again = pc.start()
+      await again.start()
+      await pass(10 * MINUTE)
+      expect(pc.switches).toEqual(['tv on'])
+      expect(again.getState()).toEqual({ mainDisplay: 'on', turnedOn: true })
+      pc.change('tv', 'off')
+      await pass(5 * SECOND)
       expect(pc.saved).toBeNull()
+    })
+
+    it('stays kept when the next game cannot be opened', async () => {
+      const hdr = await closed()
+      await settle(hdr.answer(true))
+      const launch = await settle(hdr.beforeLaunch(game('b'), true))
+      await settle(launch.cancel())
+      await pass(10 * MINUTE)
+      expect(pc.switches).toEqual(['tv on'])
     })
 
     it('turns HDR off at once when told to, or when the app is closed', async () => {
@@ -333,14 +370,16 @@ describe('HdrController', () => {
       return hdr
     }
 
-    it('turns HDR on for good', async () => {
+    it('turns HDR on until the next game with HDR closes', async () => {
       const hdr = await off()
       await pass(20 * SECOND)
       expect(await settle(hdr.turnBackOn())).toEqual({ ok: true })
       await pass(10 * MINUTE)
       expect(pc.switches).toEqual(['tv on', 'tv off', 'tv on'])
-      expect(hdr.getState()).toEqual({ mainDisplay: 'on', turnedOn: false })
-      expect(pc.saved).toBeNull()
+      expect(hdr.getState()).toEqual({ mainDisplay: 'on', turnedOn: true })
+      pc.stop(await playLong(hdr, 'b'))
+      await pass(MINUTE)
+      expect(pc.switches).toEqual(['tv on', 'tv off', 'tv on', 'tv off'])
     })
 
     it('ends after a minute, at the next game, and when the user turns HDR on', async () => {

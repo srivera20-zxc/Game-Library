@@ -99,8 +99,10 @@ export class HdrController {
   private offAt?: number
   private offTimer?: NodeJS.Timeout
   /** Turned off after a game, and offered to turn on again. `since`: when. */
-  private offer?: { since: number; displays: string[] }
+  private offer?: { since: number; displays: HeldDisplay[] }
   private offerTimer?: NodeJS.Timeout
+  /** The user kept HDR on after the last game. The next game with HDR turns it off again when it closes. */
+  private kept = false
   private screenTimer?: NodeJS.Timeout
   /** Apart from screenTimer, because a display change starts that one again. Windows reports one at almost every start. */
   private resumeTimer?: NodeJS.Timeout
@@ -121,6 +123,7 @@ export class HdrController {
       if (!record || this.closed) return
       this.displays = record.displays
       this.games = record.games
+      this.kept = record.kept === true
       this.activeAt = record.at
       // It was HDR when this was saved, so a display that is not HDR now was changed by the user.
       for (const { id, state } of record.displays) if (state === 'on') this.shown.add(id)
@@ -139,7 +142,7 @@ export class HdrController {
   answer(keep: boolean): Promise<Result> {
     return this.inTurn(async (): Promise<Result> => {
       if (this.offAt === undefined) return keep ? { ok: false, error: 'HDR has already been turned off.' } : { ok: true }
-      if (keep) await this.release([])
+      if (keep) await this.keep()
       else {
         await this.turnOff(false)
         // They have just chosen this.
@@ -149,7 +152,7 @@ export class HdrController {
     })
   }
 
-  /** After a game. From then on HDR belongs to the user, so nothing turns it off again. */
+  /** After a game. It stays on until the next game with HDR closes. */
   turnBackOn(): Promise<Result> {
     return this.inTurn(async (): Promise<Result> => {
       const { offer } = this
@@ -157,8 +160,10 @@ export class HdrController {
       const helper = this.open()
       const timer = setTimeout(() => helper.close(), HELPER_LIMIT_MS)
       try {
-        for (const id of offer.displays) await helper.setHdr(id, true)
+        for (const { id } of offer.displays) await helper.setHdr(id, true)
         this.endOffer()
+        this.displays = offer.displays.map((held) => ({ ...held, since: Date.now() }))
+        await this.keep()
         return { ok: true }
       } catch {
         return { ok: false, error: NOTES.failed }
@@ -167,6 +172,15 @@ export class HdrController {
         helper.close()
       }
     })
+  }
+
+  /** Only for this once. */
+  private async keep(): Promise<void> {
+    this.stopCountdown()
+    clearTimeout(this.pollTimer)
+    this.games = []
+    this.kept = true
+    await this.save()
   }
 
   private endOffer(): void {
@@ -203,17 +217,20 @@ export class HdrController {
   async beforeLaunch(game: LaunchGame, wanted: boolean): Promise<HdrLaunch> {
     const untouched: HdrLaunch = { cancel: async () => undefined }
     if (this.closed) return untouched
-    if (this.displays.length === 0 && !this.shouldTurnOn(wanted)) return untouched
+    if ((this.displays.length === 0 && !this.shouldTurnOn(wanted)) || (this.kept && !wanted)) return untouched
 
     const heldBefore = this.displays.length > 0
     const limit = new AbortController()
     const late = new Promise<string>((resolve) => limit.signal.addEventListener('abort', () => resolve(NOTES.slow), { once: true }))
     const timer = setTimeout(() => limit.abort(), TURN_ON_LIMIT_MS)
     let added = false
+    let wasKept = false
     const work = this.inTurn(async () => {
       if (this.closed) return undefined
       this.endOffer()
       const counting = this.offAt !== undefined
+      wasKept = this.kept
+      this.kept = false
       if (counting && wanted) {
         this.stopCountdown()
         // The others have closed.
@@ -231,9 +248,9 @@ export class HdrController {
       const note = turnOn && !limit.signal.aborted ? await this.turnOn(game.id, files, limit.signal) : undefined
       await this.follow(game.id, files)
       added = !known && this.games.some(({ id }) => id === game.id)
-      if (counting && wanted && this.games.length === 0) {
+      if ((counting || wasKept) && wanted && this.games.length === 0) {
         // Nothing would turn it off after this game.
-        await this.release([])
+        await this.keep()
         return NOTES.staysOn
       }
       return note
@@ -245,7 +262,7 @@ export class HdrController {
       this.inTurn(async () => {
         if (!added) return
         this.games = this.games.filter(({ id }) => id !== game.id)
-        if (this.games.length === 0) await this.turnOff(true)
+        if (this.games.length === 0) await (wasKept ? this.keep() : this.turnOff(true))
         else await this.save()
       })
     return { ...(note && { note }), cancel }
@@ -371,7 +388,7 @@ export class HdrController {
   }
 
   private async poll(): Promise<void> {
-    if (this.closed || this.displays.length === 0) return
+    if (this.closed || this.displays.length === 0 || this.kept) return
     const now = Date.now()
     try {
       const running = this.games.flatMap((game) => game.running)
@@ -446,7 +463,7 @@ export class HdrController {
     const helper = this.open()
     const timer = setTimeout(() => helper.close(), HELPER_LIMIT_MS)
     let left = mine
-    const off: string[] = []
+    const off: HeldDisplay[] = []
     let problem: string | undefined
     try {
       const displays = await helper.displays()
@@ -456,7 +473,7 @@ export class HdrController {
         if (!display) continue
         if (display.hdr === 'on' || display.hdr === 'waiting') {
           await helper.setHdr(held.id, false)
-          off.push(held.id)
+          off.push(held)
         }
         left = left.filter((one) => one !== held)
       }
@@ -477,6 +494,7 @@ export class HdrController {
 
   private async release(left: HeldDisplay[], problem?: string): Promise<void> {
     this.stopCountdown()
+    this.kept = false
     this.displays = left
     this.games = []
     clearTimeout(this.pollTimer)
@@ -537,7 +555,7 @@ export class HdrController {
     for (const id of this.goneSince.keys()) if (!this.games.some((game) => game.id === id)) this.goneSince.delete(id)
     void this.followSteam()
     const { displays, games, activeAt } = this
-    await this.options.file.save(displays.length > 0 ? { displays, games, at: activeAt } : null).catch(() => undefined)
+    await this.options.file.save(displays.length > 0 ? { displays, games, ...(this.kept && { kept: true as const }), at: activeAt } : null).catch(() => undefined)
     this.publish()
   }
 
