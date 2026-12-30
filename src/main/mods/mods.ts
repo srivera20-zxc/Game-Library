@@ -60,6 +60,8 @@ interface Picked {
 
 const FRESH_MS = 10 * 60_000
 const WAIT_MS = 10_000
+/** How often a long look asks whether a game was opened. */
+const ASK_EVERY_MS = 5_000
 const MOST_SHOWN = 300
 const SPARE_BYTES = 512 * 1024 * 1024
 const TELL_EVERY_MS = 200
@@ -101,6 +103,8 @@ export class Mods {
   private closed = false
   private started = false
   private toldAt = 0
+  /** When no game was open for the last time. */
+  private askedAt = 0
   private readonly now: () => number
   private readonly sleep: (ms: number) => Promise<void>
 
@@ -129,9 +133,9 @@ export class Mods {
     await rm(this.unpacking, { recursive: true, force: true }).catch(() => undefined)
   }
 
-  /** Missing until the page was opened once. */
+  /** Missing until the page was opened once, unless there are mods. */
   get state(): ModsState | undefined {
-    if (!this.started) return undefined
+    if (!this.started && Object.keys(this.saved).length === 0) return undefined
     const all = this.options.games()
     const installed = new Set(all.filter((game) => game.installed).map(({ id }) => id))
     const games: Record<string, GameMods> = {}
@@ -159,6 +163,9 @@ export class Mods {
       return { ok: true }
     }
     if (!this.game(gameId) && !this.saved[gameId]) return fail('This game is no longer in your library.')
+    const isKnown = this.open?.gameId === gameId && !this.open.looking
+    // The page asks each time that its window comes to the front, which can be during a game.
+    if (isKnown && !this.saved[gameId]?.work && (await this.options.gameOpen().catch(() => false))) return { ok: true }
     if (this.open?.gameId !== gameId) this.open = { gameId, looking: true, found: [], changed: new Map() }
     this.open.looking = true
     this.options.onChange()
@@ -402,7 +409,7 @@ export class Mods {
 
   /** Leaves the disk alone for a moment, and for as long as a game is open. */
   private async rest(): Promise<void> {
-    while (await this.options.gameOpen().catch(() => false)) {
+    while (this.now() - this.askedAt > ASK_EVERY_MS && (await this.options.gameOpen().catch(() => false))) {
       if (this.closed) throw new Stopped()
       if (this.left && !this.left.waiting) {
         this.left = { ...this.left, waiting: true }
@@ -412,6 +419,7 @@ export class Mods {
     }
     if (this.closed) throw new Stopped()
     if (this.left?.waiting) this.left = { left: this.left.left }
+    if (this.now() - this.askedAt > ASK_EVERY_MS) this.askedAt = this.now()
     await this.sleep(1)
   }
 
@@ -525,6 +533,7 @@ export class Mods {
     // Taking mods out is always possible. Files of a mod go in only where that is allowed.
     const puts = next.steps.filter(({ after }) => after?.at.startsWith('mods\\'))
     if (puts.length > 0) {
+      if (how.gone) throw new CannotChange('This game is not installed, so mods can only be turned off.')
       const { block } = await this.judge(gameId)
       if (block) throw new CannotChange(isRefusal(block) ? `${blockText(block).join('. ')} Use Turn all off to take out the mods that are on.` : blockText(block).join('. '))
       await this.needSpace(root, puts.reduce((sum, { after }) => sum + after!.bytes, 0))

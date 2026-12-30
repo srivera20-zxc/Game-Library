@@ -338,6 +338,8 @@ it('keeps mods of a game that was uninstalled until the user lets them go', asyn
   expect(mods.modsIn(game)).toBe(1)
   expect(await change({ do: 'forget' })).toMatchObject({ ok: false, error: expect.stringContaining('off first') })
   expect(world.binned).toBe(0)
+  expect(await change({ do: 'allOff' })).toEqual({ ok: true })
+  expect(await change({ do: 'switch', id: world.saved[ID]!.mods[0]!.id, on: true })).toMatchObject({ ok: false, error: expect.stringContaining('not installed') })
   // The store took its own files with it, and only the mod is left.
   await rm(join(game, 'Boat.exe'))
   await rm(game, { recursive: true })
@@ -410,4 +412,15 @@ it('does one change at a time', async () => {
   const id = await add({ 'data/a.txt': 'mod' })
   const answers: ModAnswer[] = await Promise.all([change({ do: 'switch', id, on: false }), change({ do: 'allOff' })])
   expect(answers.map(({ ok }) => ok)).toEqual([true, false])
+})
+
+it('looks at every game, and waits while one is open', async () => {
+  const waits: number[] = []
+  const { mods, world } = await setUp({ 'BepInEx/plugins/x.dll': '' }, { sleep: async (ms) => { waits.push(ms); if (ms > 1000) world.open = false; await new Promise((resolve) => setImmediate(resolve)) } })
+  world.games.push({ ...world.games[0]!, id: 'gog:2', installPath: 'C:\\Program Files\\WindowsApps\\X' })
+  world.open = true
+  await mods.check()
+  await vi.waitFor(() => { expect(mods.state!.looking).toBeUndefined(); expect(Object.keys(mods.state!.games)).toHaveLength(2) })
+  expect(waits.filter((ms) => ms > 1000)).toHaveLength(1)
+  expect(mods.state!.games).toEqual({ [ID]: { own: 0, on: 0, workshop: 0, found: 1 }, 'gog:2': { own: 0, on: 0, workshop: 0, found: 0, block: { why: 'protected' } } })
 })

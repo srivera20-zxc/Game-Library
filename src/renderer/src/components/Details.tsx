@@ -32,6 +32,8 @@ interface Props {
   onUninstall: () => void
   /** Only for a game that the user can play with Game Pass and does not have. */
   onPrices?: () => void
+  /** Only for an installed game. */
+  onMods?: () => void
   /** Only for a game that the user added. */
   added?: { onLocate: () => void; onChange: () => void; onRemove: () => void }
   onFlag: (flag: Flag, on: boolean) => void
@@ -87,6 +89,7 @@ export function Details(props: Props) {
           {data.finished ? 'Finished' : 'Mark as finished'}
         </button>
         {props.onPrices && <button type="button" className="button finished-toggle" title="What it costs to keep it" onClick={props.onPrices}><Icon name="tag" />Compare prices</button>}
+        {props.onMods && <button type="button" className="button finished-toggle" onClick={props.onMods}><Icon name="puzzle" />Mods</button>}
         {added && !game.installed && <p className="note">The program is not where it was. If you moved the game, choose it again. Its hours and collections stay.</p>}
         {status?.launcherInstalled === false && game.store !== 'gog' && (
           <p className="note">{capitalise(store.launcher)} was not found on this PC. You need it to install or play this game.</p>

@@ -57,6 +57,7 @@ export const listed = (items: string[], word: 'and' | 'or'): string =>
   items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} ${word} ${items.at(-1)}`
 
 export const gameCount = (n: number): string => plural(n, 'game')
+export const modCount = (n: number): string => plural(n, 'mod')
 export const itemCount = (n: number): string => plural(n, 'item')
 
 export function formatPlaytime(minutes: number | undefined): string {

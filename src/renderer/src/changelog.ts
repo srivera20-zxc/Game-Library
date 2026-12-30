@@ -8,7 +8,7 @@ export const CHANGELOG: Release[] = [
   {
     version: '0.11.1',
     changes: [
-      'New: tabs at the top. Library, Deals, Storage, Overlay and Settings each have their own, so the sidebar is only for your games. With a controller, the shoulder buttons switch tabs.',
+      'New: tabs at the top. Library, Deals, Storage, Mods, Overlay and Settings each have their own, so the sidebar is only for your games. With a controller, the shoulder buttons switch tabs.',
       'New: Deals, in its own tab. See what is on sale in more than ten stores, with filters for store, discount and price. Games you have are hidden, and games in Game Pass are marked.',
       'Deals also shows games that are free for now, with the day they end.',
       'Compare prices: search for any game to see what each store asks and the lowest price it ever had. It is also in the details of a Game Pass game that you do not have.',
@@ -16,6 +16,9 @@ export const CHANGELOG: Release[] = [
       'New: Storage, in its own tab. See how full each drive is, how much the games of each store take, and all installed games by size.',
       'Make room, in Storage: choose a drive and how much space you want, and see which large games you finished or have not played for months. You still uninstall them in the store.',
       'Leftovers, in Storage, finds what Steam left behind: shader caches, unfinished downloads and game folders that no installed game uses. You choose what goes, and it goes to the Recycle Bin.',
+      'New: Mods, in its own tab, and in the details of an installed game. See which games have mods, also from the Steam Workshop, and add a mod from a .zip or .7z file. The app first shows what goes where and which files of the game it replaces.',
+      'Turn a mod off, and the game is as it was: the app keeps every file that a mod replaces. If two mods have the same file, you choose which one wins. Save sets of mods to switch between them.',
+      'Games with an anti-cheat, and online games that watch for changed files, get no mods from the app, so that you do not get banned.',
       'EA games that you bought on Epic now start through Epic, so the EA app does not keep asking for your password. They show as Epic games, and keep their hours, favourites, collections and HDR.',
       'An open game cannot be started a second time. Its Play button is now Close game. Force quit ends it at once, as Task Manager does.',
       'Now running, above Add game, shows the open game and lets you close it.',

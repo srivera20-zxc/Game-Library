@@ -4,7 +4,7 @@
 
 The button always gets the newest version, for Windows 10 and 11. Open the downloaded file and the app installs itself. If Windows says **Windows protected your PC**, that is because the installer is not code-signed: choose **More info**, then **Run anyway**.
 
-A Windows app that shows your Steam, Epic, PC Game Pass, GOG, Ubisoft, EA and Battle.net games in one list. You can search, filter and sort them, mark favourites and finished games, and group them in collections that fill themselves by rules. Filters and rules include single-player, co-op, indie and about how long a game takes, to help you choose what to play next. A page of its own shows deals, free games and prices over many stores, with a wishlist. Another shows how full your drives are, which games take the space, and what you could remove. Play, install and uninstall open the store's own app, which does the work. Play can also turn on HDR first, for the games you choose.
+A Windows app that shows your Steam, Epic, PC Game Pass, GOG, Ubisoft, EA and Battle.net games in one list. You can search, filter and sort them, mark favourites and finished games, and group them in collections that fill themselves by rules. Filters and rules include single-player, co-op, indie and about how long a game takes, to help you choose what to play next. A page of its own shows deals, free games and prices over many stores, with a wishlist. Another shows how full your drives are, which games take the space, and what you could remove. A third adds mods to games and takes them out again. Play, install and uninstall open the store's own app, which does the work. Play can also turn on HDR first, for the games you choose.
 
 ## Run, test and build
 
@@ -78,6 +78,7 @@ Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm st
 | `library-*.json`, `gamepass-catalogue.json`, `steam-lookups.json`, `steam-lengths.json`, `xbox-sizes.json` | Copies of the last sync |
 | `deals.json` | Answers about prices from the last week, with what you searched for |
 | `storage-sizes.json` | How large game folders are that their store gives no size for |
+| `mods.json`, `mods` | The mods you added, a copy of each file of a game that a mod replaced, and what is in which game. Turn all mods off before you delete these |
 | `window.json` | Window position |
 | `hdr.json` | Which display to turn HDR off on, while the app has it turned on |
 
@@ -199,6 +200,28 @@ What you choose there goes to the Recycle Bin after you confirm it, and is check
 **Move** opens the place where the store moves a game. Steam and the Xbox app can do that. The other stores need the game installed again on the other drive. The app never moves game files itself.
 
 The idea comes from [GameIndex](https://github.com/atxoxx/GameIndex). The code is our own.
+
+## Mods
+
+The **Mods** tab lists the installed games and says which have mods. **Mods** in the details of a game goes straight to that game.
+
+**What is there already.** The app shows Steam Workshop items that are on this PC, and mods in folders that games and mod loaders often use, such as `BepInEx\plugins`, `Mods` and `~mods`. It only shows them. Steam manages the Workshop, so a button opens each item there. The names of Workshop items come from Steam's public service, which gets their numbers and nothing else.
+
+**Adding a mod.** Download it yourself and choose the `.zip` or `.7z` file. The app unpacks it in its own folder, checks it, and shows where each file goes, which files of the game it replaces and which other mods have the same files. You choose the folder. `.7z` uses the `tar.exe` that comes with Windows 11. That program skips files in some `.rar` archives, so the app does not take those: unpack them yourself and pack them as `.zip`. The app adds the files as they are. It does not follow the choices of a FOMOD installer, and does not change load orders inside a game.
+
+**On, off and order.** The app keeps its own copy of each mod. Before a file of the game is replaced, it keeps that one too, and puts it back when you turn the mod off or remove it. If two mods have the same file, the lower one in the list wins, and you can move them. A set remembers which mods are on, in which order.
+
+- If something else changed a file in the meantime, such as an update of the game, nothing happens until you choose to leave that file or to change it anyway. The app keeps a copy of what it replaces.
+- The app writes down each change before it starts. If it is cut short, by an error or a power cut, everything goes back to how it was, right away or the next time the app starts.
+- Nothing changes while a game is open, in folders that Windows protects, or through links to other folders. The app never asks for administrator rights.
+- Archives with paths that lead out of the folder, links, names that Windows reads differently, or far too much content are refused. Nothing in an archive is run, and the app says when one holds programs or scripts.
+- Removed mods go to the Recycle Bin. When you uninstall a game, the app keeps its mods and the kept files until you remove them.
+
+**Anti-cheat.** The app adds no mods to a game when it finds an anti-cheat in its folder, by names of files, or when the game is on a short list of online games that check players on their own servers. It looks again before every change, and leaves the anti-cheat alone. The list cannot know every game, so turn mods off before you play online.
+
+**Nexus Mods** opens a search for the game in your browser. The app does not download from there.
+
+The idea comes from [GameIndex](https://github.com/atxoxx/GameIndex) here too, and the code is our own.
 
 ## Playing a game
 
