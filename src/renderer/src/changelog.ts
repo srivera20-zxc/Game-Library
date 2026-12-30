@@ -14,6 +14,7 @@ export const CHANGELOG: Release[] = [
       'Deals also shows games that are free for now, with the day they end.',
       'Compare prices: search for any game to see what each store asks and the lowest price it ever had. It is also in the details of a Game Pass game that you do not have.',
       'Wishlist: select the heart on a game to follow its price, and set what you would pay. The Deals tab counts the ones with a good price. You can also bring in your Steam wishlist.',
+      'Deals has its own Settings, next to the wishlist: choose the region for prices and a currency. Prices that are worked out from US dollars have the sign ≈ and show what the store asks.',
       'New: Storage, in its own tab. See how full each drive is, how much the games of each store take, and all installed games by size.',
       'Make room, in Storage: choose a drive and how much space you want, and see which large games you finished or have not played for months. You still uninstall them in the store.',
       'Leftovers, in Storage, finds what Steam left behind: shader caches, unfinished downloads and game folders that no installed game uses. You choose what goes, and it goes to the Recycle Bin.',

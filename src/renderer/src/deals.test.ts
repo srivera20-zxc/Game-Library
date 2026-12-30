@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { wishState, type Deal, type Offer, type SteamPrice, type Wish } from '../../shared/deals'
 import type { Game } from '../../shared/types'
 import { DEFAULT_PREFS, parsePrefs } from './prefs'
-import { amountText, dealsShown, endOf, FIRST_FILTERS, haveGames, parseAmount, priceOf, usd, wishesShown } from './deals'
+import { amountText, moneyOf, dealsShown, endOf, FIRST_FILTERS, haveGames, parseAmount, priceOf, usd, wishesShown } from './deals'
 
 const game = (title: string, patch: Partial<Game> = {}): Game => ({ id: `epic:${title}`, store: 'epic', storeGameId: title, title, access: 'owned', installed: false, ...patch })
 const have = (games: Game[], settings = {}) => haveGames({ games, userData: {}, settings: { market: 'SE', language: 'sv-se', hdrOffAfter: true, gameLengths: true, ...settings } })
@@ -26,8 +26,8 @@ const steam: SteamPrice = { market: 'SE', cents: 739, text: '7,39€', wasText: 
 
 it('says prices in the money that they are in', () => {
   expect([0, 749, 123456].map(usd)).toEqual(['Free', '$7.49', '$1,234.56'])
-  expect(priceOf(offer, steam)).toEqual({ now: '$7.49', was: '$14.99', discount: 50 })
-  expect(priceOf({ ...offer, shop: { id: '1', name: 'Steam' } }, steam)).toEqual({ now: '7,39€', was: '14,79€', discount: 50 })
+  expect(priceOf(offer, steam, moneyOf(undefined, undefined))).toEqual({ now: '$7.49', was: '$14.99', discount: 50 })
+  expect(priceOf({ ...offer, shop: { id: '1', name: 'Steam' } }, steam, moneyOf('EUR', RATES))).toEqual({ now: '7,39€', was: '14,79€', discount: 50 })
 })
 
 it('reads the amounts that people type', () => {
@@ -55,6 +55,17 @@ describe('the wishlist', () => {
     expect(wishesShown({ wishes, prices }, 'SE').map((one) => one.wish.title)).toEqual(['Cherry', 'Banana', 'Apple'])
     expect(wishesShown({ wishes, prices }, 'SE', 'APP').map((one) => one.wish.title)).toEqual(['Apple'])
   })
+})
+
+const RATES = { on: '2026-12-30', perDollar: { EUR: 0.5, JPY: 160 } }
+it('marks every converted price, and says what the store asks', () => {
+  const offer = { shop: { id: '7', name: 'GOG' }, dealId: 'x', cents: 749, was: 1499, discount: 50 }
+  expect(priceOf(offer, undefined, moneyOf('EUR', RATES))).toEqual({ now: '≈€3.75', was: '≈€7.50', asked: '$7.49', discount: 50 })
+  expect(moneyOf('JPY', RATES).text(1000)).toBe('≈¥1,600')
+  expect(moneyOf('EUR', RATES).text(0)).toBe('Free')
+  // Without a rate, nothing is made up.
+  expect(moneyOf('SEK', RATES).text(749)).toBe('$7.49')
+  expect(moneyOf('EUR', undefined)).toMatchObject({ currency: 'USD' })
 })
 
 it('remembers the choices on the page, except damaged ones', () => {

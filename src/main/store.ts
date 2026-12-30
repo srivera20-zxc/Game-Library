@@ -6,6 +6,7 @@ import { isLayoutId, isShortcut, parseLayouts, upgradeOverlay } from '../shared/
 import { isCoverEffect } from '../shared/covers'
 import { isAccent, isThemeChoice } from '../shared/themes'
 import type { Access, InstalledGame, LibraryGame, Settings, StoreId, SyncedStore } from '../shared/types'
+import { parseDealSettings } from '../shared/deals'
 import { parseSavedAnswers, type SavedAnswers } from './deals/service'
 import { emptyWishlist, parseWishlist, type SavedWishlist } from './deals/wishlist'
 import type { AddedGame } from './added/added-games'
@@ -348,6 +349,7 @@ function parseSettings(raw: unknown): Settings | undefined {
     ...(raw.minimiseToTray === true && { minimiseToTray: true }),
     ...(raw.gamePassCatalogue === false && { gamePassCatalogue: false }),
     ...(raw.hasGamePass === true && { hasGamePass: true }),
+    ...(isObject(raw.deals) && { deals: parseDealSettings(raw.deals) }),
     ...(raw.emulators === false && { emulators: false }),
     ...(hiddenStores.length > 0 && { hiddenStores }),
     ...(raw.checkUpdates === false && { checkUpdates: false }),

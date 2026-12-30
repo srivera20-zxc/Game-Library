@@ -44,6 +44,11 @@ describe('input from the interface', () => {
     expect(readSteamApiKey(` ${'aB'.repeat(16)} `)).toBe('aB'.repeat(16))
   })
 
+  it('accepts the region and currency for prices', () => {
+    expect(readSettingsPatch({ deals: { market: 'SE', currency: 'EUR' } })).toEqual({ deals: { market: 'SE', currency: 'EUR' } })
+    expect(readSettingsPatch({ deals: {} })).toEqual({ deals: {} })
+  })
+
   it('accepts what the Deals page asks', () => {
     const query = { title: ' witcher ', shopId: '25', minDiscount: 75, topPrice: 10, sort: 'discount', page: 1 }
     expect(readDealQuery(query)).toEqual({ ...query, title: 'witcher' })
@@ -56,6 +61,9 @@ describe('input from the interface', () => {
 
   it.each<[string, () => unknown]>([
     ['deal query', () => readDealQuery({ title: '', minDiscount: 10, topPrice: 0, sort: 'best', page: 0 })],
+    ['currency without a rate', () => readSettingsPatch({ deals: { currency: 'XYZ' } })],
+    ['region of prices', () => readSettingsPatch({ deals: { market: 'Sweden' } })],
+    ['unknown choice for prices', () => readSettingsPatch({ deals: { key: 'x' } })],
     ['deal order', () => readDealQuery({ title: '', minDiscount: 0, topPrice: 0, sort: 'constructor', page: 0 })],
     ['deal page', () => readDealQuery({ title: '', minDiscount: 0, topPrice: 0, sort: 'best', page: 50 })],
     ['deal address', () => readDealLink({ to: 'deal', id: 'https://evil.example/' })],

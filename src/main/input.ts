@@ -1,4 +1,4 @@
-import { DEAL_SORTS, DISCOUNTS, isDealId, isGameNumber, isPageName, isWishId, TOP_PRICES, type DealLink, type DealQuery, type DealSort, type GameNumbers, type WishChange } from '../shared/deals'
+import { DEAL_SORTS, DISCOUNTS, FIXED_PAGES, parseDealSettings, isDealId, isGameNumber, isPageName, isWishId, TOP_PRICES, type DealLink, type DealQuery, type DealSort, type GameNumbers, type WishChange } from '../shared/deals'
 import { parsePricedGame, parseTarget } from './deals/wishlist'
 import { parseCollection, parseCollectionName } from '../shared/collections'
 import { MAX_FOCUS_APPS, parseFocusApps } from '../shared/focus'
@@ -101,7 +101,7 @@ export function readAccountStore(value: unknown): AccountStore {
 const SWITCHES = ['startInTray', 'closeToTray', 'minimiseToTray', 'checkUpdates', 'gamePassCatalogue', 'hasGamePass', 'animatedArt', 'focusMode', 'focusFade', 'controller', 'emulators'] as const
 
 export function readSettingsPatch(value: unknown): Partial<Settings> {
-  const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, coverEffect, overlay, overlayLayouts, overlayLayout, hiddenStores, focusShortcut, focusApps, ...switches } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', 'coverEffect', 'overlay', 'overlayLayouts', 'overlayLayout', 'hiddenStores', 'focusShortcut', 'focusApps', ...SWITCHES])
+  const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, coverEffect, overlay, overlayLayouts, overlayLayout, hiddenStores, focusShortcut, focusApps, deals, ...switches } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', 'coverEffect', 'overlay', 'overlayLayouts', 'overlayLayout', 'hiddenStores', 'focusShortcut', 'focusApps', 'deals', ...SWITCHES])
   const patch: Partial<Settings> = {}
   if (hdrOffAfter !== undefined) patch.hdrOffAfter = readBoolean(hdrOffAfter)
   if (gameLengths !== undefined) patch.gameLengths = readBoolean(gameLengths)
@@ -123,6 +123,11 @@ export function readSettingsPatch(value: unknown): Partial<Settings> {
     const upper = typeof market === 'string' ? market.toUpperCase() : market
     if (!isMarket(upper)) throw new InvalidInput('The region must be a two-letter code, for example US.')
     patch.market = upper
+  }
+  if (deals !== undefined) {
+    const fields = Object.entries(readFields(deals, ['market', 'currency'])).filter(([, one]) => one !== undefined)
+    patch.deals = parseDealSettings(deals)
+    if (Object.keys(patch.deals).length !== fields.length) throw new InvalidInput('That region or currency is not known.')
   }
   if (language !== undefined) {
     const lower = typeof language === 'string' ? language.toLowerCase() : language
@@ -197,7 +202,8 @@ export function readDealLink(value: unknown): DealLink {
   if (to === 'deal' && isDealId(id)) return { to, id }
   if (to === 'giveaway' && isPageName(page)) return { to, page }
   if (to === 'steam' && isGameNumber(appId)) return { to, appId }
-  if (to === 'cheapshark' || to === 'gamerpower' || to === 'gamepass') return { to }
+  const fixed = FIXED_PAGES.find((known) => known === to)
+  if (fixed) return { to: fixed }
   throw new InvalidInput('That page cannot be opened.')
 }
 

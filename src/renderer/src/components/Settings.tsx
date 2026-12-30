@@ -1,7 +1,7 @@
 import { useContext, useState } from 'react'
 import type { AccountStore, HdrState, LibraryApi, LibrarySnapshot, SyncedStore, StoreStatus } from '../../../shared/types'
 import { FOCUS_SHORTCUT } from '../../../shared/overlay'
-import { MARKETS } from '../../../shared/markets'
+import { regions } from '../deals'
 import { THEMES, type Theme } from '../../../shared/themes'
 import { capitalise, formatSince, STORES } from '../format'
 import { summaryOf } from '../automations'
@@ -17,7 +17,6 @@ import { Shortcut } from './Shortcut'
 import { Startup } from './Startup'
 import { Updates } from './Update'
 
-const regionName = new Intl.DisplayNames('en', { type: 'region' })
 
 const ABOUT: Record<SyncedStore, string> = {
   steam: 'With your own key, the app sees every game you own and your playtime.',
@@ -220,9 +219,8 @@ export function ConnectDialog({ name, onConfirm, onClose }: { name: string; onCo
 }
 
 function Region({ api, snapshot, pending, run }: PartProps) {
-  const { market, gamePassCatalogue, hasGamePass } = snapshot.settings
+  const { market, gamePassCatalogue } = snapshot.settings
   const shown = gamePassCatalogue !== false
-  const markets = [...new Set([...MARKETS, market])].map((code) => ({ code, name: regionName.of(code) ?? code })).sort((a, b) => a.name.localeCompare(b.name))
   return (
     <>
       <div className="switch-row">
@@ -232,20 +230,12 @@ function Region({ api, snapshot, pending, run }: PartProps) {
         </div>
         <input type="checkbox" role="switch" id="gamePassCatalogue" aria-describedby="gamePassCatalogue-help" checked={shown} disabled={pending.has('gamePassCatalogue')} onChange={(event) => { const on = event.target.checked; run('gamePassCatalogue', () => api.updateSettings({ gamePassCatalogue: on })) }} />
       </div>
-      {shown && (
-        <div className="switch-row">
-          <div>
-            <label htmlFor="hasGamePass">I have Game Pass</label>
-            <p id="hasGamePass-help">Games in Game Pass then show as free in Deals, with a button to install them.</p>
-          </div>
-          <input type="checkbox" role="switch" id="hasGamePass" aria-describedby="hasGamePass-help" checked={hasGamePass === true} disabled={pending.has('hasGamePass')} onChange={(event) => { const on = event.target.checked; run('hasGamePass', () => api.updateSettings({ hasGamePass: on })) }} />
-        </div>
-      )}
       {shown && <label className="field field-short">
         Catalogue region
         <select value={market} disabled={pending.has('market')} onChange={(event) => run('market', () => api.updateSettings({ market: event.target.value }))}>
-          {markets.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
+          {regions(market).map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
         </select>
+        <span className="muted">Deals uses it too, unless you choose another region there. The currency, and whether you have Game Pass, are in Deals, under Settings.</span>
       </label>}
     </>
   )

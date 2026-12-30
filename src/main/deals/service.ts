@@ -52,15 +52,15 @@ export class Services {
   constructor(private readonly options: ServicesOptions) {}
 
   /** `name`: for messages. Rejects with a ServiceError when there is no answer, not even an old one. */
-  get(name: string, url: string, { hours, pauseMs = 0 }: { hours: number; pauseMs?: number }): Promise<Answer> {
+  get(name: string, url: string, { hours, pauseMs = 0, as = 'json' }: { hours: number; pauseMs?: number; as?: 'json' | 'text' }): Promise<Answer> {
     const running = this.asking.get(url)
     if (running) return running
-    const asked = this.answer(name, url, hours * HOUR_MS, pauseMs).finally(() => this.asking.delete(url))
+    const asked = this.answer(name, url, hours * HOUR_MS, pauseMs, as).finally(() => this.asking.delete(url))
     this.asking.set(url, asked)
     return asked
   }
 
-  private async answer(name: string, url: string, maxAge: number, pauseMs: number): Promise<Answer> {
+  private async answer(name: string, url: string, maxAge: number, pauseMs: number, as: 'json' | 'text'): Promise<Answer> {
     this.saved ??= this.options.cache.load().catch(() => ({}))
     const saved = await this.saved
     const known = saved[url]
@@ -68,7 +68,7 @@ export class Services {
     // A negative age means the clock was set back.
     if (known && age >= 0 && age < maxAge) return known
     try {
-      const body = await this.ask(name, url, pauseMs)
+      const body = await this.ask(name, url, pauseMs, false, { as })
       const answer = { at: this.options.now(), body }
       saved[url] = answer
       this.tidy(saved)
@@ -82,9 +82,9 @@ export class Services {
   }
 
   /** Asks without keeping the answer. `later`: nobody waits for it, so everything else goes first. Rejects with a ServiceError. */
-  async ask(name: string, url: string, pauseMs = 0, later = false): Promise<unknown> {
+  async ask(name: string, url: string, pauseMs = 0, later = false, how: { as?: 'json' | 'text' } = {}): Promise<unknown> {
     try {
-      return await this.inTurn(name, pauseMs, later, () => this.request(name, url))
+      return await this.inTurn(name, pauseMs, later, () => this.request(name, url, how))
     } catch (error) {
       if (error instanceof ServiceError) throw error
       throw new ServiceError(this.options.online() ? `${name} did not answer. Try again later.` : 'This PC is not connected to the internet.')
@@ -110,12 +110,12 @@ export class Services {
     line.busy = false
   }
 
-  private async request(name: string, url: string): Promise<unknown> {
+  private async request(name: string, url: string, { as }: { as?: 'json' | 'text' }): Promise<unknown> {
     const left = (this.breaks.get(name) ?? 0) - this.options.now()
     if (left > 0) throw busy(name, left)
     // A redirect could lead to another company.
     const response = await this.options.system.fetch(url, { redirect: 'error', headers: { 'User-Agent': this.options.userAgent, Accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS) })
-    if (response.ok) return readJson(response)
+    if (response.ok) return as === 'text' ? readText(response) : JSON.parse(await readText(response))
     await response.body?.cancel()
     if (response.status !== 429) throw new HttpStatusError(response.status)
     const pause = (Number(response.headers.get('retry-after')) || 0) * 1000 || USUAL_BREAK_MS
@@ -134,7 +134,7 @@ function busy(name: string, ms: number): ServiceError {
   return new ServiceError(`${name} asked for a break after many requests. Try again in ${minutes === 1 ? 'a minute' : `${minutes} minutes`}.`)
 }
 
-async function readJson(response: Response): Promise<unknown> {
+async function readText(response: Response): Promise<string> {
   const parts: Uint8Array[] = []
   let size = 0
   for await (const part of response.body ?? []) {
@@ -143,5 +143,5 @@ async function readJson(response: Response): Promise<unknown> {
     if (size > MAX_BYTES) throw new Error('The answer is too large.')
     parts.push(part)
   }
-  return JSON.parse(Buffer.concat(parts).toString('utf8'))
+  return Buffer.concat(parts).toString('utf8')
 }

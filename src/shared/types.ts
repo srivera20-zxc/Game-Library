@@ -4,7 +4,7 @@
  */
 
 import type { AutomationsApi, AutomationsState } from './automations'
-import type { Comparison, DealLink, DealPage, DealQuery, Found, FoundGame, FreeGame, GameNumbers, WishChange, Wishlist } from './deals'
+import type { Comparison, DealLink, DealPage, DealSettings, DealsState, DealQuery, Found, FoundGame, FreeGame, GameNumbers, WishChange, Wishlist } from './deals'
 import type { EmulatorChange, EmulatorLink, EmulatorsState, PickedChoice, PickedResult, SavesResult } from './emulators'
 import type { FocusApp } from './focus'
 import type { GameAnswer, LayoutConfig, OverlayConfig, OverlayLayout, OverlayState } from './overlay'
@@ -222,6 +222,8 @@ export interface Settings {
   gamePassCatalogue?: boolean
   /** The user says that they have a subscription. The app cannot see it. Missing means no. */
   hasGamePass?: boolean
+  /** Chosen on the Deals tab. Always changed as a whole. */
+  deals?: DealSettings
   /** Show the games that emulators play. Missing means yes. */
   emulators?: boolean
   /** Stores the user has turned off. Their data stays. Missing means none. */
@@ -352,6 +354,7 @@ export interface LibrarySnapshot {
   countedGames?: number
   /** Missing where prices are not looked up. */
   wishlist?: Wishlist
+  deals?: DealsState
   /** How full the drives are. Missing until `checkStorage`. */
   storage?: StorageState
   /** The mods of installed games. Missing until `checkMods`. */

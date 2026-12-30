@@ -268,7 +268,7 @@ async function start(): Promise<void> {
   const deals = await Deals.open({
     services: new Services({ system: realSystem, userAgent: `GameLibrary/${app.getVersion()}`, cache: store.deals, online: () => net.isOnline(), now: Date.now }),
     file: store.wishlist,
-    market: () => library.currentSettings.market,
+    settings: () => library.currentSettings,
     steamId: () => readRegistry(realSystem.run, 'HKCU\\Software\\Valve\\Steam\\ActiveProcess', 'ActiveUser').then(steamIdFromActiveUser, () => undefined),
     open: windowsSystem.openUri,
     onChange: () => library.refresh()

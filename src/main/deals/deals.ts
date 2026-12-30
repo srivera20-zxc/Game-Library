@@ -1,11 +1,12 @@
-import { findWish, isGameNumber, MOST_WISHES, wishId, type Comparison, type DealLink, type DealPage, type DealQuery, type Found, type FoundGame, type FreeGame, type GameNumbers, type PricedGame, type Shop, type SteamPrice, type Wish, type WishChange, type Wishlist, type WishPrice } from '../../shared/deals'
+import { dealMarket, findWish, isGameNumber, MOST_WISHES, wishId, type Comparison, type DealLink, type DealPage, type DealQuery, type DealsState, type Found, type FoundGame, type FreeGame, type GameNumbers, type PricedGame, type Shop, type SteamPrice, type Wish, type WishChange, type Wishlist, type WishPrice } from '../../shared/deals'
 import { plainTitle, titleKey } from '../../shared/titles'
-import type { Result } from '../../shared/types'
+import type { Result, Settings } from '../../shared/types'
 import { mapSteamStoreItems, type SteamStoreItem } from '../providers/steam'
 import { asArray, asObject, chunk } from '../providers/system'
 import { dealsOnSteamUrl, dealsUrl, GAMES_AT_ONCE, gamesUrl, groupDeals, PAGE_SIZE, readDeals, readGames, readSearch, readShops, searchUrl, shopNames, SHOPS_URL, type GamePrices, type ShopName } from './cheapshark'
 import { GIVEAWAYS_URL, readGiveaways } from './free-games'
 import { linkAddress } from './links'
+import { RATES_URL, readRates } from './rates'
 import { ServiceError, type Answer, type Services } from './service'
 import { changeWishes } from './wishes'
 import type { SavedWishlist } from './wishlist'
@@ -27,8 +28,7 @@ const LOOK_EVERY_MS = 12 * HOUR_MS
 export interface DealsOptions {
   services: Pick<Services, 'get' | 'ask'>
   file: { load(): Promise<SavedWishlist>; save(list: SavedWishlist): Promise<void> }
-  /** The two-letter region for Steam's prices. */
-  market(): string
+  settings(): Pick<Settings, 'market' | 'deals'>
   /** The account that is signed in to Steam on this PC now. */
   steamId(): Promise<string | undefined>
   /** Opens a page in the user's browser. */
@@ -50,6 +50,7 @@ export class Deals {
   private problem?: string
   private queue: Promise<unknown> = Promise.resolve()
   private timer?: NodeJS.Timeout
+  private rates: Pick<DealsState, 'rates' | 'ratesProblem'> = {}
   /** What the services said lately, so that a game on the page opens at once. By CheapShark's number and by Steam's. */
   private readonly lately = { prices: new Map<string, { at: number; prices: GamePrices }>(), items: new Map<string, { at: number; market: string; item: SteamStoreItem }>() }
 
@@ -77,6 +78,27 @@ export class Deals {
 
   get wishlist(): Wishlist {
     return { ...this.list, ...(this.refreshing > 0 && { refreshing: true }), ...(this.problem && { problem: this.problem }) }
+  }
+
+  get state(): DealsState {
+    return { ...this.rates }
+  }
+
+  /** After another region, all prices on Steam are old. */
+  settingsChanged(): void {
+    void this.loadRates()
+    void this.refresh(LOOK_EVERY_MS / HOUR_MS)
+  }
+
+  /** Asks for exchange rates only when the user wants another currency. */
+  private async loadRates(): Promise<void> {
+    if (!this.options.settings().deals?.currency) return
+    const before = this.rates
+    this.rates = await this.options.services.get('The European Central Bank', RATES_URL, { hours: 12, as: 'text' }).then(({ body }) => {
+      const rates = readRates(body)
+      return rates ? { rates } : { ...before, ratesProblem: 'The European Central Bank gave no rates.' }
+    }, (error: unknown) => ({ ...before, ratesProblem: messageOf(error) }))
+    if (JSON.stringify(before) !== JSON.stringify(this.rates)) this.options.onChange()
   }
 
   findDeals(query: DealQuery): Promise<Found<DealPage>> {
@@ -148,7 +170,7 @@ export class Deals {
   }
 
   private async itemsOf(appIds: string[], noted: (answer: Answer) => Answer): Promise<Map<string, SteamStoreItem>> {
-    const known = appIds.flatMap((appId) => { const one = this.lately.items.get(appId); return one && one.market === this.options.market() && this.isNew(one.at) ? [{ appId, ...one }] : [] })
+    const known = appIds.flatMap((appId) => { const one = this.lately.items.get(appId); return one && one.market === this.market() && this.isNew(one.at) ? [{ appId, ...one }] : [] })
     if (known.length < appIds.length) return this.steamItems(appIds, noted).catch(() => new Map())
     noted({ body: undefined, at: Math.min(...known.map(({ at }) => at)) })
     return new Map(known.map(({ appId, item }) => [appId, item]))
@@ -196,6 +218,7 @@ export class Deals {
 
   /** Asks for prices older than this. Resolves when done, but nothing needs to wait for it. */
   refresh(hours: number): Promise<void> {
+    void this.loadRates()
     const run = this.queue.then(() => this.refreshNow(hours * HOUR_MS))
     this.queue = run
     return run
@@ -235,7 +258,7 @@ export class Deals {
     const isDue = ({ id }: Wish): boolean => {
       const { at, steam } = this.list.prices[id] ?? {}
       const age = at === undefined ? Infinity : this.now() - at
-      return !(age >= 0 && age < maxAge) || (steam !== undefined && steam.market !== this.options.market())
+      return !(age >= 0 && age < maxAge) || (steam !== undefined && steam.market !== this.market())
     }
     const due = this.list.wishes.filter(isDue)
     if (due.length === 0) return
@@ -315,7 +338,7 @@ export class Deals {
   /** `noted`: the answers may come from before, and are kept. The wishlist keeps its prices itself. */
   private async steamItems(appIds: string[], noted?: (answer: Answer) => Answer): Promise<Map<string, SteamStoreItem>> {
     const items = new Map<string, SteamStoreItem>()
-    const market = this.options.market()
+    const market = this.market()
     for (const part of chunk([...new Set(appIds)], STEAM_AT_ONCE)) {
       const input = { ids: part.map((id) => ({ appid: Number(id) })), context: { language: 'english', country_code: market }, data_request: { include_assets: true } }
       const url = `https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?${new URLSearchParams({ input_json: JSON.stringify(input) })}`
@@ -334,7 +357,7 @@ export class Deals {
   }
 
   private steamPrice(item: SteamStoreItem | undefined): SteamPrice | undefined {
-    return item?.price && { market: this.options.market(), ...item.price }
+    return item?.price && { market: this.market(), ...item.price }
   }
 
   private dressed<G extends PricedGame>(game: G, items: Map<string, SteamStoreItem>): G & { steam?: SteamPrice; heroUrl?: string } {
@@ -348,6 +371,7 @@ export class Deals {
 
   /** `noted` keeps track of how old the oldest answer is. */
   private async found<T>(work: (noted: (answer: Answer) => Answer) => Promise<T>): Promise<Found<T>> {
+    void this.loadRates()
     let at = this.now()
     let old: string | undefined
     try {
@@ -360,6 +384,10 @@ export class Deals {
     } catch (error) {
       return { ok: false, error: messageOf(error) }
     }
+  }
+
+  private market(): string {
+    return dealMarket(this.options.settings())
   }
 
   private wait(next: () => void, ms: number): void {

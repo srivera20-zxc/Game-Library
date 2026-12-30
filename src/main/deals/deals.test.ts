@@ -11,7 +11,7 @@ const line = (gameID: string, title: string, steamAppID: string | null, salePric
 const onSteam = (id: number, name: string, cents = 450) => ({ id, success: 1, name, best_purchase_option: { final_price_in_cents: String(cents), formatted_final_price: `${cents / 100}€`, formatted_original_price: '9€', discount_pct: 50 } })
 
 /** Answers by what is in the address. */
-async function setUp(answers: Record<string, unknown>, list: SavedWishlist = emptyWishlist(), steamId: string | undefined = '76561197960265729') {
+async function setUp(answers: Record<string, unknown>, list: SavedWishlist = emptyWishlist(), steamId: string | undefined = '76561197960265729', currency?: string) {
   const world = { now: START, asked: [] as string[], saved: list, opened: [] as string[], answers }
   const answer = async (name: string, url: string) => {
     const asked = decodeURIComponent(url)
@@ -23,7 +23,7 @@ async function setUp(answers: Record<string, unknown>, list: SavedWishlist = emp
   const deals = await Deals.open({
     services: { get: async (name, url) => ({ body: await answer(name, url), at: world.now }), ask: answer },
     file: { load: async () => list, save: async (saved) => void (world.saved = structuredClone(saved)) },
-    market: () => 'SE',
+    settings: () => ({ market: 'SE', ...(currency && { deals: { currency } }) }),
     steamId: async () => steamId,
     open: async (address) => void world.opened.push(address),
     onChange: () => {},
@@ -59,6 +59,20 @@ it('opens a game from the page without asking again, for an hour', async () => {
   world.now += HOUR
   expect(await open()).toEqual([['Steam', 'GOG'], '4.5€'])
   expect(world.asked.filter((url) => !url.includes('/stores'))).toHaveLength(2)
+})
+
+const ECB = `<Cube time='2026-12-30'><Cube currency='USD' rate='1.25'/><Cube currency='SEK' rate='12.5'/></Cube>`
+it('asks for exchange rates only for another currency', async () => {
+  const answers = { '/deals': [line('1', 'Quiet Harbour', null)], '/stores': SHOPS, 'ecb.europa.eu': ECB }
+  const plain = await setUp(answers)
+  await plain.deals.findDeals(QUERY)
+  expect(plain.world.asked.some((url) => url.includes('ecb'))).toBe(false)
+  const { deals, world } = await setUp(answers, emptyWishlist(), undefined, 'SEK')
+  await deals.findDeals(QUERY)
+  expect(deals.state).toEqual({ rates: { on: '2026-12-30', perDollar: { EUR: 0.8, SEK: 10 } } })
+  world.answers['ecb.europa.eu'] = '<html>'
+  await deals.findDeals(QUERY)
+  await vi.waitFor(() => expect(deals.state).toMatchObject({ rates: { on: '2026-12-30' }, ratesProblem: expect.stringContaining('no rates') }))
 })
 
 it('still has the deals when Steam or the names of the stores are away', async () => {

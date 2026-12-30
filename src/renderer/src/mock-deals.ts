@@ -1,4 +1,4 @@
-import type { Comparison, Deal, DealPage, DealQuery, Found, FoundGame, FreeGame, Offer, Shop, SteamPrice, Wish, Wishlist } from '../../shared/deals'
+import type { Comparison, Deal, DealPage, DealQuery, Found, FoundGame, FreeGame, Offer, Rates, Shop, SteamPrice, Wish, Wishlist } from '../../shared/deals'
 import { normalise } from '../../shared/collections'
 import { wishId } from '../../shared/deals'
 
@@ -69,6 +69,8 @@ export function mockWishlist(kind: string | null): Wishlist {
   }))
   return { wishes, prices, ...((kind === 'offline' || kind === 'down') && { problem: problemOf(kind)! }) }
 }
+
+export const SAMPLE_RATES: Rates = { on: '2026-12-30', perDollar: { EUR: 0.94, GBP: 0.79, SEK: 10.6, JPY: 162.5 } }
 
 const problemOf = (kind: string | null, who = 'CheapShark'): string | undefined =>
   kind === 'offline' ? 'This PC is not connected to the internet.' : kind === 'down' || kind === 'old' ? `${who} did not answer. Try again later.` : undefined

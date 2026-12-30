@@ -1,3 +1,5 @@
+import { CURRENCIES } from './markets'
+
 /** Prices, free games and the wishlist. Shared by the main process and the interface. */
 
 /** Where a deal, a giveaway or a mention leads. The main process builds the address itself. */
@@ -6,7 +8,42 @@ export type DealLink =
   | { to: 'deal'; id: string }
   | { to: 'giveaway'; page: string }
   | { to: 'steam'; appId: string }
-  | { to: 'cheapshark' | 'gamerpower' | 'gamepass' }
+  | { to: (typeof FIXED_PAGES)[number] }
+
+export const FIXED_PAGES = ['cheapshark', 'gamerpower', 'gamepass', 'rates'] as const
+
+/** What the user chose in the settings of the Deals tab. */
+export interface DealSettings {
+  /** Two-letter region for prices. Missing: the same as for Game Pass. */
+  market?: string
+  /** Prices in US dollars are also worked out in this currency. Missing: they stay as the stores give them. */
+  currency?: string
+}
+
+export function parseDealSettings(value: unknown): DealSettings {
+  const { market, currency } = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
+  return {
+    ...(typeof market === 'string' && /^[A-Z]{2}$/.test(market) && { market }),
+    ...(typeof currency === 'string' && CURRENCIES.includes(currency) && { currency })
+  }
+}
+
+export const dealMarket = ({ market, deals }: { market: string; deals?: DealSettings }): string => deals?.market ?? market
+
+/** Exchange rates of the European Central Bank. */
+export interface Rates {
+  /** The day they are for, like 2026-12-30. */
+  on: string
+  /** How much one US dollar is in each currency. */
+  perDollar: Record<string, number>
+}
+
+export interface DealsState {
+  /** Missing until they are needed. */
+  rates?: Rates
+  /** Why there are none. */
+  ratesProblem?: string
+}
 
 export interface Shop {
   id: string

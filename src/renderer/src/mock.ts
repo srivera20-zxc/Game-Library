@@ -4,7 +4,7 @@
  */
 import { changeWishes } from '../../main/deals/wishes'
 import type { Wish } from '../../shared/deals'
-import { mockDeals, mockWishlist } from './mock-deals'
+import { mockDeals, mockWishlist, SAMPLE_RATES } from './mock-deals'
 import { mockEmulators } from './mock-emulators'
 import { mockMods } from './mock-mods'
 import { mockSaves } from './mock-saves'
@@ -263,7 +263,7 @@ export function createMock(): LibraryApi {
   }
 
   const prices = mockDeals(query.get('deals'))
-  if (!fresh) snapshot = { ...snapshot, wishlist: mockWishlist(query.get('deals')) }
+  if (!fresh) snapshot = { ...snapshot, wishlist: mockWishlist(query.get('deals')), deals: { rates: SAMPLE_RATES } }
   const emulators = mockEmulators(query.get('emulators'), () => snapshot, update)
   snapshot = emulators.first(snapshot)
   const automations = mockAutomations(query.get('automations'), () => snapshot, update, (id) => void change({ ok: true, data: dropAutomation(mine, id) }))

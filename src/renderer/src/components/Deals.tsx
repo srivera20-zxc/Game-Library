@@ -1,34 +1,40 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { DEAL_SORTS, DISCOUNTS, findWish, TOP_PRICES, type DealLink, type DealSort, type FreeGame, type PricedGame } from '../../../shared/deals'
+import { DEAL_SORTS, dealMarket, DISCOUNTS, findWish, TOP_PRICES, type DealLink, type DealSort, type FreeGame, type PricedGame } from '../../../shared/deals'
 import type { LibraryApi, LibrarySnapshot } from '../../../shared/types'
-import { dealsShown, goodWishes, haveGames, type DealFilters } from '../deals'
-import { formatSince, gameCount } from '../format'
+import { dealsShown, goodWishes, haveGames, moneyOf, type DealFilters, type Money } from '../deals'
+import { formatDate, formatSince, gameCount } from '../format'
 import { useDeals, useFound, useSettled } from '../useFound'
 import type { Run } from '../useLibrary'
+import { DealSettings } from './DealSettings'
 import { DealCard, FoundRow, FreeCard, type CardActions } from './DealCards'
 import { Icon, type IconName } from './Icon'
 import type { PriceSubject } from './Prices'
 import { State } from './States'
 import { Wishes } from './Wishes'
 
-type Tab = 'deals' | 'free' | 'compare' | 'wishlist'
-const TABS: { id: Tab; label: string; icon: IconName; search: string }[] = [
+type Tab = 'deals' | 'free' | 'compare' | 'wishlist' | 'settings'
+const TABS: { id: Tab; label: string; icon: IconName; /** Missing where there is nothing to look for. */ search?: string }[] = [
   { id: 'deals', label: 'Deals', icon: 'tag', search: 'Search deals' },
   { id: 'free', label: 'Free games', icon: 'gift', search: 'Search free games' },
   { id: 'compare', label: 'Compare prices', icon: 'search', search: 'Search any game' },
-  { id: 'wishlist', label: 'Wishlist', icon: 'heart', search: 'Search your wishlist' }
+  { id: 'wishlist', label: 'Wishlist', icon: 'heart', search: 'Search your wishlist' },
+  { id: 'settings', label: 'Settings', icon: 'settings' }
 ]
 /** A long list helps nobody. A search finds the rest. */
 const MOST_CARDS = 240
 
-type Api = Pick<LibraryApi, 'findDeals' | 'findFreeGames' | 'findPrices' | 'openDealLink' | 'changeWishlist' | 'refreshWishlist' | 'importSteamWishlist'>
+type Api = Pick<LibraryApi, 'updateSettings' | 'findDeals' | 'findFreeGames' | 'findPrices' | 'openDealLink' | 'changeWishlist' | 'refreshWishlist' | 'importSteamWishlist'>
 
 /** What the cards need. Also for the prices that open from the details of a game. */
 export function useCardActions(api: Pick<LibraryApi, 'openDealLink' | 'changeWishlist'>, snapshot: LibrarySnapshot, run: Run): Omit<CardActions, 'onPrices'> {
   const { games, userData, settings } = snapshot
   const have = useMemo(() => haveGames({ games, userData, settings }), [games, userData, settings])
   const wishes = snapshot.wishlist?.wishes ?? []
+  const currency = settings.deals?.currency
+  const rates = snapshot.deals?.rates
+  const money = useMemo(() => moneyOf(currency, rates), [currency, rates?.on])
   return {
+    money,
     have,
     wishes,
     onOpen: (link: DealLink) => void run('openDeal', () => api.openDealLink(link)),
@@ -60,7 +66,7 @@ export function Deals({ api, snapshot, now, pending, run, filters, onFilters, on
   const settled = useSettled(text.trim())
   const search = text.trim() === '' ? '' : settled
   const list = snapshot.wishlist ?? { wishes: [], prices: {} }
-  const { market } = snapshot.settings
+  const market = dealMarket(snapshot.settings)
   const good = goodWishes(list, market)
   const actions: CardActions = { ...props.actions, onPrices }
   /** Only a search that makes sense in both places goes along. */
@@ -70,6 +76,8 @@ export function Deals({ api, snapshot, now, pending, run, filters, onFilters, on
     if (!keep) setText('')
     if (next === 'compare' && !keep) requestAnimationFrame(() => box.current?.focus())
   }
+  const searchIn = TABS.find(({ id }) => id === tab)!.search
+  const ratesProblem = snapshot.settings.deals?.currency && !snapshot.deals?.rates && snapshot.deals?.ratesProblem
   const link = (to: 'cheapshark' | 'gamerpower', label: string) => <button type="button" className="link" onClick={() => actions.onOpen({ to })}>{label}</button>
 
   return (
@@ -77,12 +85,12 @@ export function Deals({ api, snapshot, now, pending, run, filters, onFilters, on
       <div className="deals-head">
         <div className="settings-head">
           <h1>Deals and prices</h1>
-          <div className="search">
+          {searchIn && <div className="search">
             <Icon name="search" />
-            <input ref={box} type="text" className="settings-search" aria-label={TABS.find(({ id }) => id === tab)!.search} placeholder={TABS.find(({ id }) => id === tab)!.search} maxLength={100} spellCheck={false} value={text} onChange={(event) => setText(event.target.value)}
+            <input ref={box} type="text" className="settings-search" aria-label={searchIn} placeholder={searchIn} maxLength={100} spellCheck={false} value={text} onChange={(event) => setText(event.target.value)}
               onKeyDown={(event) => { if (event.key === 'Escape' && text) { event.preventDefault(); setText('') } }} />
             {text && <button type="button" className="icon-button" aria-label="Clear search" title="Clear" onClick={() => { setText(''); box.current?.focus() }}><Icon name="close" /></button>}
-          </div>
+          </div>}
         </div>
         <div className="deal-tabs" role="group" aria-label="What to show">
           {TABS.map(({ id, label, icon }) => (
@@ -94,14 +102,19 @@ export function Deals({ api, snapshot, now, pending, run, filters, onFilters, on
         </div>
       </div>
       <div className="deals-body">
+        {ratesProblem && <p className="old" role="status">{ratesProblem} Prices stay in US dollars until then.</p>}
         {tab === 'deals' && <DealList api={api} search={search} now={now} filters={filters} onFilters={onFilters} actions={actions} onCompare={() => show('compare', true)} source={link('cheapshark', 'Prices from CheapShark')} />}
         {tab === 'free' && <FreeList api={api} search={text} now={now} actions={actions} source={link('gamerpower', 'Free games from GamerPower.com')} />}
         {tab === 'compare' && <SearchList api={api} search={search} actions={actions} source={link('cheapshark', 'Prices from CheapShark')} />}
         {tab === 'wishlist' && <Wishes list={list} market={market} search={text} now={now} pending={pending} api={api} run={run} actions={actions} onPrices={onPrices} />}
+        {tab === 'settings' && <DealSettings {...{ api, snapshot, pending, run, actions }} />}
       </div>
     </main>
   )
 }
+
+/** Says what the amounts are. */
+const Currency = ({ money }: { money: Money }) => <>{money.on ? `Prices with ≈ are worked out from US dollars with the rate of ${formatDate(money.on)}. The store asks its own price.` : 'Prices are in US dollars.'}</>
 
 const Waiting = ({ label, rows = false }: { label: string; rows?: boolean }) => (
   <ul className={rows ? 'deal-rows' : 'deal-grid'} role="status" aria-label={label}>
@@ -134,14 +147,14 @@ function DealList({ api, search, now, filters, onFilters, actions, onCompare, so
           {DISCOUNTS.map((one) => <option key={one} value={one}>{one === 0 ? 'Any discount' : `${one}% off or more`}</option>)}
         </select>
         <select aria-label="Highest price" data-chosen={choice.topPrice > 0} value={choice.topPrice} onChange={({ target }) => change({ topPrice: Number(target.value) as DealFilters['topPrice'] })}>
-          {TOP_PRICES.map((one) => <option key={one} value={one}>{one === 0 ? 'Any price' : `Up to $${one}`}</option>)}
+          {TOP_PRICES.map((one) => <option key={one} value={one}>{one === 0 ? 'Any price' : `Up to $${one}${actions.money.asked(one * 100) ? ` (${actions.money.text(one * 100)})` : ''}`}</option>)}
         </select>
         <select aria-label="Sort by" value={choice.sort} onChange={({ target }) => change({ sort: target.value as DealSort })}>
           {Object.entries(DEAL_SORTS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>
         <label className="deal-switch">Hide games I have<input type="checkbox" role="switch" checked={!showOwned} onChange={({ target }) => change({ showOwned: !target.checked })} /></label>
       </div>
-      {shown.length > 0 && <p className="currency">Prices are in US dollars. Prices on Steam are for your region.</p>}
+      {shown.length > 0 && <p className="currency"><Currency money={actions.money} /> Prices on Steam are for your region.</p>}
       {old && at !== undefined && <Old why={old} at={at} now={now} />}
       {shown.length > 0 && <ul className="deal-grid" aria-label="Deals">{shown.map((deal, index) => <DealCard key={deal.gameId} deal={deal} first={index === 0 && isPlain && deal.heroUrl !== undefined} actions={actions} />)}</ul>}
       {loading && shown.length === 0 && <Waiting label="Loading deals" />}
@@ -196,7 +209,7 @@ function SearchList({ api, search, actions, source }: { api: Api; search: string
   return (
     <>
       <ul className="deal-rows">{found.data.map((game) => <FoundRow key={game.gameId} game={game} actions={actions} />)}</ul>
-      <div className="deal-end"><p>In US dollars. Select a game to see every store. {source}</p></div>
+      <div className="deal-end"><p><Currency money={actions.money} /> Select a game to see every store. {source}</p></div>
     </>
   )
 }

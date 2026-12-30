@@ -15,6 +15,8 @@ export function linkAddress(link: DealLink): string | undefined {
       return 'https://www.gamerpower.com/'
     case 'gamepass':
       return 'https://www.xbox.com/xbox-game-pass/pc-game-pass'
+    case 'rates':
+      return 'https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html'
     default:
       return undefined
   }

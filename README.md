@@ -68,7 +68,7 @@ Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm st
 | File | Contents |
 | --- | --- |
 | `user-data.json` | Favourites, hidden and finished games, what you called a game or not a game, collections and the games excluded from them, HDR choices |
-| `settings.json` | Theme and accent colour, Game Pass region and language, HDR, focus mode, playtime and game length switches, the performance overlay |
+| `settings.json` | Theme and accent colour, Game Pass region and language, region and currency for Deals, HDR, focus mode, playtime and game length switches, the performance overlay |
 | `added-games.json` | The games you added from a program: where it is, the name and the details from Steam |
 | `playtime.json` | Hours and last played dates that the app counted itself |
 | `wishlist.json` | Your wishlist, the prices you would pay and the last prices seen |
@@ -167,9 +167,11 @@ The **Deals** tab shows what is on sale, games that are free for now, the price 
 | --- | --- | --- |
 | `www.cheapshark.com` ([CheapShark](https://www.cheapshark.com/)) | Deals, prices in each store, the lowest price ever | What you type in the search box, the filters, and its numbers of the games that you look at or that are on your wishlist |
 | `www.gamerpower.com` ([GamerPower](https://www.gamerpower.com/)) | Free games | Nothing but the question |
+| `www.ecb.europa.eu` (European Central Bank) | Exchange rates, only if you chose another currency | Nothing but the question |
 | `api.steampowered.com` | Prices on Steam in your region, and pictures | Steam's numbers of the games shown and of those on your wishlist, and your two-letter region |
 
-- **Prices are in US dollars**, because CheapShark has no others. Prices on Steam are in the money of your region, which is the one chosen for Game Pass in Settings.
+- **Region.** Under **Settings** in the Deals tab, you choose the region for prices. Until then it is the one for Game Pass. Only Steam gives a real price for it. CheapShark knows only what stores ask in the US, in US dollars.
+- **Currency.** Choose another one there, and amounts in US dollars show in it with ≈, because they are worked out and not what the store asks. The price in dollars stays next to it. The rates are the euro foreign exchange reference rates of the [European Central Bank](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html), which are free without a key and have to name the bank as their source. They are new on working days, and the app keeps them for 12 hours. Without another currency, the bank is not asked.
 - **Open** goes through CheapShark or GamerPower to the store, in your browser. CheapShark asks apps to link that way. The app adds nothing of its own to a link and earns nothing. It opens only addresses that it builds itself, for these two sites and Steam.
 - **Hide games I have** compares titles and Steam numbers on this PC. Your library is not sent.
 - **Wishlist.** It stays on this PC. The app looks at its prices when you open it, and twice a day while the app runs. **Set my price** marks a game once it costs that or less, and the tab counts the games that are on sale or at your price.
