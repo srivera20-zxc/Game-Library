@@ -452,3 +452,13 @@ it('takes no other archive for a backup', async () => {
   await writeFile(world.backup, makeZip([{ name: 'a.txt', text: 'a' }]))
   expect(await saves.addFile()).toEqual({ ok: false, error: 'This file is not a backup from Game Library.' })
 })
+
+it('closes at once while it waits for a game to end', async () => {
+  const sleep = vi.fn(() => new Promise<void>(() => {}))
+  const { saves, world } = await setUp(undefined, { sleep })
+  world.open = true
+  await saves.check()
+  await vi.waitFor(() => expect(sleep).toHaveBeenCalled())
+  await saves.close()
+  expect(saves.state.backups).toEqual([])
+})

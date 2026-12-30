@@ -146,6 +146,9 @@ export class Saves {
   private plan?: Plan
   private picked?: Map<string, string>
   private closed = false
+  private wake: () => void = () => undefined
+  /** Ends a wait at once when the app closes. */
+  private readonly closing = new Promise<void>((resolve) => { this.wake = resolve })
   private halted = 0
   private launchedAt = -Infinity
   private busy = false
@@ -186,6 +189,7 @@ export class Saves {
   /** Waits for a restore that is under way, so that no game is left with half of its saves. */
   async close(): Promise<void> {
     this.closed = true
+    this.wake()
     clearTimeout(this.timer)
     await this.sweeping?.catch(() => undefined)
     await this.queue.catch(() => undefined)
@@ -358,7 +362,7 @@ export class Saves {
           this.looking = { ...this.looking, waiting: true }
           this.changed()
         }
-        await this.sleep(WAIT_MS)
+        await Promise.race([this.sleep(WAIT_MS), this.closing])
       }
       this.askedAt = this.now()
       if (this.looking?.waiting) this.looking = { left: this.looking.left }
