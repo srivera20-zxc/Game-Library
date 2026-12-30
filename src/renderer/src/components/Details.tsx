@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { EmulatedGame } from '../../../shared/emulators'
 import type { Collection, CollectionRule, Game, GameAction, StoreStatus, UserGameData } from '../../../shared/types'
 import { capitalise, formatDate, formatLastPlayed, formatLength, formatModes, formatPlaytime, formatReleased, formatSize, storeLabel, STORES, VR_DETAILS } from '../format'
@@ -36,6 +37,8 @@ interface Props {
   onPrices?: () => void
   /** Only for an installed game. */
   onMods?: () => void
+  /** Its saves and their backups. */
+  saves?: ReactNode
   /** Only for a game that the user added. */
   added?: { onLocate: () => void; onChange: () => void; onRemove: () => void }
   /** Only for a game that an emulator plays. `player`: the name of the emulator. */
@@ -137,6 +140,8 @@ export function Details(props: Props) {
         </dl>
 
         {game.description && <p className="description">{game.description}</p>}
+
+        {props.saves}
 
         <h3>Collections</h3>
         <ul className="memberships">

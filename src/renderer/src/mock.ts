@@ -1,12 +1,13 @@
 /**
  * Stand-in for the main process, for running the interface in an ordinary browser.
- * Development only. Try ?state=first-run|empty|loading|error|notice, ?hdr=on|off|closing|ended|unsupported|unavailable|problem, ?games=2000, ?collections=30, ?sources=fallback|closed|setting|missing|hwinfo|denied|sign-out|failed, ?overlay=none|one|two|starting|waiting|absent|doubtful|closed|refused|restart|fixed|still|lost, ?storage=measuring|waiting|stopped|failed|gone|clean|problem|binfull, ?mods=looking|waiting|none|failed|changed|stuck|badfile|locked|manager, ?emulators or ?emulators=none|looking|waiting|gone|off|failed|unknown|refused, and ?invented for no real titles.
+ * Development only. Try ?state=first-run|empty|loading|error|notice, ?hdr=on|off|closing|ended|unsupported|unavailable|problem, ?games=2000, ?collections=30, ?sources=fallback|closed|setting|missing|hwinfo|denied|sign-out|failed, ?overlay=none|one|two|starting|waiting|absent|doubtful|closed|refused|restart|fixed|still|lost, ?storage=measuring|waiting|stopped|failed|gone|clean|problem|binfull, ?mods=looking|waiting|none|failed|changed|stuck|badfile|locked|manager, ?saves=first|none|looking|waiting|working|failed|gone|old|over|off|stuck|cloud|refused|same|ask, ?emulators or ?emulators=none|looking|waiting|gone|off|failed|unknown|refused, and ?invented for no real titles.
  */
 import { changeWishes } from '../../main/deals/wishes'
 import type { Wish } from '../../shared/deals'
 import { mockDeals, mockWishlist } from './mock-deals'
 import { mockEmulators } from './mock-emulators'
 import { mockMods } from './mock-mods'
+import { mockSaves } from './mock-saves'
 import { mockLeftovers, mockStorage } from './mock-storage'
 import { TRAILER_HOST } from '../../shared/trailers'
 import { CLIPS } from './mock-clips'
@@ -269,6 +270,7 @@ export function createMock(): LibraryApi {
     ...prices,
     ...emulators.api,
     ...mockMods(query.get('mods'), () => snapshot, update),
+    ...mockSaves(query.get('saves'), () => snapshot, update),
     async openDealLink() {
       return OK
     },

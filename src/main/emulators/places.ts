@@ -123,7 +123,7 @@ async function usualFiles(place: PlaceOf, homes: Homes): Promise<string | undefi
 const MOST_LOOKED_AT = 2_000
 
 /** Files in a folder and up to `depth` folders below it. */
-async function filesIn(folder: string, depth: number): Promise<string[]> {
+export async function filesIn(folder: string, depth: number): Promise<string[]> {
   const files: string[] = []
   let level = [folder]
   for (let at = 0; at <= depth && level.length > 0 && files.length < MOST_LOOKED_AT; at++) {
@@ -250,17 +250,24 @@ export async function usualSaves(place: PlaceOf, homes: Homes): Promise<{ path: 
 }
 type Join = (...parts: string[]) => string
 
-const SAVE_TYPES = /^\.(?:sav|srm|sra|eep|fla|mpk|dsv|dss?|rtc|mcd|mcr|ps2|bkr|state\w*|ss\d|st\d|sst|savestate|auto)$/i
+export const SAVE_TYPES = /^\.(?:sav|srm|sra|eep|fla|mpk|dsv|dss?|rtc|mcd|mcr|ps2|bkr|state\w*|ss\d|st\d|sst|savestate|auto)$/i
 const MOST_SAVES = 200
 
-/** The saves of one game: files that are named after it, in the folder of the emulator and next to the game. */
-export async function findSaves(names: string[], game: { path: string }, saves: { path: string; shared?: true } | undefined): Promise<(SaveFile & { path: string })[]> {
+export const plainName = (path: string): string => titleKey(win32.basename(path, win32.extname(path)))
+
+/** Whether a file is named after a game. */
+export function isNamedAfter(names: string[], plain = plainName): (path: string) => boolean {
   const keys = names.map(titleKey).filter(Boolean)
-  const isOwn = (path: string): boolean => {
-    const name = titleKey(win32.basename(path, win32.extname(path)))
+  return (path) => {
+    const name = plain(path)
     // What follows has to be a number of a slot or a tag, and not the rest of another title.
     return keys.some((key) => name === key || (name.startsWith(`${key} `) && /^(?:\d{1,2}|slot \w+|auto|resume|quick\w*|state\w*|save\w*|card \w+|mc\w+)(?: \w{1,4})?$/.test(name.slice(key.length + 1))))
   }
+}
+
+/** The saves of one game: files that are named after it, in the folder of the emulator and next to the game. */
+export async function findSaves(names: string[], game: { path: string }, saves: { path: string; shared?: true } | undefined): Promise<(SaveFile & { path: string })[]> {
+  const isOwn = isNamedAfter(names)
   const inFolder = saves ? await filesIn(saves.path, 2) : []
   const beside = (await readdir(win32.dirname(game.path), { withFileTypes: true }).catch(() => [])).filter((one) => one.isFile() && SAVE_TYPES.test(win32.extname(one.name))).map(({ name }) => win32.join(win32.dirname(game.path), name))
   const paths = [...new Set([...(saves?.shared ? inFolder : inFolder.filter(isOwn)), ...beside.filter(isOwn)])]

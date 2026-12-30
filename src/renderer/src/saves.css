@@ -1,0 +1,86 @@
+/* The Saves page. Its frame and lists are those of the Mods and Emulators pages. */
+.saves .settings-head { min-height: 34px; margin-bottom: var(--space-3); }
+.saves section > h2, .saves .mod-head { margin-bottom: var(--space-2); }
+.saves .mod-block .button { flex: none; }
+.saves :is(.mod-list, .mod-block, .emu-place, .save-first-folder) .button:not(.primary) { background: var(--hover); }
+.saves :is(.mod-list, .mod-block, .emu-place, .save-first-folder) .button:not(.primary):hover:enabled { background: var(--pressed); }
+.saves .button:disabled { opacity: 0.45; }
+.saves .mod-list li[data-chosen] { background: var(--raised); box-shadow: inset 3px 0 0 var(--accent); }
+.saves .mod-list li > .icon-button, .saves .mod-list li > .menu-anchor { flex: none; }
+.mod-block > .icon.save-calm, .save-calm > .icon { color: var(--accent) !important; }
+
+.save-standing { display: flex; align-items: center; gap: var(--space-1); min-width: 0; color: var(--muted); font-size: var(--small); }
+.save-standing > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.save-standing .icon { width: 15px; height: 15px; flex: none; }
+.save-standing[data-standing='idle'] .icon { color: var(--good); }
+.save-standing[data-standing='attention'] .icon { color: var(--warn); }
+.save-standing[data-standing='attention'] { color: var(--text); }
+
+.save-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-2); margin: 0; }
+.save-figures > div { padding: var(--space-3) var(--space-4); border-radius: 12px; background: var(--surface); }
+.save-figures dt { color: var(--muted); font-size: var(--small); }
+.save-figures dd { margin: 0; font-size: var(--title); font-weight: 600; font-variant-numeric: tabular-nums; }
+.save-figures small { color: var(--muted); font-size: var(--small); font-weight: 400; }
+.save-figures [data-warns] dd { color: var(--warn); }
+
+.save-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.save-bar select { min-width: 0; max-width: 220px; border-color: transparent; background: var(--raised); }
+.save-bar select:hover { background: var(--hover); }
+.save-all { display: flex; align-items: center; gap: var(--space-3); width: fit-content; min-height: 34px; padding: 0 var(--space-3); color: var(--muted); }
+.save-bar + .save-all { margin-top: var(--space-1); }
+
+.save-games li { padding: 0 0 0 var(--space-3); }
+.save-open { display: flex; flex: 1; align-items: center; gap: var(--space-3); min-width: 0; min-height: 64px; padding: var(--space-2) var(--space-3) var(--space-2) 0; border-radius: 10px; text-align: left; }
+.save-open:hover .deal-title { color: var(--accent); }
+.save-open .cover { width: 34px; flex: none; border-radius: 4px; }
+.save-open > .icon { width: 18px; height: 18px; flex: none; color: var(--muted); }
+.save-shared { display: grid; place-items: center; width: 34px; height: 51px; flex: none; border-radius: 4px; background: var(--hover); }
+.save-shared .icon { width: 20px; height: 20px; color: var(--muted); }
+.save-count { flex: none; font-size: var(--small); font-variant-numeric: tabular-nums; }
+.save-name { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.save-name .deal-title { overflow: hidden; margin: 0; padding: 0; text-overflow: ellipsis; white-space: nowrap; }
+.save-name > :is(.badge, .muted) { flex: none; }
+.saves .save-name .badge { background: var(--hover); }
+.save-note { color: var(--text); }
+.save-day > h2 { margin-bottom: var(--space-1); color: var(--muted); font-size: var(--body); }
+.saves .save-day + .save-day { margin-top: 0; }
+.save-more { align-self: center; }
+.save-work { display: flex; justify-content: space-between; gap: var(--space-3); }
+.save-work p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.save-switch { padding: var(--space-3) var(--space-4); border-radius: 10px; background: var(--surface); }
+
+.save-first { display: grid; gap: var(--space-3); padding: var(--space-5); border-radius: 12px; background: var(--surface); }
+.saves .save-first h2 { margin: 0; }
+.save-first p { max-width: 76ch; }
+.save-first-folder { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--raised); }
+.save-first-folder .icon { width: 20px; height: 20px; flex: none; color: var(--muted); }
+.save-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+.save-settings { display: grid; gap: var(--space-5); max-width: 760px; }
+.save-settings select { flex: none; min-width: 140px; }
+.save-setting { display: grid; gap: var(--space-2); }
+.save-setting h2 { margin: 0; font-size: var(--body); }
+.save-setting .save-path { font-size: var(--body); }
+.save-setting textarea { width: 100%; resize: vertical; }
+
+/* Its dialogs. */
+.save-under { margin-top: var(--space-2); font-size: var(--small); }
+.save-quote { display: block; margin-top: var(--space-1); padding-left: var(--space-2); border-left: 3px solid var(--line); color: var(--text); overflow-wrap: anywhere; }
+.save-parts { display: grid; gap: var(--space-1); }
+.save-parts li { display: flex; align-items: center; gap: var(--space-3); min-height: 48px; padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--raised); font-size: var(--small); }
+.save-parts .mod-words > :first-child { font-size: var(--body); }
+.save-parts li > .muted, .save-parts .button { flex: none; }
+.save-parts .button { background: var(--hover); }
+.save-parts [data-state='ask'] .mod-words > .muted, .save-parts [data-state='never'] .mod-words > .muted { white-space: normal; }
+.save-files-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-2); }
+.save-files-head h3 { margin: 0; }
+.save-inside .mod-files li > .muted, .save-restore .mod-files .badge { flex: none; margin-left: auto; }
+.save-inside .mod-files li:only-child > .muted { margin-left: auto; }
+
+/* In the details of a game. */
+.save-details { display: grid; gap: var(--space-2); margin-top: var(--space-4); }
+.save-details h3 { margin: 0; }
+.save-small { font-size: var(--small); }
+.save-details ul { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.save-details li { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-1) var(--space-3); border-radius: var(--radius); background: var(--raised); }
+.save-details .link { flex: none; }

@@ -18,7 +18,7 @@ import { isInside, samePath } from '../storage/steam-leftovers'
 import { findCores, isFile, isFolder, kindOf } from './finder'
 import { buildCommand, isReally, startProgram, type Command, type Started } from './launch'
 import { groupBy, hintOf, isGameType, systemOfType, titleKey } from './names'
-import { checkSystemFiles, findSaves, usualSaves, type Homes } from './places'
+import { checkSystemFiles, filesIn, findSaves, isNamedAfter, plainName, SAVE_TYPES, usualSaves, type Homes } from './places'
 import { isLocalPath, parseEmulators, readChoice, type Choice, type SavedEmulator, type SavedEmulators, type SavedFolder, type SavedGame } from './record'
 import { distinctTitles, scan, type ScannedGame } from './scan'
 import { Unpacked } from './unpacked'
@@ -88,6 +88,14 @@ const WHOLE_BYTES = 32 * 1024 * 1024
 const SAMPLE_BYTES = 1024 * 1024
 const MOST_IMPORT_BYTES = 20 * 1024 * 1024
 const MOST_SUGGESTED = 6
+
+/** Where emulated games keep their saves. */
+export interface EmulatedSaves {
+  /** `folders`: folders with the names of the files that are of this game. */
+  games: { id: string; folders: { beside?: true; path: string; names: string[] }[]; program?: string }[]
+  /** Folders whose files do not say which game they are of, so they are one place for all games of the emulator. */
+  shared: { emulator: string; name: string; path: string; program: string; games: string[] }[]
+}
 
 /** Emulators that open these themselves. For all others the app unpacks an archive. Their saves can go next to it then. */
 const READS: Partial<Record<EmulatorKind, string[]>> = {
@@ -448,6 +456,47 @@ export class Emulators {
     const saves = await findSaves([...files, game.title], game, facts?.saves)
     this.shown = new Map([[id, saves]])
     return { ok: true, saves: saves.map(({ name, bytes, changedAt }) => ({ name, bytes, changedAt })), ...(!facts?.saves && { unknown: true as const }), ...(facts?.saves?.shared && { shared: true as const }) }
+  }
+
+  /** The saves of all games. Lists each folder once, because there can be thousands of games. */
+  async savePlaces(rest: () => Promise<void>): Promise<EmulatedSaves> {
+    const result: EmulatedSaves = { games: [], shared: [] }
+    const { emulators, games, plays, choices } = this.saved
+    await Promise.all(emulators.map(({ id }) => this.facts.get(id) ?? this.examine(id)))
+    const all = emulators.map((one) => this.viewOf(one))
+    const lists = new Map<string, Promise<string[]>>()
+    const list = (path: string, depth: number): Promise<string[]> => {
+      if (!lists.has(path)) lists.set(path, filesIn(path, depth))
+      return lists.get(path)!
+    }
+    const names = new Map<string, string>()
+    const plain = (path: string): string => {
+      if (!names.has(path)) names.set(path, plainName(path))
+      return names.get(path)!
+    }
+    for (const game of games) {
+      if (choices[game.id]?.leftOut) continue
+      await rest()
+      const emulator = emulatorFor(all, plays, game.system, choices[game.id]?.emulator)
+      const saves = emulator && this.facts.get(emulator.id)?.saves
+      const program = emulator && win32.dirname(emulators.find(({ id }) => id === emulator.id)!.exe)
+      if (saves?.shared) {
+        const known = result.shared.find((one) => one.emulator === emulator!.id)
+        if (known) known.games.push(game.id)
+        else result.shared.push({ emulator: emulator!.id, name: emulator!.name, path: saves.path, program: program!, games: [game.id] })
+      }
+      const isOwn = isNamedAfter([...[game.path, ...(game.discs ?? []).map(({ path }) => path)].map((path) => win32.basename(path, win32.extname(path))), game.title, choices[game.id]?.details?.title ?? game.title], plain)
+      const folders: EmulatedSaves['games'][number]['folders'] = []
+      if (saves && !saves.shared) {
+        const own = (await list(saves.path, 2)).filter(isOwn).map((path) => win32.relative(saves.path, path))
+        if (own.length > 0) folders.push({ path: saves.path, names: own })
+      }
+      const beside = win32.dirname(game.path)
+      const near = (await list(beside, 0)).filter((path) => SAVE_TYPES.test(win32.extname(path)) && isOwn(path)).map((path) => win32.basename(path))
+      if (near.length > 0 && !(saves && isInside(beside, saves.path))) folders.push({ beside: true, path: beside, names: near })
+      result.games.push({ id: game.id, folders, ...(program && { program }) })
+    }
+    return result
   }
 
   /** Starts the emulator with the game. `before` runs right before that, with the program that will open. */

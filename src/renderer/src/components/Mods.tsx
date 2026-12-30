@@ -10,7 +10,7 @@ import { Icon } from './Icon'
 import { ModsOfGame } from './ModsOfGame'
 import { State } from './States'
 
-export type ModsApi = Pick<LibraryApi, 'checkMods' | 'pickMod' | 'planMod' | 'addMod' | 'dropMod' | 'changeMods' | 'openModLink'>
+export type ModsApi = Pick<LibraryApi, 'checkMods' | 'pickMod' | 'planMod' | 'addMod' | 'dropMod' | 'changeMods' | 'openModLink' | 'checkSaves' | 'backUpSaves'>
 
 interface Props {
   api: ModsApi

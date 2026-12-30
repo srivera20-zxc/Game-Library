@@ -6,7 +6,7 @@ Game Library contains parts of these projects.
 
 https://github.com/atxoxx/GameIndex
 
-Used in `src/shared/emulators.ts` and `src/main/emulators`: the systems with their types of files, some arguments and program names of emulators, the names and checksums of system files, and ways to read titles from file names.
+Used in `src/shared/emulators.ts` and `src/main/emulators`: the systems with their types of files, some arguments and program names of emulators, the names and checksums of system files, and ways to read titles from file names. Used in `src/main/saves/known.ts`: the places where some games keep their saves.
 
 ```
 MIT License

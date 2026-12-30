@@ -8,6 +8,7 @@ import type { EmulatorChange, EmulatorLink, EmulatorsState, PickedChoice, Picked
 import type { FocusApp } from './focus'
 import type { GameAnswer, LayoutConfig, OverlayConfig, OverlayLayout, OverlayState } from './overlay'
 import type { SourceCheck, SourceFix } from './sources'
+import type { Extras, InsideResult, RestorePlanResult, SavesChange, SavesLink, SavesState } from './saves'
 import type { IfChanged, ModAnswer, ModChange, ModLink, ModPickResult, ModPlanResult, ModsState } from './mods'
 import type { StorageState } from './storage'
 import type { CoverEffect } from './covers'
@@ -348,6 +349,8 @@ export interface LibrarySnapshot {
   storage?: StorageState
   /** The mods of installed games. Missing until `checkMods`. */
   mods?: ModsState
+  /** The saves of games and their backups. */
+  saves?: SavesState
   /** Emulators and the folders with games for them. Missing until `checkEmulators`, unless there are some. */
   emulators?: EmulatorsState
   /** Problems with saved data that the user should know about, in plain language. */
@@ -461,6 +464,26 @@ export interface LibraryApi {
   /** Does nothing and gives the names if something else has changed files and `ifChanged` does not say what to do. */
   changeMods(gameId: string, change: ModChange, ifChanged?: IfChanged): Promise<ModAnswer>
   openModLink(gameId: string, link: ModLink): Promise<Result>
+  /** Looks where games keep their saves and which backups there are. With a game, only at that one. What it finds arrives in the snapshot. */
+  checkSaves(gameId?: string): Promise<Result>
+  /** Without games, all of them. */
+  backUpSaves(gameIds?: string[], note?: string): Promise<Result>
+  /** Ends the copying that the user started. */
+  stopSaves(): Promise<Result>
+  changeSaves(change: SavesChange): Promise<Result>
+  /** These three ask the user with a window of Windows. */
+  pickSavePlace(gameId: string, is: 'folder' | 'file'): Promise<Result>
+  pickSavesFolder(): Promise<Result>
+  addBackupFile(): Promise<Result>
+  /** To the Recycle Bin. */
+  removeBackups(ids: string[]): Promise<Result>
+  readBackup(id: string): Promise<InsideResult>
+  /** Says what a restore would do, and changes nothing. */
+  planRestore(id: string): Promise<RestorePlanResult>
+  /** The user chooses the folder for a part of the backup. `plan` is missing when they closed the window. */
+  pickRestorePlace(token: string, place: number): Promise<RestorePlanResult>
+  restoreSaves(token: string, extras: Extras): Promise<Result>
+  openSavesLink(link: SavesLink): Promise<Result>
   /** Looks for emulators and in every folder with games for them. What it finds arrives in the snapshot. Without `again`, only when that was a while ago. */
   checkEmulators(again: boolean): Promise<Result>
   /** Lets the user choose an emulator, a folder or a file of a game, and says what it seems to be. `token`: a folder that the app suggested. */

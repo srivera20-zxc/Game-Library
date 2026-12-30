@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { app, BrowserWindow, globalShortcut, Menu, nativeImage, nativeTheme, screen, net, session, shell, Tray, dialog, type Rectangle } from 'electron'
 import trayIcon from '../../build/icon.ico?asset'
 import { AddedGames } from './added/added-games'
@@ -42,6 +42,10 @@ import { ARCHIVES } from './mods/archive'
 import { runsFrom } from './mods/files'
 import { Mods } from './mods/mods'
 import { Workshop } from './mods/workshop'
+import { findHomes } from './saves/homes'
+import { Saves } from './saves/saves'
+import { findUbisoftConnect } from './providers/ubisoft'
+import { USUAL_FOLDER } from '../shared/saves'
 import { openStore, type AppStore } from './store'
 import { windowsRegion, windowsSystem } from './system'
 import { dressPage, WindowTheme } from './theme'
@@ -197,11 +201,12 @@ async function start(): Promise<void> {
     // One question about the running programs serves both.
     processes: createProcessSource(undefined, (list, full) => playtime.hear(list, full))
   })
+  const homes = { home: app.getPath('home'), documents: app.getPath('documents'), roaming: app.getPath('appData'), local: process.env.LOCALAPPDATA ?? join(app.getPath('home'), 'AppData', 'Local') }
   const configurations = [{ name: 'Emulators and choices', extensions: ['json'] }]
   const emulators = await Emulators.open({
     file: store.emulators,
     folder: join(directory, 'emulators'),
-    homes: { home: app.getPath('home'), documents: app.getPath('documents'), roaming: app.getPath('appData'), local: process.env.LOCALAPPDATA ?? join(app.getPath('home'), 'AppData', 'Local') },
+    homes,
     find: async (rest) => {
       const places = usualPlaces(process.env, await findDrives())
       return findEmulators({ run: realSystem.run, places: () => places, gameFolders: () => library.installedFolders, rest })
@@ -280,13 +285,42 @@ async function start(): Promise<void> {
     openUri: windowsSystem.openUri,
     onChange: () => library.refresh()
   })
+  const bin = createRecycleBin(realSystem.run, (path) => shell.trashItem(path))
+  const windows = process.env.SystemRoot ?? 'C:\\Windows'
+  const programs = [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter((path) => path !== undefined)
+  const saves = await Saves.open({
+    games: () => library.games,
+    isAside: (game) => library.isAside(game),
+    emulated: async (rest) => (library.currentSettings.emulators === false ? { games: [], shared: [] } : emulators.savePlaces(rest)),
+    homes: () => findHomes({ ...homes, programData: process.env.ProgramData }, realSystem.run),
+    steamRoot: () => findSteamRoot(),
+    ubisoftRoot: async () => {
+      const program = await findUbisoftConnect(realSystem)
+      return program && dirname(program)
+    },
+    run: realSystem.run,
+    folder: join(directory, 'saves'),
+    usual: join(homes.home, USUAL_FOLDER),
+    roots: programs,
+    closed: [windows, directory, ...programs.map((path) => join(path, 'WindowsApps'))],
+    file: store.saves,
+    gameOpen,
+    runsFrom,
+    bin,
+    chooseFolder: (title, from) => choose({ title, buttonLabel: 'Choose', ...(from && { defaultPath: from }), properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'] }),
+    chooseFile: (title) => choose({ title, buttonLabel: 'Choose', properties: ['openFile', 'dontAddToRecent'] }),
+    chooseBackup: () => choose({ title: 'Choose a backup from Game Library', buttonLabel: 'Add', properties: ['openFile', 'dontAddToRecent'], filters: [{ name: 'Backups of saves', extensions: ['zip'] }] }),
+    openFolder: windowsSystem.openFolder,
+    showFile: (path) => shell.showItemInFolder(path),
+    onChange: () => library.refresh()
+  })
   const storage = new Storage({
     games: () => library.games,
     folders: () => library.installedFolders,
     modsIn: (folder) => mods.modsIn(folder),
     gameOpen,
     steamRoot: () => findSteamRoot(),
-    bin: createRecycleBin(realSystem.run, (path) => shell.trashItem(path)),
+    bin,
     cache: store.storageSizes,
     openFolder: windowsSystem.openFolder,
     onChange: () => library.refresh()
@@ -323,6 +357,7 @@ async function start(): Promise<void> {
     deals,
     storage,
     mods,
+    saves,
     emulators,
     // This app shows itself no black.
     listOpenApps: async () => (await listApps(native)).filter(({ file }) => file !== basename(process.execPath).toLowerCase()),
@@ -356,6 +391,8 @@ async function start(): Promise<void> {
   playtime.start()
   deals.start()
   void mods.start()
+  library.onSnapshot(({ running = [] }) => saves.follow(running, playtime.gameOpen))
+  void saves.start()
   void emulators.start().catch(() => undefined)
   if (updater) {
     updater.onChange = () => library.refresh()

@@ -8,7 +8,7 @@ export const CHANGELOG: Release[] = [
   {
     version: '0.11.1',
     changes: [
-      'New: tabs at the top. Library, Deals, Storage, Mods, Emulators, Overlay and Settings each have their own, so the sidebar is only for your games. With a controller, the shoulder buttons switch tabs.',
+      'New: tabs at the top. Library, Deals, Storage, Mods, Emulators, Saves, Overlay and Settings each have their own, so the sidebar is only for your games. With a controller, the shoulder buttons switch tabs.',
       'New: Deals, in its own tab. See what is on sale in more than ten stores, with filters for store, discount and price. Games you have are hidden, and games in Game Pass are marked.',
       'Games in Game Pass show it in the list of stores. Say once that you have Game Pass, and they show as free, with an Install button.',
       'Deals also shows games that are free for now, with the day they end.',
@@ -25,6 +25,10 @@ export const CHANGELOG: Release[] = [
       'Choose which emulator plays a system, and change it for a single game, with your own arguments and notes. Check, in the same tab, says what is missing, such as an emulator, a folder or a system file, and finds games that are there twice.',
       'Give these games a name, a cover and details of your own, or take them from the same game in your library. You can also see which saves a game has and open them in Explorer.',
       'To hide these games, turn off Emulators in Settings, under Stores.',
+      'New: Saves, in its own tab. After you close a game, the app backs up its saves if they changed. It finds the saves of most games by itself, also those of emulators, and you can add a folder or file. Turn it off for one game or for all.',
+      'Go back to an earlier save, in the details of a game or in Saves. The app first shows which files change, and backs up your present saves, so that you can undo it.',
+      'Backups are normal .zip files in a folder that you choose. In OneDrive, Google Drive or Dropbox, they are on your other PCs too. The app keeps the last 10 for each game and up to 10 GB, and you can change both. The ones you keep for good stay.',
+      'Back up by hand with a note, for one game or for all. When you add a mod, the app offers to back up the saves of that game first.',
       'EA games that you bought on Epic now start through Epic, so the EA app does not keep asking for your password. They show as Epic games, and keep their hours, favourites, collections and HDR.',
       'An open game cannot be started a second time. Its Play button is now Close game. Force quit ends it at once, as Task Manager does.',
       'Now running, above Add game, shows the open game and lets you close it.',

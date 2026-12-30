@@ -255,6 +255,21 @@ describe('playing', () => {
     expect(made.commands).toEqual([])
   })
 
+  it('says which saves belong to which game, for the backups', async () => {
+    const emulator = await program()
+    await put('emu/portable.txt')
+    await put('emu/memcards/Example_1.mcd')
+    await put('emu/memcards/Another_1.mcd')
+    await put('games/Example.chd')
+    await put('games/Example.srm')
+    await put('games/Lonely.chd')
+    const made = await withFolder('ps1', {}, emulator)
+    const { games, shared } = await made.emulators.savePlaces(async () => undefined)
+    expect(shared).toEqual([])
+    const titles = new Map(made.emulators.games.map(({ id, title }) => [id, title]))
+    expect(Object.fromEntries(games.map(({ id, folders }) => [titles.get(id), folders.map(({ names }) => names)]))).toEqual({ Example: [['Example_1.mcd'], ['Example.srm']], Lonely: [] })
+  })
+
   it('unpacks an archive once into its own folder, and keeps saves that an emulator puts there', async () => {
     const archive = await put('games/Example.zip', zip('Example.pbp', 'hello'))
     const made = await withFolder('ps1', {}, await program())

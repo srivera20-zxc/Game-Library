@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { blockText, isRefusal, type FoundMod, type IfChanged, type ModChange, type ModLink, type OpenMods, type OwnMod, type PickedMod } from '../../../shared/mods'
 import type { Game, LibrarySnapshot, Result } from '../../../shared/types'
 import { formatSize, modCount } from '../format'
+import { rowsOf } from '../saves'
 import type { Run } from '../useLibrary'
 import { Cover } from './Cover'
 import { Dialog, NameDialog } from './Dialog'
@@ -42,6 +43,8 @@ export function ModsOfGame({ api, snapshot, gameId, onBack, onShow, pending, run
   useEffect(() => {
     back.current?.focus({ focusVisible: false })
     look.current()
+    // To offer a backup before a mod goes in.
+    void api.checkSaves(gameId).catch(() => undefined)
     // The user can change mods in Steam and come back.
     window.addEventListener('focus', look.current)
     return () => window.removeEventListener('focus', look.current)
@@ -49,6 +52,7 @@ export function ModsOfGame({ api, snapshot, gameId, onBack, onShow, pending, run
   const title = game?.title ?? open?.title ?? 'Mods'
   const busy = pending.has('mods') || pending.has('pickMod') || work !== undefined
   const close = () => setAsking(undefined)
+  const saves = snapshot.saves && rowsOf(snapshot.saves).find((row) => row.game.id === gameId)
 
   /** Asks first when something else has changed files. */
   const change = (wanted: ModChange, ifChanged?: IfChanged) => run('mods', async (): Promise<Result> => {
@@ -97,7 +101,7 @@ export function ModsOfGame({ api, snapshot, gameId, onBack, onShow, pending, run
           : <OpenGame open={open} online={game?.modes?.some((mode) => mode === 'multiplayer' || mode === 'coop') === true} canAdd={canAdd} busy={busy} onAdd={pick} onRetry={() => look.current()} onChange={(wanted) => void change(wanted)} onRemove={(mod) => setAsking({ kind: 'remove', mod })} onFollow={follow} />}
       </div>
       {work && <div className="mod-work" role="status"><p>Changing files <span className="muted">{work.done} of {work.total}</span></p><progress max={work.total} value={work.done} /></div>}
-      {asking?.kind === 'add' && <AddMod api={api} title={title} picked={asking.picked} pending={pending} run={run} onClose={(isAdded) => { close(); if (!isAdded) void api.dropMod().catch(() => undefined) }} />}
+      {asking?.kind === 'add' && <AddMod api={api} gameId={gameId} title={title} picked={asking.picked} saves={saves && saves.game.places.some(({ on, files }) => on && files > 0) ? saves.standing : undefined} pending={pending} run={run} onClose={(isAdded) => { close(); if (!isAdded) void api.dropMod().catch(() => undefined) }} />}
       {asking?.kind === 'changed' && <ChangedFiles files={asking.files} onChoose={(how) => { close(); void change(asking.change, how) }} onClose={close} />}
       {asking?.kind === 'remove' && (
         <Dialog danger title={`Remove ${asking.mod.name}?`} confirm="Remove" onClose={close} onConfirm={() => { close(); void change({ do: 'remove', id: asking.mod.id }) }}>

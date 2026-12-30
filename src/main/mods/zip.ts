@@ -7,7 +7,7 @@ import { BadArchive, type Entry } from './limits'
 
 /** Reads .zip files without another program. Trusts only the list at the end of the file, and holds the content to what that list says. */
 
-interface ZipEntry extends Entry {
+export interface ZipEntry extends Entry {
   method: number
   crc: number
   packed: number
@@ -113,30 +113,36 @@ async function* chunksOf(file: FileHandle, at: number, size: number): AsyncGener
   }
 }
 
-/** Writes one file and ends when it holds more, less or something else than the list says. */
-async function unpackOne(file: FileHandle, size: number, entry: ZipEntry, to: string): Promise<void> {
+/** Gives what one file holds, and ends when that is more, less or something else than the list says. */
+export async function readEntry(file: FileHandle, size: number, entry: ZipEntry, take: (chunk: Buffer) => Promise<void> | void): Promise<void> {
   const head = await read(file, entry.at, 30)
   if (head.readUInt32LE(0) !== LOCAL) throw cut()
   const start = entry.at + 30 + head.readUInt16LE(26) + head.readUInt16LE(28)
   if (start + entry.packed > size) throw cut()
   let written = 0
   let crc = 0
+  const packed = chunksOf(file, start, entry.packed)
+  await pipeline(packed, entry.method === 8 ? createInflateRaw() : new PassThrough(), async (source: AsyncIterable<Buffer>) => {
+    for await (const chunk of source) {
+      written += chunk.length
+      if (written > entry.bytes) throw cut()
+      crc = crc32(chunk, crc)
+      await take(chunk)
+    }
+  }).catch((error: unknown) => {
+    throw (error as NodeJS.ErrnoException).code?.startsWith('Z_') ? cut() : error
+  })
+  if (written !== entry.bytes || crc !== entry.crc) throw cut()
+}
+
+async function unpackOne(file: FileHandle, size: number, entry: ZipEntry, to: string): Promise<void> {
   // Fails when the file is there already, as when two names are one to Windows.
   const target = await open(to, 'wx')
   try {
-    const packed = chunksOf(file, start, entry.packed)
-    await pipeline(packed, entry.method === 8 ? createInflateRaw() : new PassThrough(), async (source: AsyncIterable<Buffer>) => {
-      for await (const chunk of source) {
-        written += chunk.length
-        if (written > entry.bytes) throw cut()
-        crc = crc32(chunk, crc)
-        await target.writeFile(chunk)
-      }
-    })
+    await readEntry(file, size, entry, (chunk) => target.writeFile(chunk))
   } finally {
     await target.close()
   }
-  if (written !== entry.bytes || crc !== entry.crc) throw cut()
 }
 
 export async function unpackZip(file: FileHandle, size: number, entries: ZipEntry[], paths: Map<Entry, string>, to: string): Promise<void> {
@@ -148,9 +154,7 @@ export async function unpackZip(file: FileHandle, size: number, entries: ZipEntr
     try {
       await unpackOne(file, size, entry, target)
     } catch (error) {
-      const { code } = error as NodeJS.ErrnoException
-      if (code === 'EEXIST') throw new BadArchive(`The archive holds “${path}” twice.`)
-      if (code?.startsWith('Z_')) throw cut()
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new BadArchive(`The archive holds “${path}” twice.`)
       throw error
     }
   }
