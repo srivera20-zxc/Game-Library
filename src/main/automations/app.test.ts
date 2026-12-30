@@ -41,7 +41,7 @@ async function setUp() {
     const picked = await app.pickAutomationFile()
     return picked.ok ? picked.picked!.token : ''
   }
-  const step = { does: 'run' as const, args: [] as string[], window: 'hidden' as const, limit: 60, delay: 0, mayChange: false }
+  const step = { does: 'run' as const, args: [] as string[], window: 'hidden' as const, limit: 60, delay: 0, mayChange: false, admin: false }
   const saved = await app.saveAutomation({ name: 'Night', icon: 'automatic', outside: false, before: [{ ...step, id: '111111111111', then: 'wait', onFail: 'stop', file: await pick('set up.bat') }], after: [{ ...step, id: '222222222222', then: 'wait', onFail: 'go', file: await pick('put back.bat') }] })
   expect(saved).toEqual({ ok: true })
   const id = (await app.getSnapshot()).automations!.list[0]!.id

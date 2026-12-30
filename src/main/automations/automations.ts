@@ -7,7 +7,7 @@ import {
 import type { Game, Result } from '../../shared/types'
 import { describeError } from '../errors'
 import { batchLine, buildCommand, isStepFile, kindOf, subsystemOf, type FindHost } from './command'
-import { compare, fingerprint } from './fingerprint'
+import { compare, fingerprint, isChangeable } from './fingerprint'
 import { fileName, isFolder, MOST_LOG, type LeftOpen, type SavedAutomation, type SavedAutomations, type SavedRun, type SavedStep, type Session } from './record'
 import type { Command, FindOpen, Running, Starter } from './start'
 import { exportAutomations, freeName, importAutomations, newId, summary } from './transfer'
@@ -88,6 +88,8 @@ export class Automations {
   private readonly resumed: Set<Session>
   /** By the id of a step. */
   private readonly problems = new Map<string, FileProblem>()
+  /** Steps with a file that other programs can change. */
+  private readonly changeable = new Set<string>()
   private readonly picked = new Map<string, { file: string } | { folder: string }>()
   /** Rounds run one after the other. */
   private turn: Promise<unknown> = Promise.resolve()
@@ -146,9 +148,10 @@ export class Automations {
 
   /** Looks again whether the files are there and the same. */
   async check(): Promise<Result> {
-    const before = JSON.stringify([...this.problems])
+    const known = (): string => JSON.stringify([...this.problems, ...this.changeable])
+    const before = known()
     for (const step of this.runSteps()) await this.look(step)
-    if (JSON.stringify([...this.problems]) !== before) this.options.onChange()
+    if (known() !== before) this.options.onChange()
     return OK
   }
 
@@ -242,10 +245,11 @@ export class Automations {
     if (!(await stat(path).then((info) => info.isFile(), () => false))) return fail('This file is not there.')
     // A program with windows of its own would be open and nowhere to be seen.
     const hasWindows = kind === 'program' && (await subsystemOf(path)) === 2
-    const problem = (await this.options.findHost(kind, path)) ? undefined : ('host' as const)
+    const host = await this.options.findHost(kind, path)
+    const problem = host ? undefined : ('host' as const)
     const picked: PickedFile = {
       token: this.token({ file: path }), file: win32.basename(path), folder: win32.dirname(path), kind, window: hasWindows ? 'minimised' : 'hidden',
-      then: hasWindows || kind === 'autohotkey' ? 'go' : 'wait', ...(problem && { problem })
+      then: hasWindows || kind === 'autohotkey' ? 'go' : 'wait', ...(problem && { problem }), ...((await this.canChange(path, host)) && { changeable: true })
     }
     return { ok: true, picked }
   }
@@ -326,6 +330,7 @@ export class Automations {
           const own = newId()
           const problem = this.problems.get(step.id)
           if (problem) this.problems.set(own, problem)
+          if (this.changeable.has(step.id)) this.changeable.add(own)
           return { ...step, id: own }
         })
         const copy: SavedAutomation = { ...rest, id: newId(), name: freeName(automation.name, this.automations.map(({ name }) => name)), before: again(automation.before), after: again(automation.after) }
@@ -491,7 +496,8 @@ export class Automations {
   private async runStep(job: Job, automation: SavedAutomation, step: SavedStep, side: Side, { session, begin, quiet, delayed }: { session?: Session; begin?(): Promise<void>; quiet?: true; delayed?: true } = {}): Promise<StepRun> {
     const from = this.now()
     const name = step.does === 'run' ? fileName(step) : undefined
-    const show = (more: Pick<Progress, 'until' | 'waiting'>): void => {
+    const admin = step.does === 'run' && step.admin
+    const show = (more: Partial<Pick<Progress, 'since' | 'until' | 'waiting' | 'asking'>>): void => {
       if (quiet) return
       this.progress = { purpose: job.purpose, ...(job.game && { game: job.game.title }), side, automation: automation.name, icon: automation.icon, ...(name && { step: name }), number: job.number, of: job.of, since: from, ...more }
       this.options.onChange()
@@ -504,7 +510,7 @@ export class Automations {
     const ended = (result: StepResult, more: Partial<StepRun> = {}): StepRun => {
       const run: StepRun = {
         id: newId(), at: from, ms: Math.max(0, this.now() - from), automation: automation.name, ...(name && { step: name }), side, ...(job.game && { game: job.game.title }), result, ...more,
-        ...(job.afterRestart && { afterRestart: true })
+        ...(job.afterRestart && { afterRestart: true }), ...(admin && { admin })
       }
       this.log = [run, ...this.log].slice(0, MOST_LOG)
       return run
@@ -522,27 +528,31 @@ export class Automations {
         const programs = (session?.programs ?? this.tested).filter((one) => one.automation === automation.id)
         return ended(...(await this.closePrograms(programs, job)))
       }
-      show(step.then === 'wait' ? { until: this.now() + step.limit * 1000 } : {})
+      const limit = (): Pick<Progress, 'until'> => (step.then === 'wait' ? { until: this.now() + step.limit * 1000 } : {})
+      show(admin ? { asking: true } : limit())
       const command = await this.prepare(step, job.game)
       if (typeof command === 'string') return ended('left', { why: command })
       await begin?.()
       const program = await this.options.starter.start(command, step.window, step.then === 'wait')
-      this.remember(automation, job, side, program)
+      // The time that the user took for the question of Windows does not count.
+      if (admin) show({ since: this.now(), ...limit() })
+      this.remember(automation, step, job, side, program)
       if (step.then !== 'wait') {
         program.letGo()
         return ended('started')
       }
-      return ended(...(await this.waitFor(program, step.limit * 1000, job, answered)))
+      return ended(...(await this.waitFor(program, step.limit * 1000, job, answered, admin === true)))
     } catch (error) {
       return ended('failed', { why: describeError(error) })
     }
   }
 
-  private async waitFor(program: Running, limit: number, job: Job, answered: () => StepResult): Promise<[StepResult, Partial<StepRun>]> {
+  private async waitFor(program: Running, limit: number, job: Job, answered: () => StepResult, admin: boolean): Promise<[StepResult, Partial<StepRun>]> {
     const over = program.ended.then((code) => ({ code }))
     const first = await Promise.race([over, this.outOfTime(job, limit)])
     if (typeof first === 'object') {
       const { code } = first
+      if (admin && program.pid === 0) return ['started', { why: 'Windows does not say when it ends, so the app did not wait.' }]
       const output = program.output()
       return [code === undefined || code === 0 ? 'done' : 'failed', { ...(code !== undefined && { code }), ...(output && { output }) }]
     }
@@ -550,7 +560,7 @@ export class Automations {
     const gone = await Promise.race([over, wait(END_MS)])
     if (!gone) program.letGo()
     const output = program.output()
-    return [first === 'answered' ? answered() : 'late', { ...(output && { output }), ...(!gone && { why: 'It is still open, because Windows did not let the app end it.' }) }]
+    return [first === 'answered' ? answered() : 'late', { ...(output && { output }), ...(!gone && { why: admin ? 'It is still open, because it runs as administrator and Windows did not let the app end it. Close it yourself.' : 'It is still open, because Windows did not let the app end it.' }) }]
   }
 
   /** `answered`: the user, or closing the app, was faster. */
@@ -575,7 +585,7 @@ export class Automations {
     const args = fillPlaceholders(step.args, { '%TITLE%': clean(game?.title ?? 'Test'), '%FOLDER%': game?.installPath ?? (game ? '' : win32.dirname(path)), '%STORE%': game?.store ?? 'other' })
     const folder = step.workFolder ?? win32.dirname(path)
     if (!(await stat(folder).then((info) => info.isDirectory(), () => false))) return 'The folder that it works in is not there.'
-    return buildCommand(kind, path, host, args, folder, step.window)
+    return { ...buildCommand(kind, path, host, args, folder, step.window), ...(step.admin && { asAdmin: { file: path, hash: step.print!.hash } }) }
   }
 
   /** Learns what is wrong with the file of a step, if anything. */
@@ -583,7 +593,14 @@ export class Automations {
     const problem = await this.problemOf(step)
     if (problem) this.problems.set(step.id, problem)
     else this.problems.delete(step.id)
+    if (step.path && problem !== 'gone' && (await this.canChange(step.path, await this.options.findHost(kindOf(step.path)!, step.path)))) this.changeable.add(step.id)
+    else this.changeable.delete(step.id)
     return problem
+  }
+
+  /** Whoever can change the program that runs a script decides what it does too. */
+  private async canChange(path: string, host: string | undefined): Promise<boolean> {
+    return (await isChangeable(path)) || (host !== undefined && host !== path && (await isChangeable(host)))
   }
 
   private async problemOf({ path, print, mayChange }: SavedRun): Promise<FileProblem | undefined> {
@@ -595,9 +612,9 @@ export class Automations {
   }
 
   /** What a step before a game leaves open, a later one can close. A script can have started something and ended. */
-  private remember(automation: SavedAutomation, job: Job, side: Side, { pid }: Running): void {
+  private remember(automation: SavedAutomation, step: SavedRun, job: Job, side: Side, { pid }: Running): void {
     if (side !== 'before' || pid === 0 || !automation.after.some(({ does }) => does === 'close')) return
-    const one: LeftOpen = { automation: automation.id, pid, at: this.now() }
+    const one: LeftOpen = { automation: automation.id, pid, at: this.now(), ...(step.admin && { admin: fileName(step) }) }
     if (job.purpose === 'test') this.tested.push(one)
     else this.sessions.find((session) => session.game === job.game?.id && !session.closing)?.programs.push(one)
   }
@@ -607,10 +624,21 @@ export class Automations {
     const games = this.options.gameFolders().map((folder) => `${win32.normalize(folder).toLowerCase().replace(/\\+$/, '')}\\`)
     // A launcher that a step has opened can have opened a game. Those are none of our business.
     const mine = (path: string): boolean => path !== '' && !NEVER_CLOSED.test(path) && !games.some((folder) => path.toLowerCase().startsWith(folder))
-    const open = async (): Promise<{ pid: number; path: string }[]> => (await this.options.findOpen(programs)).filter(({ pid, path }) => pid !== process.pid && mine(path))
+    /** Windows can keep the file of a program with more rights to itself. The app does not touch one that it does not know, but says that it is open. */
+    let hidden: { pid: number; path: string }[] = []
+    const open = async (): Promise<{ pid: number; path: string }[]> => {
+      const all = (await this.options.findOpen(programs)).filter(({ pid }) => pid !== process.pid)
+      hidden = all.filter(({ path }) => path === '')
+      return all.filter(({ path }) => mine(path))
+    }
+    const admins = new Map(programs.flatMap(({ pid, admin }) => (admin ? [[pid, admin] as const] : [])))
+    const names = (list: { pid: number; path: string }[]): string => [...new Set(list.map(({ pid, path }) => admins.get(pid) ?? (win32.basename(path) || 'A program')))].join(', ')
+    const stillOpen = (list: { pid: number; path: string }[]): [StepResult, Partial<StepRun>] => {
+      const known = list.some(({ pid }) => admins.has(pid))
+      return ['failed', { why: `${names(list).slice(0, 380)} is still open. ${known ? 'It runs as administrator, so Windows did not let the app close it. Close it yourself.' : 'It may run as administrator.'}` }]
+    }
     const found = await open()
-    if (found.length === 0) return ['done', { why: 'It was closed already.' }]
-    const names = (list: { path: string }[]): string => [...new Set(list.map(({ path }) => win32.basename(path)))].join(', ')
+    if (found.length === 0) return hidden.length > 0 ? stillOpen(hidden) : ['done', { why: 'It was closed already.' }]
     const why = `Closed ${names(found)}.`.slice(0, 500)
     // One without a window has nothing to ask.
     const asked = await this.options.send('ask', found.map(({ pid }) => pid))
@@ -624,7 +652,8 @@ export class Automations {
       await wait(LOOK_EVERY_MS)
       left = await open()
     }
-    return left.length === 0 ? ['done', { why }] : ['failed', { why: `${names(left)} is still open. It may run as administrator.`.slice(0, 500) }]
+    left = [...left, ...hidden]
+    return left.length === 0 ? ['done', { why }] : stillOpen(left)
   }
 
   private undo(game: PlayedGame, ids: string[]): void {
@@ -701,7 +730,7 @@ export class Automations {
 
   private async readDraft(step: StepDraft, known: SavedStep | undefined): Promise<SavedStep> {
     if (step.does === 'close') return { id: step.id, does: 'close', delay: step.delay }
-    const { file, workFolder, mayChange, ...choices } = step
+    const { file, workFolder, mayChange, admin, ...choices } = step
     const old = known?.does === 'run' ? known : undefined
     const chosen = file === undefined ? undefined : this.picked.get(file)
     const folder = typeof workFolder === 'string' ? this.picked.get(workFolder) : undefined
@@ -711,7 +740,7 @@ export class Automations {
     if (path && kindOf(path) === 'batch') batchLine(path, choices.args)
     const print = chosen ? await fingerprint(path!) : old?.print
     const place = folder && 'folder' in folder ? folder.folder : workFolder === undefined ? old?.workFolder : undefined
-    return { ...choices, ...(path && print ? { path, print } : { name: old?.name }), ...(place && { workFolder: place }), ...(mayChange && { mayChange: true }) }
+    return { ...choices, ...(path && print ? { path, print } : { name: old?.name }), ...(place && { workFolder: place }), ...(mayChange && { mayChange: true }), ...(admin && { admin: true }) }
   }
 
   private token(what: { file: string } | { folder: string }): string {
@@ -740,7 +769,7 @@ export class Automations {
     const found = text === undefined ? undefined : importAutomations(text)
     if (!found || found.length === 0) return fail('This file holds no automations from Game Library.')
     if (this.automations.length + found.length > MOST_AUTOMATIONS) return fail(`You can have up to ${MOST_AUTOMATIONS} automations.`)
-    if (!(await this.options.confirm(found.length === 1 ? 'Import 1 automation?' : `Import ${found.length} automations?`, `They arrive turned off and without their files. You choose each file yourself. Look at the arguments too:\n\n${summary(found)}`))) return OK
+    if (!(await this.options.confirm(found.length === 1 ? 'Import 1 automation?' : `Import ${found.length} automations?`, `They arrive turned off, without their files, and none runs as administrator. You choose each file yourself. Look at the arguments too:\n\n${summary(found)}`))) return OK
     for (const one of found) {
       this.automations = [...this.automations, { ...one, name: freeName(one.name, this.automations.map(({ name }) => name)) }]
       for (const step of [...one.before, ...one.after]) if (step.does === 'run') this.problems.set(step.id, 'none')
@@ -754,7 +783,7 @@ export class Automations {
       if (one.does === 'close') return one
       const { path, print: _, name: __, ...rest } = one
       const problem = this.problems.get(one.id)
-      return { ...rest, file: fileName(one), folder: path ? win32.dirname(path) : '', kind: kindOf(path ?? one.name ?? '') ?? 'program', ...(problem && { problem }) }
+      return { ...rest, file: fileName(one), folder: path ? win32.dirname(path) : '', kind: kindOf(path ?? one.name ?? '') ?? 'program', ...(problem && { problem }), ...(this.changeable.has(one.id) && { changeable: true }) }
     }
     return { ...automation, before: before.map(step), after: after.map(step) }
   }

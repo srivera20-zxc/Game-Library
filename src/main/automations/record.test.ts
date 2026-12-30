@@ -33,8 +33,22 @@ describe('the saved file', () => {
   })
 })
 
+describe('“Run as administrator”', () => {
+  const read = (more: object) => parseAutomations({ automations: [{ ...one, before: [{ ...run, ...more }] }] })!.automations[0]!.before[0]
+  it('is off unless the file says exactly that it is on, and never together with a file that may change', () => {
+    expect(read({})).not.toHaveProperty('admin')
+    expect(read({ admin: true })).toEqual({ ...run, admin: true })
+    for (const admin of ['yes', 1, null, {}]) expect(read({ admin })).toEqual(run)
+    expect(read({ admin: true, mayChange: true })).toEqual({ ...run, mayChange: true })
+  })
+  it('stays in the log, and with a program that is still open', () => {
+    const saved = { automations: [one], sessions: [{ ...session, programs: [{ pid: 9, at: 5, automation: A, admin: 'a.bat' }] }], log: [{ ...line, admin: true }] }
+    expect(parseAutomations(JSON.parse(JSON.stringify(saved)))).toEqual(saved)
+  })
+})
+
 describe('what the page sends', () => {
-  const step = { id: 'bbbbbbbbbbbb', does: 'run', args: [], window: 'hidden', then: 'wait', limit: 60, delay: 0, onFail: 'go', mayChange: false }
+  const step = { id: 'bbbbbbbbbbbb', does: 'run', args: [], window: 'hidden', then: 'wait', limit: 60, delay: 0, onFail: 'go', mayChange: false, admin: false }
   const draft = { name: ' My  steps ', icon: 'heat', before: [{ ...step, file: 'cccccccccccc', workFolder: null }], after: [close], outside: false }
 
   it('passes when every choice is one that the page offers', () => {
@@ -48,6 +62,8 @@ describe('what the page sends', () => {
     ['a path', () => readAutomationDraft({ ...draft, before: [{ ...step, path: 'C:\\a.bat' }] })],
     ['a path as the token', () => readAutomationDraft({ ...draft, before: [{ ...step, file: 'C:\\a.bat' }] })],
     ['a folder as the token', () => readAutomationDraft({ ...draft, before: [{ ...step, workFolder: 'C:\\' }] })],
+    ['administrator rights for a file that may change', () => readAutomationDraft({ ...draft, before: [{ ...step, mayChange: true, admin: true }] })],
+    ['administrator rights that are not yes or no', () => readAutomationDraft({ ...draft, before: [{ ...step, admin: 'yes' }] })],
     ['one line of arguments', () => readAutomationDraft({ ...draft, before: [{ ...step, args: '-a -b' }] })],
     ['an argument with two lines', () => readAutomationDraft({ ...draft, before: [{ ...step, args: ['a\r\nb'] }] })],
     ['too many arguments', () => readAutomationDraft({ ...draft, before: [{ ...step, args: Array(51).fill('a') }] })],

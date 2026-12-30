@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -136,6 +137,59 @@ describe('what a program writes', () => {
     expect(read(0xe9, 0x20, 0x61)).toBe('é a')
     expect(read(...Buffer.from('\x1b[31mred\x1b[0m\x07 a\tb'))).toBe('red a\tb')
     expect(read()).toBeUndefined()
+  })
+})
+
+/** A stand-in for the helper writes down what it was given. Nothing here can make Windows ask. */
+describe('as administrator', () => {
+  const pretend = async (says: string, stay = false) => {
+    const folder = await makeFiles({ 'fake.mjs': `import { writeFileSync } from 'node:fs'\nwriteFileSync('args.json', JSON.stringify(process.argv.slice(2)))\nconsole.log(${JSON.stringify(says)})\n${stay ? 'process.stdin.resume()' : ''}` })
+    const ran: string[][] = []
+    const on = createStarter(async (file, args) => { ran.push([file, ...args]); throw new Error('Access is denied.') }, NODE, (file, args, options) => {
+      expect(file).toBe(NODE)
+      return spawn(NODE, [join(folder, 'fake.mjs'), ...args], { ...options, cwd: folder })
+    })
+    return { on, ran, given: async () => JSON.parse(await readFile(join(folder, 'args.json'), 'utf8')) as string[] }
+  }
+  const hash = 'a'.repeat(64)
+
+  it.each(['a b.exe', 'a.com', 'a.bat', 'a.cmd', 'a.ps1', 'a.ahk', 'a.vbs', 'a.js', 'a.wsf', 'a.py'])('goes to the helper with the same command line: %s', async (name) => {
+    const { on, given } = await pretend('started 4242\nended 0')
+    const file = `C:\\My Tools\\${name}`
+    const kind = kindOf(file)!
+    const command = buildCommand(kind, file, kind === 'program' ? file : 'C:\\host.exe', NASTY, 'C:\\My Tools', 'hidden')
+    const running = await on.start({ ...command, asAdmin: { file, hash } }, 'hidden', true)
+    expect(running.pid).toBe(4242)
+    expect(await running.ended).toBe(0)
+    expect(running.output()).toBeUndefined()
+    const [start, show, folder, exe, line, verb, held, same] = await given()
+    const text = (base64: string | undefined): string => Buffer.from(base64!, 'base64').toString('utf8')
+    expect([start, show, verb, same]).toEqual(['--start', '0', 'runas', hash])
+    expect([folder, exe, line, held].map(text)).toEqual(['C:\\My Tools', command.exe, command.line, file])
+  })
+
+  it('says why it did not start', async () => {
+    const command = { exe: 'C:\\a.exe', line: '', folder: 'C:\\', asAdmin: { file: 'C:\\a.exe', hash } }
+    await expect((await pretend('failed 1223')).on.start(command, 'hidden', true)).rejects.toThrow('You said no when Windows asked for permission.')
+    await expect((await pretend('changed')).on.start(command, 'hidden', true)).rejects.toThrow('not the one that you chose')
+    // Never without the question instead.
+    await expect(createStarter(realSystem.run, 'C:\\gone\\helper.exe', () => { throw new Error('started') }).start(command, 'normal', false)).rejects.toThrow('is missing')
+  })
+
+  it('stays open when Windows does not let the app end it', async () => {
+    const { on, ran } = await pretend('started 4242', true)
+    const running = await on.start({ exe: 'C:\\a.exe', line: '', folder: 'C:\\', asAdmin: { file: 'C:\\a.exe', hash } }, 'hidden', true)
+    await running.end()
+    expect(ran).toEqual([['taskkill.exe', '/PID', '4242', '/T', '/F']])
+    running.letGo()
+    await running.ended
+  })
+
+  it.skipIf(!existsSync(HELPER))('the helper refuses a changed file before it asks', async () => {
+    const folder = await makeFiles({ 'a.bat': 'exit' })
+    const command = (file: string) => ({ exe: join(folder, 'gone.exe'), line: '', folder, asAdmin: { file: join(folder, file), hash } })
+    await expect(starter.start(command('a.bat'), 'hidden', true)).rejects.toThrow('not the one that you chose')
+    await expect(starter.start(command('b.bat'), 'hidden', true)).rejects.toThrow('not there any more')
   })
 })
 

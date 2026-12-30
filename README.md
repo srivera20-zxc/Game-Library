@@ -308,7 +308,8 @@ An automation is one or more of your own programs or scripts that run before a g
 - when to stop it if it takes too long, from 10 seconds to an hour,
 - a pause before it,
 - its window: hidden, minimised or normal. Scripts start hidden. Programs with a window start minimised and do not take the focus,
-- what happens if it does not work: start the game anyway, or do not start it.
+- what happens if it does not work: start the game anyway, or do not start it,
+- whether to run it as administrator. This is off at first.
 
 After a game there is one more: **Close what was started**. It asks the programs that the steps before the game left open to close, as the X of a window does, and ends what is still open 5 seconds later. It never closes a program that was open before, or one in the folder of a game.
 
@@ -324,9 +325,17 @@ After a game there is one more: **Close what was started**. It asks the programs
 
 **Your files.** Only you choose them, in the file window of Windows. The app remembers the size, time and content of each one. If a file has changed since, it does not run until you select **Use the changed file**, unless you said that it may change. Arguments go to the program one by one, never as a command. A batch file gets them so that no character in them can start something else. For a PowerShell script, the app lifts the rule against script files for that one run and changes no setting of Windows. A step gets no sign-ins from the app.
 
-The app never runs anything as administrator by itself. If a program asks for that, Windows shows its own question before the game. The app then cannot see what the program writes.
+**Run as administrator.** The app never does this by itself. You can turn it on for a step, and Windows then shows its own question each time. The app cannot answer it or remember your answer, and never runs as administrator itself. Choose it only for files that you trust.
 
-**Last runs** shows the last 60 steps with their result, code, time and last lines. **Try the steps** in the menu of an automation runs them now, without a game. **Export** saves names, arguments and choices to a file. What you import arrives turned off and without files, so nothing runs before you have chosen each one.
+- If you say no, the step did not work, and what you chose for that happens. The time for the question does not count for the time limit. If you skip the step while Windows asks, answer the question first.
+- The app cannot see what such a program writes. Windows may not let the app end it at its time limit, when you skip it, or with **Close what was started**. **Last runs** then says that it is still open. It can also start in another folder than the one you chose.
+- The app checks the file right before the question, and keeps others from changing it while the question is open. It cannot check other files that yours uses, so it warns you if other programs can change the file without asking.
+- A file that may change cannot have this, because whatever it has become would run with full rights, unchecked.
+- For a script, the question names the program that runs it, such as Windows Command Processor.
+
+If a program asks for administrator rights by itself, Windows shows the same question, and the app cannot see what the program writes either.
+
+**Last runs** shows the last 60 steps with their result, code, time and last lines. **Try the steps** in the menu of an automation runs them now, without a game. **Export** saves names, arguments and choices to a file. What you import arrives turned off, without files and without **Run as administrator**, so nothing runs before you have chosen each one.
 
 Some online games do not start, or ban you, while an AutoHotkey script or PowerShell is open. Let such a step end before the game, or leave it out for those games.
 

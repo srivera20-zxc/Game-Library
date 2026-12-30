@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { open, stat } from 'node:fs/promises'
+import { win32 } from 'node:path'
 
 /** What a file was like when the user chose it. */
 export interface Fingerprint {
@@ -22,6 +23,20 @@ export async function fingerprint(path: string): Promise<Fingerprint> {
   const info = await stat(path)
   if (!info.isFile()) throw new Error('This is not a file.')
   return { bytes: info.size, changedAt: Math.round(info.mtimeMs), hash: await hashOf(path) }
+}
+
+/** Whether a program without administrator rights can change this file. It only asks Windows, and changes nothing. */
+export async function isChangeable(path: string): Promise<boolean> {
+  const folder = win32.normalize(path).toLowerCase()
+  const isGuarded = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.SystemRoot].some((root) => root && folder.startsWith(`${root.toLowerCase()}\\`))
+  if (!isGuarded) return true
+  // Some programs, such as Steam, open their own folder there to everyone.
+  try {
+    await (await open(path, 'r+')).close()
+    return true
+  } catch (error) {
+    return !['EPERM', 'EACCES', 'ENOENT'].includes((error as NodeJS.ErrnoException).code ?? '')
+  }
 }
 
 /** `quick`: does not read large files that look the same. */

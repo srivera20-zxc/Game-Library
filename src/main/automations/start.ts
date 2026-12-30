@@ -10,6 +10,8 @@ export interface Command {
   /** The command line after the program, with everything quoted. See command.ts. */
   line: string
   folder: string
+  /** Windows asks for administrator rights first. `file`: what the user chose, which has to have this hash until it runs. */
+  asAdmin?: { file: string; hash: string }
 }
 
 export interface Running {
@@ -76,6 +78,7 @@ const START_ERRORS: Record<string, string> = {
   2: 'The file is not there any more.',
   3: 'The folder is not there any more.',
   5: 'Windows did not let the app start it.',
+  32: 'Another program has the file open and could change it.',
   193: 'This file is not a program that Windows can start.',
   225: 'Windows Security stopped it.',
   1223: 'You said no when Windows asked for permission.'
@@ -85,7 +88,7 @@ const START_ERRORS: Record<string, string> = {
 const asWritten = (exe: string): SpawnOptions => ({ argv0: `"${exe}"`, windowsVerbatimArguments: true })
 
 /** `helper`: the path of the app's own helper. Without it, a window can take the focus, and Windows does not ask for rights. */
-export function createStarter(run: Run, helper: string): Starter {
+export function createStarter(run: Run, helper: string, open: (file: string, args: string[], options: SpawnOptions) => ChildProcess = spawn): Starter {
   /** Only for programs that were started here, and while their handle is still open, so that the number cannot belong to another one. */
   const endTree = async (pid: number): Promise<void> => {
     if (pid > 0) await run('taskkill.exe', ['/PID', String(pid), '/T', '/F']).catch(() => undefined)
@@ -93,7 +96,7 @@ export function createStarter(run: Run, helper: string): Starter {
 
   const opened = (file: string, args: string[], options: SpawnOptions): Promise<ChildProcess> =>
     new Promise((resolve, reject) => {
-      const child = spawn(file, args, { env: cleanEnvironment(process.env), shell: false, ...options })
+      const child = open(file, args, { env: cleanEnvironment(process.env), shell: false, ...options })
       child.once('error', reject)
       child.once('spawn', () => resolve(child))
     })
@@ -124,9 +127,10 @@ export function createStarter(run: Run, helper: string): Starter {
   }
 
   /** Through the helper, which opens it without the focus and lets Windows ask for rights. It stays open when the app closes. */
-  const helped = async ({ exe, line, folder }: Command, window: StepWindow): Promise<Running> => {
+  const helped = async ({ exe, line, folder, asAdmin }: Command, window: StepWindow): Promise<Running> => {
     const show = { hidden: 0, minimised: 7, normal: 4 }[window]
-    const child = await opened(helper, ['--start', String(show), ...[folder, exe, line].map((text) => Buffer.from(text, 'utf8').toString('base64'))], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+    const base64 = (text: string): string => Buffer.from(text, 'utf8').toString('base64')
+    const child = await opened(helper, ['--start', String(show), ...[folder, exe, line].map(base64), ...(asAdmin ? ['runas', base64(asAdmin.file), asAdmin.hash] : [])], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
     return new Promise((resolve, reject) => {
       let finish: (code: number | undefined) => void = () => undefined
       const ended = new Promise<number | undefined>((done) => (finish = done))
@@ -155,6 +159,7 @@ export function createStarter(run: Run, helper: string): Starter {
       child.once('close', () => {
         over = true
         finish(code)
+        if (/^changed\r?$/m.test(text)) return reject(new Error('The file is not the one that you chose. Look at it, and then choose it again.'))
         const failed = /^failed (\d+)/m.exec(text)?.[1]
         reject(new Error(START_ERRORS[failed ?? ''] ?? `Windows could not start it${failed ? ` (error ${failed})` : ''}.`))
       })
@@ -174,8 +179,9 @@ export function createStarter(run: Run, helper: string): Starter {
   return {
     async start(command, window, wait) {
       const canHelp = existsSync(helper)
+      if (command.asAdmin && !canHelp) throw new Error('The part of the app that asks Windows for administrator rights is missing. Install the app again.')
       try {
-        if (window === 'hidden' && wait) return await watched(command)
+        if (window === 'hidden' && wait && !command.asAdmin) return await watched(command)
         return await (canHelp ? helped : plain)(command, window)
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code

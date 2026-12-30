@@ -6,6 +6,7 @@ import { useOrder } from '../order'
 import type { Run } from '../useLibrary'
 import { AutomationEditor, FILE_TYPES } from './AutomationEditor'
 import { AutomationGames } from './AutomationGames'
+import { AdminBadge, StepsLine } from './AutomationParts'
 import { Dialog } from './Dialog'
 import { Icon } from './Icon'
 import { Menu } from './Popup'
@@ -97,8 +98,8 @@ export function Automations(props: Props) {
                     <span className="auto-mark"><Icon name={icon} /></span>
                     <div className="mod-words">
                       <span className="save-name"><span className="deal-title" title={name}>{name}</span>{off && <span className="badge">Off</span>}{automation.outside && <span className="badge" title="Its steps after the game also run for games that you start elsewhere">Also started elsewhere</span>}</span>
-                      {before.length > 0 && <span className="muted" title={stepsLine(before)}><b>Before</b> {stepsLine(before)}</span>}
-                      {after.length > 0 && <span className="muted" title={stepsLine(after)}><b>After</b> {stepsLine(after)}</span>}
+                      {before.length > 0 && <span className="muted" title={stepsLine(before)}><b>Before</b> <StepsLine steps={before} /></span>}
+                      {after.length > 0 && <span className="muted" title={stepsLine(after)}><b>After</b> <StepsLine steps={after} /></span>}
                       <button type="button" className="link auto-uses" aria-label={`${uses}. Choose the games for ${name}`} title={namesOf(having(automation), 20)} onClick={() => setAsking({ kind: 'games', id })}>{uses}</button>
                       {problems.map((step) => <Problem key={step.id} step={step} busy={busy} onUse={() => void change({ do: 'useChanged', id, step: step.id })} onShow={() => void change({ do: 'show', id, step: step.id })} />)}
                     </div>
@@ -190,13 +191,13 @@ function Problem({ step, busy, onUse, onShow }: { step: RunStep; busy: boolean; 
 }
 
 function LogLine({ run, now }: { run: StepRun; now: number }) {
-  const { at, ms, automation, step, result, code, output, afterRestart } = run
+  const { at, ms, automation, step, result, code, output, afterRestart, admin } = run
   const failed = didFail(run)
   const why = failed ? sayWhy(run) : run.why
   const words = <>
     <Icon name={failed ? 'warning' : result === 'done' || result === 'started' ? 'check' : 'info'} />
     <span className="mod-words">
-      <span><strong>{step ?? 'Close what was started'}</strong> <span className="muted">{automation}, {whereRan(run)}</span></span>
+      <span><strong>{step ?? 'Close what was started'}</strong> {admin && <><AdminBadge /> </>}<span className="muted">{automation}, {whereRan(run)}</span></span>
       {why && <span className="auto-why">{why}</span>}
     </span>
     <span className="auto-result">{RESULTS[result]}</span>
@@ -208,7 +209,7 @@ function LogLine({ run, now }: { run: StepRun; now: number }) {
       {output || facts ? (
         <details>
           <summary>{words}</summary>
-          <div className="auto-output"><p className="muted">{facts}</p>{output ? <pre className="selectable">{output}</pre> : result !== 'started' && <p className="muted">It wrote nothing.</p>}</div>
+          <div className="auto-output"><p className="muted">{facts}</p>{output ? <pre className="selectable">{output}</pre> : result !== 'started' && <p className="muted">{admin ? 'It ran as administrator, so the app cannot see what it wrote.' : 'It wrote nothing.'}</p>}</div>
         </details>
       ) : <div className="auto-line">{words}</div>}
     </li>

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 
@@ -23,11 +24,22 @@ static class Start {
   const uint Mask = 0x40 | 0x100 | 0x400;
 
   /// `--start <show> <folder> <file> <arguments>`, the last three in base64. `show`: 0 hidden, 7 minimised, 4 normal. The last two do not take the focus.
+  /// With `runas <file in base64> <SHA-256>` after them, Windows asks for administrator rights. Until the program ends, nobody can change that file, which is the script or the program itself. Says `changed` when it is not the file that the user chose.
   /// Says `started <pid>`, then `ended <code>`. When the program needs an administrator, Windows asks. Says `failed <number of Windows' error>` when it does not start.
   public static int Run(string[] args, TextWriter output) {
     int show;
-    if (args.Length != 5 || !int.TryParse(args[1], out show)) return 2;
-    var info = new Info { Size = Marshal.SizeOf(typeof(Info)), Mask = Mask, Directory = Text(args[2]), File = Text(args[3]), Parameters = Text(args[4]), Show = show };
+    bool admin = args.Length == 8 && args[5] == "runas";
+    if ((args.Length != 5 && !admin) || !int.TryParse(args[1], out show)) return 2;
+    FileStream held = null;
+    if (admin) {
+      try { held = new FileStream(Text(args[6]), FileMode.Open, FileAccess.Read, FileShare.Read); }
+      catch (Exception e) {
+        output.WriteLine("failed " + (e is FileNotFoundException || e is DirectoryNotFoundException ? 2 : e is IOException ? 32 : 5)); output.Flush();
+        return 1;
+      }
+      if (Hash(held) != args[7]) { output.WriteLine("changed"); output.Flush(); return 1; }
+    }
+    var info = new Info { Size = Marshal.SizeOf(typeof(Info)), Mask = Mask, Verb = admin ? "runas" : null, Directory = Text(args[2]), File = Text(args[3]), Parameters = Text(args[4]), Show = show };
     bool ok = false;
     int error = 0;
     // Parts of Windows' shell work only in a thread of this kind.
@@ -45,9 +57,11 @@ static class Start {
     uint code;
     if (GetExitCodeProcess(info.Process, out code)) output.WriteLine("ended " + unchecked((int)code));
     output.Flush();
+    GC.KeepAlive(held);
     return 0;
   }
 
+  static string Hash(Stream file) { using (var sha = SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "").ToLowerInvariant(); }
   static string Text(string base64) { return Encoding.UTF8.GetString(Convert.FromBase64String(base64)); }
 
   /// `--tree <pid> <ms since 1970>...`: the programs that were started with this number at about that time, and all that they have started. A line `one <pid>|<file>` for each.

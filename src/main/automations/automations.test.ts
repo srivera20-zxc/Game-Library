@@ -8,8 +8,9 @@ import { makeFiles } from '../providers/testing'
 import { realSystem } from '../providers/system'
 import { Automations, type AutomationsOptions, type PlayedGame } from './automations'
 import { createHosts } from './command'
+import { isChangeable } from './fingerprint'
 import { EMPTY, parseAutomations, type SavedAutomations } from './record'
-import { createFinder, createStarter } from './start'
+import { createFinder, createStarter, type Command, type Running } from './start'
 
 /** Runs real batch files in temporary folders. Each writes its name into log.txt. */
 
@@ -54,7 +55,7 @@ class World {
     this.chosen = join(this.folder, file)
     const picked = await on.pickFile()
     if (!picked.ok || !picked.picked) throw new Error('not picked')
-    return { id: String(++this.n).padStart(12, '0'), does: 'run', file: picked.picked.token, args: [], window: 'hidden', then: 'wait', limit: 60, delay: 0, onFail: 'go', mayChange: false, ...more }
+    return { id: String(++this.n).padStart(12, '0'), does: 'run', file: picked.picked.token, args: [], window: 'hidden', then: 'wait', limit: 60, delay: 0, onFail: 'go', mayChange: false, admin: false, ...more }
   }
 
   /** The files before and after a game, or whole steps. Gives its id. */
@@ -499,7 +500,7 @@ describe('a file', () => {
     const folder = await on.pickFolder()
     const token = folder.ok ? folder.picked!.token : ''
     const [step] = on.state.list[0]!.before
-    const keep = (args: string[], workFolder?: string | null): StepDraft => ({ id: step!.id, does: 'run', args, window: 'hidden', then: 'wait', limit: 60, delay: 0, onFail: 'stop', mayChange: false, ...(workFolder !== undefined && { workFolder }) })
+    const keep = (args: string[], workFolder?: string | null): StepDraft => ({ id: step!.id, does: 'run', args, window: 'hidden', then: 'wait', limit: 60, delay: 0, onFail: 'stop', mayChange: false, admin: false, ...(workFolder !== undefined && { workFolder }) })
     const draft = { id: a, name: 'B', icon: 'heat' as const, after: [], outside: false }
     expect(await on.saveDraft({ ...draft, before: [keep(['x'], token)] })).toEqual({ ok: true })
     expect(await on.saveDraft({ ...draft, before: [keep(['y'])] })).toEqual({ ok: true })
@@ -539,6 +540,73 @@ describe.skipIf(!existsSync(HELPER))('what was started', () => {
     expect(left.length).toBeGreaterThan(1)
     await sendClose(join(process.cwd(), 'out/native'))('end', left.map(({ pid }) => pid))
   }, 40_000)
+})
+
+describe('a step as administrator', () => {
+  /** Stands in for what Windows would start. Nothing here can make it ask. */
+  const program = (more: Partial<Running> = {}): Running => ({ pid: 4242, ended: new Promise(() => undefined), output: () => undefined, end: async () => undefined, letGo: () => undefined, ...more })
+
+  it('says no by the user is a failed step, which follows its own choice', async () => {
+    const started: Command[] = []
+    const { world, on } = await setUp({ starter: { start: async (command) => { started.push(command); throw new Error('You said no when Windows asked for permission.') } } })
+    const go = await world.add(on, 'Go', [await world.step(on, 'one.bat', { admin: true })], [])
+    const stop = await world.add(on, 'Stop', [await world.step(on, 'one.bat', { admin: true, onFail: 'stop' })], [])
+    expect(await on.before(GAME, [go])).toEqual({ watch: false, note: 'A step of “Go” did not work. one.bat: You said no when Windows asked for permission.' })
+    on.opened(GAME.id)
+    expect((await on.before(GAME, [stop])).stop).toMatchObject({ ok: false })
+    expect(on.state.log[0]).toMatchObject({ result: 'failed', admin: true })
+    expect(started[0]!.asAdmin).toEqual({ file: join(world.folder, 'one.bat'), hash: expect.stringMatching(/^[0-9a-f]{64}$/) })
+  })
+
+  it('does not count the question for the time limit, and says that the program is still open after it', async () => {
+    let yes = (): void => undefined
+    const { world, on } = await setUp({ starter: { start: () => new Promise((resolve) => (yes = () => resolve(program()))) } })
+    const a = await world.add(on, 'A', [await world.step(on, 'one.bat', { admin: true })], [])
+    ;(on as unknown as { automations: { before: { limit: number }[] }[] }).automations[0]!.before[0]!.limit = 1
+    const before = on.before(GAME, [a])
+    await expect.poll(() => on.state.run?.asking).toBe(true)
+    expect(on.state.run).not.toHaveProperty('until')
+    await new Promise((resolve) => setTimeout(resolve, 1300))
+    expect(on.state.run?.asking).toBe(true)
+    yes()
+    await expect.poll(() => on.state.run?.until, { interval: 10 }).toBeGreaterThan(Date.now())
+    expect(on.state.run).not.toHaveProperty('asking')
+    await before
+    expect(on.state.log[0]).toMatchObject({ result: 'late', why: 'It is still open, because it runs as administrator and Windows did not let the app end it. Close it yourself.' })
+  }, 20_000)
+
+  it.each([['', 'one.bat'], ['C:\\Windows\\System32\\cmd.exe', 'one.bat']])('that Windows does not let the app close is said to be open (file: “%s”)', async (path, name) => {
+    const told: string[] = []
+    const { world, on } = await setUp({ starter: { start: async () => program() }, findOpen: async (programs) => programs.map(({ pid }) => ({ pid, path })), send: async (how) => { told.push(how); return 0 } })
+    const a = await world.add(on, 'A', [await world.step(on, 'one.bat', { admin: true, then: 'go' })], [{ id: 'ffffffffffff', does: 'close', delay: 0 }])
+    await on.before(GAME, [a])
+    on.opened(GAME.id)
+    on.gameClosed(GAME.id, Date.now())
+    await settled(on)
+    expect(on.state.log[0]).toMatchObject({ result: 'failed', why: `${name} is still open. It runs as administrator, so Windows did not let the app close it. Close it yourself.` })
+    // It does not touch a program that it does not know.
+    expect(told).toEqual(path ? ['ask', 'end'] : [])
+  }, 20_000)
+
+  it('stays that way in a copy, and never in what is imported', async () => {
+    const { world, on } = await setUp()
+    const a = await world.add(on, 'A', [await world.step(on, 'one.bat', { admin: true })], [])
+    expect(on.state.list[0]!.before[0]).toMatchObject({ admin: true, changeable: true })
+    await on.change({ do: 'duplicate', id: a })
+    expect(on.state.list[1]!.before[0]).toMatchObject({ admin: true, changeable: true })
+    world.chosen = join(world.folder, 'out.json')
+    await on.change({ do: 'export' })
+    expect(await readFile(world.chosen, 'utf8')).toContain('"admin": true')
+    await on.change({ do: 'import' })
+    expect(on.state.list).toHaveLength(4)
+    for (const one of on.state.list.slice(2)) expect(one.before[0]).not.toHaveProperty('admin')
+  })
+})
+
+it('knows which files other programs can change', async () => {
+  const folder = await makeFiles({ 'a.bat': '' })
+  expect(await isChangeable(join(folder, 'a.bat'))).toBe(true)
+  expect(await isChangeable(join(process.env.SystemRoot!, 'System32', 'cmd.exe'))).toBe(false)
 })
 
 describe('the list', () => {

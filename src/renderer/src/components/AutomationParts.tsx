@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { problemsOf, type AutomationChoice, type AutomationsApi, type AutomationsState, type OpenGame, type Progress, type RunAnswer } from '../../../shared/automations'
+import { problemsOf, type AutomationChoice, type AutomationsApi, type AutomationsState, type OpenGame, type Progress, type RunAnswer, type Step } from '../../../shared/automations'
+import { stepsLine } from '../automations'
 import type { Run } from '../useLibrary'
 import { Icon } from './Icon'
 
@@ -10,6 +11,14 @@ const DOING: Record<Progress['purpose'], (game: string | undefined) => string> =
   after: (game) => `After ${game}`,
   test: () => 'Test'
 }
+
+/** On a step that runs as administrator. */
+export const AdminBadge = () => <span className="badge auto-admin" title="Runs as administrator. Windows asks each time"><Icon name="shield" />Administrator</span>
+
+/** The steps of a side in one line, with a shield on those that run as administrator. */
+export const StepsLine = ({ steps }: { steps: Step[] }) => (
+  <>{steps.map((step, i) => <span key={step.id}>{i > 0 && ', '}{step.does === 'run' && step.admin && <span className="auto-shield" role="img" aria-label="As administrator:"><Icon name="shield" /></span>}{stepsLine([step.does === 'run' ? { ...step, admin: undefined! } : step])}</span>)}</>
+)
 
 /** What runs now, with a way out. In the window of the app, never above a game. */
 export function RunPanel({ now, api, busy, run }: { now: Progress; api: AnswerApi; busy: boolean; run: Run }) {
@@ -29,7 +38,8 @@ export function RunPanel({ now, api, busy, run }: { now: Progress; api: AnswerAp
         <strong role="status">{DOING[now.purpose](now.game)}: {now.automation}</strong>
         <span className="muted">
           {now.of > 1 && `Step ${now.number} of ${now.of} · `}{now.step ?? 'Close what was started'}
-          <span aria-hidden="true">{now.waiting ? ` · starts in ${seconds} s` : seconds > 0 ? ` · ${seconds}${limit ? ` of ${limit}` : ''} s` : ''}</span>
+          {now.asking && ' · Windows asks for permission. Answer it there first'}
+          <span aria-hidden="true">{now.asking ? '' : now.waiting ? ` · starts in ${seconds} s` : seconds > 0 ? ` · ${seconds}${limit ? ` of ${limit}` : ''} s` : ''}</span>
         </span>
       </div>
       <div className="auto-run-buttons">
