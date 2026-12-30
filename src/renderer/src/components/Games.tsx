@@ -5,7 +5,7 @@ import { formatLastPlayed, formatPlaytime, formatSize, gameCount, NOT_AVAILABLE,
 import { naturalSort, NOTHING_SELECTED, selectRange, toggleGame, type Selection, type Sort, type SortKey, type UserData } from '../library'
 import { followMiddleButton } from '../middle-button'
 import { coverLight } from '../shine'
-import { GAP, gridLayout, listLayout, followPlace, moveIndex, placeAt, TILE_SCALES, visibleRows, type Place } from '../windowing'
+import { GAP, gridBesidePanel, listLayout, followPlace, moveIndex, placeAt, TILE_SCALES, visibleRows, type Place } from '../windowing'
 import { gameAt, placeUnder, wheelSteps, type Held, type WheelInput } from '../zoom'
 import { Cover } from './Cover'
 import { Icon } from './Icon'
@@ -56,7 +56,7 @@ export function Installed({ game, running }: { game: Game; running: boolean }) {
 export function Games({ label, resetKey, games, userData, withHdr, running, layout, coverSize, effect, onCoverSize, sort, now, openId, selection, onSelection, onMenu, onSort, onOpen, onPlay, onFavourite, onMiddleClick }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLDivElement>(null)
-  const [box, setBox] = useState({ width: 0, height: 0 })
+  const [box, setBox] = useState({ width: 0, full: 0, height: 0 })
   const [scrollTop, setScrollTop] = useState(0)
   const [activeId, setActiveId] = useState(openId)
   const moveFocus = useRef(false)
@@ -65,14 +65,18 @@ export function Games({ label, resetKey, games, userData, withHdr, running, layo
 
   const list = layout === 'list'
   const shines = !list && effect !== 'off'
-  const tiles = list ? listLayout(box.width) : gridLayout(box.width, coverSize)
+  const tiles = list ? listLayout(box.width) : gridBesidePanel(box.width, box.full, games.length, coverSize)
   const { columns, tileWidth, rowHeight } = tiles
   const rowCount = Math.ceil(games.length / columns)
   const active = Math.max(0, games.findIndex((game) => game.id === activeId))
   const activeRow = Math.floor(active / columns)
 
   useLayoutEffect(() => {
-    const measure = () => setBox({ width: canvas.current!.clientWidth, height: scroller.current!.clientHeight })
+    const measure = () => {
+      const { clientHeight: height, offsetWidth, parentElement } = scroller.current!
+      const width = canvas.current!.clientWidth
+      setBox({ width, full: width + parentElement!.clientWidth - offsetWidth, height })
+    }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(scroller.current!)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GAP, gridLayout, moveIndex, followPlace, placeAt, TILE_SCALES, visibleRows } from './windowing'
+import { GAP, gridBesidePanel, gridLayout, moveIndex, followPlace, placeAt, TILE_SCALES, visibleRows } from './windowing'
 
 it('fills the width exactly at every supported size', () => {
   for (const width of [300, 640, 1000, 1700, 2300]) {
@@ -17,6 +17,15 @@ it('fits more games with smaller covers and fewer with larger ones, still fillin
     expect(columns[0]).toBeGreaterThan(columns.at(-1)!)
     for (const size of sizes) expect(size.columns * size.tileWidth + (size.columns - 1) * GAP).toBeCloseTo(width)
   }
+})
+
+it('keeps the size of the covers beside the panel while one row of them fits', () => {
+  const { tileWidth } = gridLayout(1400)
+  expect(gridBesidePanel(1000, 1400, 2)).toMatchObject({ tileWidth, rowHeight: gridLayout(1400).rowHeight })
+  expect(gridBesidePanel(1000, 1400, 2).columns).toBeGreaterThanOrEqual(2)
+  expect(gridBesidePanel(1000, 1400, 40)).toEqual(gridLayout(1000))
+  expect(gridBesidePanel(1400, 1400, 2)).toEqual(gridLayout(1400))
+  expect(gridBesidePanel(300, 1400, 2, 4)).toEqual(gridLayout(300, 4))
 })
 
 it('draws few rows of a long list, plus the focused one', () => {

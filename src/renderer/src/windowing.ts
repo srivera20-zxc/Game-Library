@@ -20,6 +20,13 @@ export function gridLayout(width: number, scale = USUAL_SCALE): GridLayout {
   return { columns, tileWidth, rowHeight: Math.round(tileWidth * 1.5) + CAPTION + GAP }
 }
 
+/** The covers keep the size they have without the side panel when one row of them still fits. `full`: the width without the panel. */
+export function gridBesidePanel(width: number, full: number, count: number, scale?: number): GridLayout {
+  const usual = gridLayout(full, scale)
+  const fits = count * (usual.tileWidth + GAP) - GAP <= width
+  return full > width && fits ? { ...usual, columns: Math.floor((width + GAP) / (usual.tileWidth + GAP)) } : gridLayout(width, scale)
+}
+
 export const listLayout = (width: number): GridLayout => ({ columns: 1, tileWidth: width, rowHeight: LIST_ROW })
 
 const OVERSCAN = 2
