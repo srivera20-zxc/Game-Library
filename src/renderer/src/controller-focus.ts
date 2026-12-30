@@ -170,6 +170,9 @@ export function activate(choose: (select: HTMLSelectElement) => void): void {
   else if (!isText(el)) el.click()
 }
 
+/** The button that stops the steps of an automation. */
+const runningSteps = () => firstOf('.auto-run[data-now] .button:enabled')
+
 export function back(): void {
   const from = current()
   const top = layer()
@@ -179,6 +182,9 @@ export function back(): void {
     // The menu of a collection gives the focus to its three dots, which a controller skips.
     return void soon(() => { if (document.activeElement?.matches(DOTS)) focusOn(document.activeElement.closest('.nav-collection')!.querySelector<HTMLElement>('.nav-item')) })
   }
+  // Steps that run before a game can take a while, and their panel is far from everything.
+  const steps = runningSteps()
+  if (steps && from !== steps) return focusOn(steps)
   const page = firstOf('.settings') !== null
   // In the search box, Escape would clear the search first.
   if (!firstOf('.settings, .details, .selection-bar') || from?.closest('.toolbar .search')) return focusOn(activeGame() ?? firstOf('.nav-item[aria-current]'))
@@ -273,7 +279,7 @@ export function marks(): [PadButton, HTMLElement][] {
   const top = layer()
   const on: [PadButton, HTMLElement | null | undefined][] = top ? [['b', top.querySelector<HTMLElement>('.dialog-actions > .toolbar-gap + .button')]] : [
     ['a', el?.matches('.details-main:enabled') ? el : null],
-    ['b', firstOf('.selection-bar') || el?.closest('.toolbar .search') ? null : firstOf('.details-close')],
+    ['b', runningSteps() ?? (firstOf('.selection-bar') || el?.closest('.toolbar .search') ? null : firstOf('.details-close'))],
     ['x', starOf(el)],
     ['y', el && isText(el) ? null : firstOf('.settings-head .search, .toolbar .search')],
     ['lb', viewBeside(-1)],

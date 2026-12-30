@@ -5,6 +5,7 @@ import { MAX_FOCUS_APPS, parseFocusApps } from '../shared/focus'
 import { GAME_ANSWERS, isLayoutId, isProgram, isShortcut, parseLayoutConfig, parseLayouts, parseOverlay, type GameAnswer, type LayoutConfig } from '../shared/overlay'
 import { isCoverEffect } from '../shared/covers'
 import { isModId, OTHER_PLACE, type IfChanged, type ModChange, type ModLink } from '../shared/mods'
+import { isAutomationId, MOST_AUTOMATIONS } from '../shared/automations'
 import { isLeftoverId } from '../shared/storage'
 import { isAccent, isThemeChoice } from '../shared/themes'
 import type { AccountStore, Collection, GameAction, Settings, SyncedStore, UserDataChange } from '../shared/types'
@@ -58,7 +59,7 @@ export function readCollectionName(value: unknown): string {
 }
 
 export function readCollection(value: unknown): Collection {
-  const { name } = readFields(value, ['name', 'automatic', 'hdr', 'gamePass'])
+  const { name } = readFields(value, ['name', 'automatic', 'hdr', 'gamePass', 'automations'])
   readCollectionName(name)
   const collection = parseCollection(value)
   if (!collection) throw new InvalidInput('One of the rules is not valid.')
@@ -74,13 +75,21 @@ export function readGameIds(value: unknown): string[] {
 export function readUserDataChange(value: unknown): UserDataChange {
   const flags = ['favourite', 'hidden', 'finished', 'noFocus'] as const
   const lists = ['addToCollections', 'removeFromCollections', 'excludeFrom', 'includeIn'] as const
-  const fields = readFields(value, [...flags, ...lists, 'hdr', 'isGame'])
+  const fields = readFields(value, [...flags, ...lists, 'hdr', 'isGame', 'automations'])
   const change: UserDataChange = {}
   for (const key of flags) if (fields[key] !== undefined) change[key] = readBoolean(fields[key])
   for (const key of lists) if (fields[key] !== undefined) change[key] = readNames(fields[key])
   for (const key of ['hdr', 'isGame'] as const) if (fields[key] !== undefined) change[key] = fields[key] === null ? null : readBoolean(fields[key])
+  if (fields.automations !== undefined) change.automations = readSwitches(fields.automations)
   if (Object.keys(change).length === 0) throw new InvalidInput('That change is not valid.')
   return change
+}
+
+/** Automations by id. null: follow the collections again. */
+function readSwitches(value: unknown): Record<string, boolean | null> {
+  const entries = typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.entries(value) : []
+  if (entries.length === 0 || entries.length > MOST_AUTOMATIONS || !entries.every(([id]) => isAutomationId(id))) throw new InvalidInput('Unknown automation.')
+  return Object.fromEntries(entries.map(([id, on]) => [id, on === null ? null : readBoolean(on)]))
 }
 
 /** A store where the user can sign in. */

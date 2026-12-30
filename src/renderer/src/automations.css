@@ -1,0 +1,105 @@
+/* The Automations page. Its frame and lists are those of the Mods and Saves pages. */
+.automations .mod-title h1 { flex: none; margin-left: var(--space-1); }
+.automations .deals-body { gap: var(--space-5); }
+.auto-list li { padding: var(--space-3) var(--space-2) var(--space-3) var(--space-3); }
+.auto-list li.dragged { background: var(--hover); }
+.auto-list .ov-grip { margin-left: calc(-1 * var(--space-1)); }
+.auto-list li > .button { flex: none; }
+.auto-list li > input { margin: 0 var(--space-2); }
+.auto-list .mod-words b { display: inline-block; min-width: 46px; color: var(--soft); font-weight: 400; }
+.auto-list li[data-off] :is(.muted, .auto-mark) { opacity: 0.6; }
+.auto-mark { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 10px; background: var(--hover); }
+.auto-mark .icon { width: 20px; height: 20px; color: var(--accent); }
+.auto-list li[data-off] .auto-mark .icon { color: var(--muted); }
+.auto-uses { justify-self: start; max-width: 100%; }
+.auto-note { max-width: 90ch; margin-top: var(--space-2); font-size: var(--small); }
+.auto-problem { flex-wrap: wrap; white-space: normal; }
+.auto-problem > span { min-width: 0; }
+.auto-problem .link { margin-left: var(--space-1); }
+
+.auto-log { display: grid; gap: 1px; margin: 0; padding: 0; overflow: hidden; border-radius: 10px; background: var(--line); list-style: none; }
+.auto-log li { background: var(--surface); }
+.auto-log summary, .auto-line { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; padding: var(--space-1) var(--space-3); list-style: none; }
+.auto-log summary { cursor: pointer; }
+.auto-log summary:hover { background: var(--raised); }
+.auto-log summary > .icon, .auto-line > .icon { width: 16px; height: 16px; flex: none; color: var(--good); }
+.auto-log li[data-failed] :is(summary, .auto-line) > .icon { color: var(--warn); }
+.auto-log strong { font-weight: 600; }
+.auto-result { flex: none; font-size: var(--small); }
+.auto-when { flex: none; min-width: 120px; font-size: var(--small); text-align: right; }
+.auto-output { display: grid; gap: var(--space-2); padding: 0 var(--space-3) var(--space-3) 44px; font-size: var(--small); }
+.auto-output pre { max-height: 220px; margin: 0; padding: var(--space-2) var(--space-3); overflow: auto; border-radius: var(--radius); background: var(--bg); font-size: var(--small); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.auto-first .mod-facts { margin: 0; padding: 0; list-style: none; }
+
+/* The editor. */
+.dialog.wide:has(.auto-editor) { width: min(720px, 94vw); }
+.auto-editor { display: grid; gap: var(--space-5); }
+.auto-name { display: flex; align-items: flex-end; gap: var(--space-2); }
+.auto-name > .field { flex: 1; }
+.auto-name input { width: 100%; }
+.auto-icon { gap: var(--space-1); padding: 0 var(--space-2); }
+.auto-icon .icon:first-child { width: 20px; height: 20px; color: var(--accent); }
+.auto-icon .chevron { width: 14px; height: 14px; rotate: 90deg; }
+.auto-icons { display: grid; grid-template-columns: repeat(5, 38px); gap: var(--space-1); }
+.auto-icons .icon-button { width: 38px; height: 38px; }
+.auto-icons [aria-pressed='true'] { background: var(--pressed); color: var(--accent); }
+.auto-side { display: grid; gap: var(--space-2); }
+.auto-side h3, .auto-side p { margin: 0; }
+.auto-steps { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.auto-steps li { display: grid; gap: var(--space-2); padding: var(--space-3); border-radius: 10px; background: var(--raised); }
+.auto-steps li.dragged { background: var(--hover); }
+.auto-steps .button { justify-self: start; background: var(--hover); }
+.auto-steps .button:hover:enabled { background: var(--pressed); }
+.auto-steps li > .field { max-width: 260px; }
+.auto-steps li > p { font-size: var(--small); }
+.auto-step-head { display: flex; align-items: center; gap: var(--space-2); }
+.auto-step-head strong { font-size: var(--body); font-weight: 600; }
+.auto-editor code { color: var(--soft); font-size: var(--small); }
+.auto-options summary { width: fit-content; color: var(--soft); font-size: var(--small); cursor: pointer; }
+.auto-options summary:hover { color: var(--text); }
+.auto-options .mod-fields { padding-top: var(--space-3); }
+.auto-wide, .auto-file { grid-column: 1 / -1; }
+.auto-file { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.auto-file .button, .auto-file .link { flex: none; }
+.auto-stays { align-self: end; padding-bottom: var(--space-1); font-size: var(--small); }
+.auto-hints { display: grid; gap: var(--space-2); font-size: var(--small); }
+
+/* The games of one automation. */
+.dialog.wide:has(.auto-games) { width: min(680px, 94vw); }
+.auto-games { display: grid; gap: var(--space-4); }
+.auto-games h3 { margin: 0 0 var(--space-1); }
+.auto-games h3 > .muted { font-weight: 400; }
+.auto-collections { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 var(--space-3); }
+.auto-rows { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.auto-rows label { display: flex; align-items: center; gap: var(--space-3); min-height: 52px; padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1); border-radius: var(--radius); background: var(--raised); cursor: pointer; }
+.auto-rows label:hover { background: var(--hover); }
+.auto-rows .cover { width: 30px; flex: none; border-radius: 3px; }
+.auto-rows .mod-words > :first-child { font-size: var(--body); }
+.auto-rows input { flex: none; }
+
+/* In the details of a game and of a collection. */
+.auto-details { display: grid; gap: var(--space-1); margin-top: var(--space-4); }
+.auto-details .mod-head { min-height: 0; margin: 0 0 var(--space-1); }
+.auto-details h3 { flex: 1; margin: 0; }
+.auto-none { display: grid; justify-items: start; gap: var(--space-2); }
+.auto-switch { display: flex; align-items: center; gap: var(--space-3); min-height: 40px; }
+.auto-switch > .icon { width: 18px; height: 18px; flex: none; color: var(--muted); }
+.auto-switch label { font-size: var(--body); }
+.auto-switch input { flex: none; }
+.auto-switch[data-off] label { color: var(--muted); }
+.editor-options .auto-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 var(--space-3); margin-top: var(--space-1); }
+.editor-options .auto-checks label { font-weight: 400; }
+
+/* What runs now. */
+.auto-run { flex-wrap: wrap; width: min(560px, 90vw); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); }
+.auto-run > .icon { width: 22px; height: 22px; flex: none; color: var(--accent); }
+.auto-run-words { display: grid; flex: 1 1 260px; min-width: 0; }
+.auto-run-words strong { font-weight: 600; }
+.auto-run-words .muted { font-size: var(--small); font-variant-numeric: tabular-nums; }
+.auto-run-buttons { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-1) var(--space-3); flex: none; margin-left: auto; }
+.auto-run .button { background: var(--hover); }
+.auto-run .button:hover:enabled { background: var(--pressed); }
+
+/* The bar for selected games is full, so a narrow one shows only the icon. */
+@media (max-width: 1240px) { .selection-bar .auto-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }

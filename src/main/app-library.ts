@@ -1,5 +1,6 @@
 import type { FocusApp } from '../shared/focus'
 import type { GameAnswer, LayoutConfig } from '../shared/overlay'
+import { automationFor, type AutomationDraft, type AutomationsChange, type PickedFileResult, type PickedFolderResult, type RunAnswer, type Side } from '../shared/automations'
 import { sameName, startOfDay, wantsHdr } from '../shared/collections'
 import { isExtra, isSetAside } from '../shared/extras'
 import type { SourceCheck, SourceFix } from '../shared/sources'
@@ -20,6 +21,7 @@ import type {
   StoreStatus,
   UserDataChange
 } from '../shared/types'
+import type { Automations } from './automations/automations'
 import type { AddedGames } from './added/added-games'
 import { runAction, type ActionSystem } from './actions'
 import { MARKETS } from '../shared/markets'
@@ -49,7 +51,7 @@ import type { Saves } from './saves/saves'
 import type { EmulatorChange, EmulatorLink, PickedChoice, PickedResult, SavesResult } from '../shared/emulators'
 import type { Emulators, Launch } from './emulators/emulators'
 import type { AppStore, StoreData } from './store'
-import { changeGames, createCollection, deleteCollection, moveGame, updateCollection, type Change, type UserData } from './user-data'
+import { changeGames, createCollection, deleteCollection, dropAutomation, moveGame, updateCollection, type Change, type UserData } from './user-data'
 import type { Updater } from './updater'
 import { LauncherWatcher } from './watcher'
 
@@ -84,6 +86,8 @@ export interface AppLibraryOptions {
   saves?: Pick<Saves, 'state' | 'check' | 'backUpNow' | 'stop' | 'change' | 'pickPlace' | 'pickFolder' | 'addFile' | 'remove' | 'inside' | 'planRestore' | 'pickRestorePlace' | 'restore' | 'openLink' | 'beforePlay' | 'close'>
   /** Games that emulators play. */
   emulators?: Pick<Emulators, 'games' | 'state' | 'check' | 'refresh' | 'pick' | 'add' | 'change' | 'openLink' | 'findSaves' | 'play' | 'settingsChanged' | 'close'>
+  /** Programs and scripts before and after a game. */
+  automations?: Pick<Automations, 'state' | 'list' | 'before' | 'opened' | 'cancel' | 'check' | 'pickFile' | 'pickFolder' | 'saveDraft' | 'change' | 'test' | 'answer' | 'close'>
   listOpenApps?(): Promise<FocusApp[]>
   /** Finds what the overlay can read on this PC, and repairs it. */
   overlaySetup?: Pick<OverlaySetup, 'check' | 'fix'>
@@ -107,6 +111,7 @@ const OK: Result = { ok: true }
 const NO_DEALS = { ok: false, error: 'Prices are not available here.' } as const
 const NO_STORAGE = { ok: false, error: 'This is not available on this PC.' } as const
 const NO_HDR = 'Your main monitor does not support HDR, so it stays off.'
+const NO_AUTOMATION = { ok: false, error: 'That automation no longer exists.' } as const
 const STEAM_KEY_PAGE = 'https://steamcommunity.com/dev/apikey'
 
 /** Everything behind `window.library`, without Electron. Expects input that input.ts has already checked. */
@@ -253,21 +258,31 @@ export class AppLibrary implements LibraryApi {
     return (await this.options.added?.remove(gameId)) ?? NOT_HERE
   }
 
+  /** The ids of the automations that run for this game. */
+  automationsOf(gameId: string): string[] {
+    const list = this.options.automations?.list ?? []
+    const game = list.length > 0 ? this.games.find(({ id }) => id === gameId) : undefined
+    if (!game) return []
+    const [filled = game] = this.filled([game])
+    return list.filter((one) => automationFor(one, filled, this.userData.collections, this.userData.games[gameId], this.today()).on).map(({ id }) => id)
+  }
+
   async updateGames(gameIds: string[], change: UserDataChange): Promise<Result> {
+    if (!Object.keys(change.automations ?? {}).every((id) => this.knowsAutomation(id))) return NO_AUTOMATION
     const checked = change.hdr ? await this.checkHdr() : OK
     return checked.ok ? this.changeUserData(changeGames(this.userData, gameIds, change)) : checked
   }
 
   async createCollection(collection: Collection): Promise<Result> {
     const checked = collection.hdr ? await this.checkHdr() : OK
-    return checked.ok ? this.changeUserData(createCollection(this.userData, collection)) : checked
+    return checked.ok ? this.changeUserData(createCollection(this.userData, this.withKnown(collection))) : checked
   }
 
   async updateCollection(name: string, collection: Collection): Promise<Result> {
     // One that already has HDR can still be renamed or get other rules.
     const had = this.userData.collections.some((other) => other.hdr && sameName(other.name, name))
     const checked = collection.hdr && !had ? await this.checkHdr() : OK
-    return checked.ok ? this.changeUserData(updateCollection(this.userData, name, collection)) : checked
+    return checked.ok ? this.changeUserData(updateCollection(this.userData, name, this.withKnown(collection))) : checked
   }
 
   async checkHdr(): Promise<Result> {
@@ -311,7 +326,7 @@ export class AppLibrary implements LibraryApi {
     if (action === 'play' && game.store === 'emulator') return this.playEmulated(gameId)
     const held = action === 'play' ? await this.options.saves?.beforePlay(gameId) : undefined
     if (held && !held.ok) return held
-    return runAction(game, action, {
+    const result = await runAction(game, action, {
       ...this.options.system,
       beforePlay: (played) => this.beforePlay(played),
       epicPage: async (namespace) => this.options.providers.find(({ store }) => store === 'epic')?.pageName?.(namespace),
@@ -321,6 +336,8 @@ export class AppLibrary implements LibraryApi {
         return provider ? provider.isLauncherInstalled() : false
       }
     })
+    if (action === 'play' && result.ok) this.options.automations?.opened(gameId)
+    return result
   }
 
   async closeGame(gameId: string, force: boolean): Promise<Result> {
@@ -521,6 +538,36 @@ export class AppLibrary implements LibraryApi {
     return this.options.saves?.openLink(link) ?? NO_STORAGE
   }
 
+  async checkAutomations(): Promise<Result> {
+    return this.options.automations?.check() ?? NO_STORAGE
+  }
+
+  async pickAutomationFile(): Promise<PickedFileResult> {
+    return this.options.automations?.pickFile() ?? NO_STORAGE
+  }
+
+  async pickAutomationFolder(): Promise<PickedFolderResult> {
+    return this.options.automations?.pickFolder() ?? NO_STORAGE
+  }
+
+  async saveAutomation(draft: AutomationDraft): Promise<Result> {
+    return this.options.automations?.saveDraft(draft) ?? NO_STORAGE
+  }
+
+  async changeAutomations(change: AutomationsChange): Promise<Result> {
+    const result = (await this.options.automations?.change(change)) ?? NO_STORAGE
+    // Nothing keeps a switch for one that is gone.
+    return result.ok && change.do === 'remove' ? this.changeUserData({ ok: true, data: dropAutomation(this.userData, change.id) }) : result
+  }
+
+  async testAutomation(id: string, side: Side): Promise<Result> {
+    return this.options.automations?.test(id, side) ?? NO_STORAGE
+  }
+
+  async answerAutomation(answer: RunAnswer): Promise<Result> {
+    return this.options.automations?.answer(answer) ?? NO_STORAGE
+  }
+
   async checkEmulators(again: boolean): Promise<Result> {
     return this.options.emulators?.check(again) ?? NO_STORAGE
   }
@@ -602,20 +649,29 @@ export class AppLibrary implements LibraryApi {
     this.options.deals?.close()
     this.options.storage?.close()
     this.options.emulators?.close()
+    // First, because a game that is about to start must not start any more.
+    await this.options.automations?.close()
     await Promise.all([this.options.mods?.close(), this.options.saves?.close(), this.options.hdr?.close(), this.options.playtime?.close(), this.options.overlay?.close()])
     await Promise.all([this.options.store.flush(), this.options.steamKey.close(), ...Object.values(this.options.accounts ?? {}).map((account) => account.close())])
   }
 
   /** `game` has what the store says, without the counted hours. */
   private async beforePlay(game: Game): Promise<Launch> {
-    const { hdr, playtime } = this.options
+    const { hdr, playtime, automations } = this.options
+    // First, because these can stop the start or change the display, and take as long as they need.
+    const before = await automations?.before(game, this.automationsOf(game.id))
+    if (before?.stop) return { stop: before.stop, cancel: async () => undefined, started: () => undefined }
     const wanted = this.wantsHdr(game)
     // A tool can stay open for days, and HDR would wait for it to close.
     const launch = wanted || !isExtra(game, this.userData.games[game.id]) ? await hdr?.beforeLaunch(game, wanted) : undefined
-    const counting = await playtime?.beforeLaunch(game)
+    const counting = await playtime?.beforeLaunch(game, before?.watch)
+    const note = [before?.note, launch?.note].filter(Boolean).join(' ')
     return {
-      ...(launch?.note && { note: launch.note }),
-      cancel: async () => void (await Promise.all([launch?.cancel(), counting?.cancel()])),
+      ...(note && { note }),
+      cancel: async () => {
+        await Promise.all([launch?.cancel(), counting?.cancel()])
+        automations?.cancel(game.id)
+      },
       started: (pid) => {
         launch?.started?.(pid)
         counting?.started?.(pid)
@@ -627,7 +683,10 @@ export class AppLibrary implements LibraryApi {
     const held = await this.options.saves?.beforePlay(gameId)
     if (held && !held.ok) return held
     const result = (await this.options.emulators?.play(gameId, disc, (game) => this.beforePlay(game))) ?? NO_STORAGE
-    if (result.ok) void this.options.running?.check()
+    if (result.ok) {
+      this.options.automations?.opened(gameId)
+      void this.options.running?.check()
+    }
     return result
   }
 
@@ -645,8 +704,19 @@ export class AppLibrary implements LibraryApi {
 
   private wantsHdr(game: Game): boolean {
     const [filled = game] = this.filled([game])
-    const today = startOfDay((this.options.now?.() ?? new Date()).getTime())
-    return wantsHdr(filled, this.userData.collections, this.userData.games[game.id], today)
+    return wantsHdr(filled, this.userData.collections, this.userData.games[game.id], this.today())
+  }
+
+  private today(): number {
+    return startOfDay((this.options.now?.() ?? new Date()).getTime())
+  }
+
+  private readonly knowsAutomation = (id: string): boolean => this.options.automations?.list.some((one) => one.id === id) === true
+
+  /** Without automations that were deleted in the meantime. */
+  private withKnown({ automations, ...collection }: Collection): Collection {
+    const known = automations?.filter(this.knowsAutomation) ?? []
+    return { ...collection, ...(known.length > 0 && { automations: known }) }
   }
 
   private snapshot(): LibrarySnapshot {
@@ -674,6 +744,7 @@ export class AppLibrary implements LibraryApi {
       ...(this.options.mods?.state && { mods: this.options.mods.state }),
       ...(this.options.saves && { saves: this.options.saves.state }),
       ...(this.options.emulators?.state && { emulators: this.options.emulators.state }),
+      ...(this.options.automations && { automations: this.options.automations.state }),
       ...(notices.length > 0 && { notices })
     }
   }

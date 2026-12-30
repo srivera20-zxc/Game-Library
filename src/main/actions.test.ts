@@ -179,6 +179,11 @@ describe('running an action', () => {
       expect(steps).toEqual(['hdr', 'hdr done', 'cancel'])
     })
 
+    it('stops the game when that is what the user wants, with their answer', async () => {
+      expect(await run(steam, 'play', { beforePlay: async () => ({ stop: { ok: true, note: 'Not started.' }, cancel: async () => void steps.push('cancel') }) })).toEqual({ ok: true, note: 'Not started.' })
+      expect(steps).toEqual([])
+    })
+
     it('never stops the game when it fails', async () => {
       expect(await run(steam, 'play', { beforePlay: async () => Promise.reject(new Error('broken')) })).toEqual({ ok: true })
       expect(steps).toEqual(['steam://rungameid/570'])

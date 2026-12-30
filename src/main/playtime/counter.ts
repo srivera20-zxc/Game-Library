@@ -2,9 +2,9 @@ import type { Game, Settings } from '../../shared/types'
 import { findGameFiles, type GameFiles } from '../hdr/game-files'
 import type { Process } from '../hdr/helper'
 import { createProcessSource, sameShortName } from '../hdr/processes'
-import { findRunning, hasClosed, observe, type TrackedGame } from '../hdr/tracking'
+import { findRunning, hasClosed, observe } from '../hdr/tracking'
 import { latest } from '../library'
-import type { CountedTime, PlaytimeRecord } from './record'
+import type { CountedTime, FollowedGame, PlaytimeRecord } from './record'
 
 type LaunchGame = Pick<Game, 'id' | 'store' | 'installPath' | 'launch' | 'playtimeMinutes'>
 
@@ -42,12 +42,16 @@ const XBOX_STARTER = /^gamelaunchhelper\.exe$/i
 export class PlaytimeCounter {
   /** Called when a game was first seen, and when it has closed. */
   onChange?: () => void
+  /** Called once for a game that was followed with `watch`: it has closed, or did not start in time. `at`: when it was last seen, or started. */
+  onClosed?: (id: string, at: number) => void
+  /** Called instead when the app does not know the programs of such a game, so nobody can say when it closes. */
+  onUnseen?: (id: string) => void
   private readonly programs: NonNullable<CounterOptions['programs']>
   private readonly now: () => number
   private readonly steady: () => number
   private readonly offset: number
   /** Games between Play and knowing their files. */
-  private readonly launching = new Set<{ cancelled: boolean }>()
+  private readonly launching = new Set<{ cancelled: boolean; counting: boolean; watch: boolean }>()
   /** The last list that HdrController asked for. */
   private heard?: { list: Process[]; at: number }
   private lookedAt = 0
@@ -60,7 +64,7 @@ export class PlaytimeCounter {
   private constructor(
     private readonly options: CounterOptions,
     private times: Record<string, CountedTime>,
-    private games: TrackedGame[]
+    private games: FollowedGame[]
   ) {
     this.programs = options.programs ?? createProcessSource()
     this.now = options.now ?? Date.now
@@ -83,6 +87,11 @@ export class PlaytimeCounter {
   /** Whether a counted game is open or about to open. PowerShell has to wait until it has closed. */
   get gameOpen(): boolean {
     return this.games.length > 0 || this.launching.size > 0
+  }
+
+  /** Whether `onClosed` will come for this game. */
+  isWatching(id: string): boolean {
+    return this.games.some((game) => game.id === id && game.watched)
   }
 
   /** How many games have counted numbers, shown or not. */
@@ -115,14 +124,18 @@ export class PlaytimeCounter {
     })
   }
 
-  /** Call right before the launcher is opened, with what the store itself says. Never rejects, and takes at most a second. */
-  async beforeLaunch(game: LaunchGame): Promise<{ cancel(): Promise<void>; started?(pid: number): void }> {
+  /** Call right before the launcher is opened, with what the store itself says. Never rejects, and takes at most a second. `watch`: somebody waits for `onClosed`, whether hours are counted or not. */
+  async beforeLaunch(game: LaunchGame, watch = false): Promise<{ cancel(): Promise<void>; started?(pid: number): void }> {
     const untouched = { cancel: async () => undefined }
-    if (this.closed || !this.on || game.playtimeMinutes !== undefined) return untouched
+    const counting = this.on && game.playtimeMinutes === undefined
+    if (this.closed || !(counting || watch)) return untouched
     // Play only brings a running game to the front.
-    if (this.games.some(({ id, running }) => id === game.id && running.length > 0)) return untouched
+    if (this.games.some(({ id, running }) => id === game.id && running.length > 0)) {
+      if (watch) this.games = this.games.map((one) => (one.id === game.id ? { ...one, watched: true } : one))
+      return untouched
+    }
 
-    const launch = { cancelled: false }
+    const launch = { cancelled: false, counting, watch }
     this.launching.add(launch)
     const at = this.time()
     const files = (async () => (this.options.findFiles ?? findGameFiles)(game))().catch((): GameFiles => ({ folders: [], programs: [] }))
@@ -131,7 +144,7 @@ export class PlaytimeCounter {
     // The game does not wait for its folder to be read.
     void files.then((found) => {
       this.launching.delete(launch)
-      if (!launch.cancelled && !this.closed) undo = this.follow(game.id, at, found, before)
+      if (!launch.cancelled && !this.closed) undo = this.follow(game.id, at, found, before, launch)
     })
     return {
       cancel: async () => {
@@ -159,10 +172,13 @@ export class PlaytimeCounter {
 
   /** Forgets every counted number, and does not go on with games that are open now. */
   clear(): Promise<void> {
-    for (const launch of this.launching) launch.cancelled = true
+    for (const launch of this.launching) {
+      if (launch.watch) launch.counting = false
+      else launch.cancelled = true
+    }
     this.times = {}
-    this.games = []
-    clearTimeout(this.timer)
+    this.onlyWatch()
+    if (this.games.length === 0) clearTimeout(this.timer)
     return this.write()
   }
 
@@ -193,9 +209,11 @@ export class PlaytimeCounter {
   }
 
   /** Returns how to undo it. */
-  private follow(id: string, launchedAt: number, files: GameFiles, before: Process[]): () => void {
+  private follow(id: string, launchedAt: number, files: GameFiles, before: Process[], { counting, watch }: { counting: boolean; watch: boolean }): () => void {
     const programs = files.programs.filter((name) => !XBOX_STARTER.test(name))
     if (programs.length === 0) {
+      if (watch) this.onUnseen?.(id)
+      if (!counting) return () => undefined
       const old = this.times[id]
       this.played(id, false)
       this.changed()
@@ -205,12 +223,14 @@ export class PlaytimeCounter {
         this.changed()
       }
     }
-    const game: TrackedGame = {
+    const game: FollowedGame = {
       id,
       files: { ...files, programs },
       launchedAt,
       before: before.filter(({ name }) => programs.some((program) => sameShortName(program, name))).map(({ pid, name }) => ({ pid, name })),
-      running: []
+      running: [],
+      ...(watch && { watched: true }),
+      ...(!counting && { uncounted: true })
     }
     this.games = [...this.games.filter((other) => other.id !== id), game]
     void this.save()
@@ -247,10 +267,12 @@ export class PlaytimeCounter {
   private resume(list: Process[]): void {
     if (this.closed) return
     const now = this.time()
-    this.games = this.games.filter((game) => (game.running.length > 0 ? stillRunning(game, list).length > 0 : game.launchedAt <= now && !hasClosed(game, now)))
+    const before = this.games
+    this.games = before.filter((game) => (game.running.length > 0 ? stillRunning(game, list).length > 0 : game.launchedAt <= now && !hasClosed(game, now)))
     this.resumed = true
     this.lookedAt = now
     void this.save()
+    this.tell(before)
     this.pollIn(STARTING_POLL_MS)
   }
 
@@ -263,31 +285,45 @@ export class PlaytimeCounter {
     this.games = this.games.map((game) => {
       let running = stillRunning(game, list)
       if (running.length === 0 && full) running = findRunning(game, list.filter((one) => !includes(game.before, one)))
-      if (running.length > 0 && !game.seen) {
+      if (running.length > 0 && !game.seen && !game.uncounted) {
         this.played(game.id, true)
         news = true
       }
-      const counted = this.times[game.id]
+      const counted = game.uncounted ? undefined : this.times[game.id]
       if (counted && running.length > 0 && game.running.length > 0 && gap <= LONGEST_GAP_MS) this.times[game.id] = { ...counted, ms: counted.ms + gap }
       return observe(game, running, now)
     })
     // Short names cannot show whether a launcher has handed over to the game.
     const open = full ? this.games.filter((game) => !hasClosed(game, now)) : this.games
-    if (open.length < this.games.length) news = true
+    const before = this.games
+    if (open.length < before.length) news = true
     this.games = open
     if (news) this.changed()
     else if (now - this.savedAt >= SAVE_EVERY_MS) void this.save()
     this.pollIn((open.every(({ running }) => running.length > 0) ? RUNNING_POLL_MS : STARTING_POLL_MS) + listen)
+    this.tell(before)
   }
 
   /** True when there is nothing to do. */
   private stopIfOff(): boolean {
     if (this.closed || this.games.length === 0) return true
     if (this.on) return false
-    this.games = []
+    const before = this.games.length
+    this.onlyWatch()
+    if (this.games.length < before) this.changed()
+    if (this.games.length > 0) return false
     clearTimeout(this.timer)
-    this.changed()
     return true
+  }
+
+  /** Counting ends, and only what somebody waits for goes on. */
+  private onlyWatch(): void {
+    this.games = this.games.flatMap((game) => (game.watched ? [game.uncounted ? game : { ...game, uncounted: true as const }] : []))
+  }
+
+  /** Says which of these games have closed. Last, because the answer can start another one. */
+  private tell(before: FollowedGame[]): void {
+    for (const game of before) if (game.watched && !this.games.some(({ id }) => id === game.id)) this.onClosed?.(game.id, game.seen?.last ?? game.launchedAt)
   }
 
   private played(id: string, counting: boolean): void {
@@ -314,4 +350,4 @@ export class PlaytimeCounter {
 
 /** The names in either list can be short. */
 const includes = (list: Process[], { pid, name }: Process): boolean => list.some((one) => one.pid === pid && sameShortName(one.name, name))
-const stillRunning = ({ running }: TrackedGame, list: Process[]): Process[] => running.filter((one) => includes(list, one))
+const stillRunning = ({ running }: FollowedGame, list: Process[]): Process[] => running.filter((one) => includes(list, one))

@@ -24,7 +24,7 @@
 //   keep <pid> <program>|<program>...   the game, and the apps that stay visible in focus mode, in small letters. `keep 0` ends it
 //   keys <id>:<1 Alt, 2 Ctrl, 4 Shift, 8 Windows, added up>:<key> ...   the shortcuts to look for. See Keys.cs
 //
-// Its argument is the name of the recording. With `--front` instead, it says only `program` and `front`, and has no recording. With `--keys`, it says only `watching` and `key`. With `--steam`, it says only `steam`. With `--apps`, it lists the open apps and ends. With `--pads`, it says `pads <0 or 1>`, whether a game controller is connected, and ends. With `--ask` or `--end`, it closes a game, and ends. See Close.cs. With `--hdr`, it answers about HDR. See Hdr.cs. With `--profile`, it changes RivaTuner's settings for one game, and ends. See Profile.cs
+// Its argument is the name of the recording. With `--front` instead, it says only `program` and `front`, and has no recording. With `--keys`, it says only `watching` and `key`. With `--steam`, it says only `steam`. With `--apps`, it lists the open apps and ends. With `--pads`, it says `pads <0 or 1>`, whether a game controller is connected, and ends. With `--ask` or `--end`, it closes a game, and ends. See Close.cs. With `--start` it starts a program of an automation, and with `--tree` it lists what that started, and ends. See Start.cs. With `--hdr`, it answers about HDR. See Hdr.cs. With `--profile`, it changes RivaTuner's settings for one game, and ends. See Profile.cs
 //
 // It ends when nobody listens, or when its input closes. Then it also ends the recording, which would go on after a crash of the app.
 using System;
@@ -50,6 +50,8 @@ static class Program {
     var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { NewLine = "\n" };
     if (args[0] == "--profile") return Profile.Run(args, output);
     if (args[0] == "--ask" || args[0] == "--end") return Close.Run(args, output);
+    if (args[0] == "--start") return Start.Run(args, output);
+    if (args[0] == "--tree") return Start.Tree(args, output);
     if (args.Length != 1) return 2;
     if (args[0] == "--front") return OnlyFront(output);
     if (args[0] == "--keys") {

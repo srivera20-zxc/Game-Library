@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { isCatalogueOnly, isInByHand, LIMITS, parseRule, rulesOf, type Automatic, type RuleField } from '../../../shared/collections'
 import { isSetAside } from '../../../shared/extras'
+import type { Automation } from '../../../shared/automations'
 import type { Collection, CollectionRule, Game, Result, StoreId } from '../../../shared/types'
 import { gameCount, STORE_IDS, STORES } from '../format'
 import { countGenres, hasGenre, type GenreCount, type NameCheck, type UserData } from '../library'
@@ -33,6 +34,7 @@ interface Props {
   /** Whether the main monitor supports HDR. */
   checkHdr: () => Promise<Result>
   /** `keep`: games to add by hand, so that they stay when the rules go. */
+  automations: Pick<Automation, 'id' | 'name' | 'off'>[]
   onSave: (collection: Collection, keep: string[], excluded: string[]) => void
   onClose: () => void
 }
@@ -41,7 +43,7 @@ const FIELDS = Object.entries(RULE_FIELDS) as [RuleField, (typeof RULE_FIELDS)[R
 /** Every game there has the same answer to the other two. */
 const GAME_PASS_FIELDS = FIELDS.filter(([field]) => field !== 'store' && field !== 'gamePass')
 
-export function CollectionEditor({ current, automatic: given, excluded: before, gamePass, games, userData, names, now, checkName, checkHdr, onSave, onClose }: Props) {
+export function CollectionEditor({ current, automatic: given, excluded: before, gamePass, games, userData, names, now, checkName, checkHdr, automations, onSave, onClose }: Props) {
   const first = given ?? current?.automatic
   const nextKey = useRef(0)
   const draft = (rule: CollectionRule): Draft => ({ key: nextKey.current++, rule })
@@ -55,6 +57,7 @@ export function CollectionEditor({ current, automatic: given, excluded: before, 
   const [keepGames, setKeepGames] = useState(true)
   const [excluded, setExcluded] = useState(before)
   const [hdr, setHdr] = useState(current?.hdr === true)
+  const [chosen, setChosen] = useState<readonly string[]>(current?.automations ?? [])
   const [hdrError, setHdrError] = useState('')
   const [error, setError] = useState('')
   const [added, setAdded] = useState<number>()
@@ -143,7 +146,7 @@ export function CollectionEditor({ current, automatic: given, excluded: before, 
   const submit = () => {
     const checked = checkName(shownName)
     if (!checked.ok) return setError(checked.error)
-    const options = { ...(hdr && { hdr }), ...(gamePass && { gamePass }) }
+    const options = { ...(hdr && { hdr }), ...(chosen.length > 0 && { automations: [...chosen] }), ...(gamePass && { gamePass }) }
     if (!byRules) return onSave({ name: checked.name, ...options }, keepGames ? leaving.map(({ id }) => id) : [], excluded)
     const open = drafts.find(({ rule }) => !parseRule(rule))
     if (open) return setError(`Finish the ${RULE_FIELDS[open.rule.field].label.toLowerCase()} rule, or remove it.`)
@@ -258,6 +261,19 @@ export function CollectionEditor({ current, automatic: given, excluded: before, 
         </div>
         <input type="checkbox" role="switch" id="collection-hdr" aria-describedby="collection-hdr-help" checked={hdr} onChange={(event) => void chooseHdr(event.target.checked)} />
       </section>
+      {automations.length > 0 && (
+        <section className="editor-options" aria-labelledby="collection-automations">
+          <h3 id="collection-automations">Automations for these games</h3>
+          <div className="auto-checks">
+            {automations.map(({ id, name, off }) => (
+              <label key={id} className="check">
+                <input type="checkbox" checked={chosen.includes(id)} onChange={(event) => setChosen(event.target.checked ? [...chosen, id] : chosen.filter((one) => one !== id))} />
+                <span title={name}>{name}{off && ' (off)'}</span>
+              </label>
+            ))}
+          </div>
+        </section>
+      )}
     </Dialog>
   )
 }

@@ -214,6 +214,13 @@ describe('games in the library', () => {
 describe('playing', () => {
   const program = async (): Promise<{ kind: EmulatorKind; exe: string }[]> => [{ kind: 'duckstation', exe: await put('emu/duckstation-qt.exe') }]
 
+  it('does not start when a step before it says so', async () => {
+    await put('games/Example.chd')
+    const made = await withFolder('ps1', {}, await program())
+    expect(await made.emulators.play(made.emulators.games[0]!.id, undefined, async () => ({ ...quiet, stop: { ok: false, error: 'Not started.' } }))).toEqual({ ok: false, error: 'Not started.' })
+    expect(made.commands).toEqual([])
+  })
+
   it('starts the first disc through a list, or the disc that the user chose', async () => {
     for (const disc of [1, 2]) await put(`games/Example (Disc ${disc}).chd`)
     const made = await withFolder('ps1', {}, await program())

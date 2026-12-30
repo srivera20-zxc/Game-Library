@@ -82,10 +82,11 @@ Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm st
 | `emulators.json` | Your emulators and game folders, the games found there, and what you chose for them |
 | `emulators` | Games that the app unpacked, and lists of discs. An emulator can put saves next to an unpacked game, so look inside before you delete it |
 | `saves.json`, `saves` | Your choices for backups of saves, and files that a restore is working with. The backups themselves are in the folder that you see in **Saves**, usually `Game Library Saves` in your user folder |
+| `automations.json` | Your automations: which files run, how, and the last runs. Which game has which is in `user-data.json` |
 | `window.json` | Window position |
 | `hdr.json` | Which display to turn HDR off on, while the app has it turned on |
 
-To move to another PC, copy `user-data.json`, `settings.json`, `playtime.json`, `added-games.json`, `emulators.json` and `wishlist.json`. The Steam key and the sign-ins cannot be decrypted there, so add them again. For backups of saves, copy their folder and choose it there in **Saves**, under **Settings**.
+To move to another PC, copy `user-data.json`, `settings.json`, `playtime.json`, `added-games.json`, `emulators.json` and `wishlist.json`. The Steam key and the sign-ins cannot be decrypted there, so add them again. Copy `automations.json` too if the other PC has the same programs in the same folders. If not, use **Export** and **Import** in **Automations**, and choose the files again. For backups of saves, copy their folder and choose it there in **Saves**, under **Settings**.
 
 ## Where the games come from
 
@@ -294,6 +295,43 @@ The idea and a part of the list of known games come from [GameIndex](https://git
 
 Press Play in a game's details, or double-click an installed game in the grid or the list. A double click on a game that is not installed only opens its details.
 
+## Automations
+
+An automation is one or more of your own programs or scripts that run before a game starts, after it closes, or both. You set it up once and give it a name. From then on it is a switch, so you never choose the files again for the next game. Open it in Settings, under **While you play**, or from the details of a game.
+
+**Which games.** The switch is in the details of an installed game, in its right-click menu, in the bar for several selected games, in the editor and at the top of a collection, and under **Choose games** in Automations. It can also be on for all games, including those that you add later. A choice for a single game always wins. **Tools and extras** follow only their own switch, because a tool can stay open for days. Version 0.11.0 and older cannot read a collection that has an automation.
+
+**Steps.** Each side has up to 10, in the order that you choose. A step can be a program (`.exe`, `.com`), a batch file (`.bat`, `.cmd`), a PowerShell script (`.ps1`), a script for Windows (`.vbs`, `.js`, `.wsf`), or one for AutoHotkey (`.ahk`) or Python (`.py`) if those are on this PC. A shortcut to one of these works too: the app keeps the file that it leads to, without the arguments of the shortcut. For each step you choose:
+
+- its arguments and the folder that it runs in. `%TITLE%`, `%FOLDER%` and `%STORE%` stand for the title, folder and store of the game,
+- whether to wait until it has ended, to go on at once, or to start it right after the game,
+- when to stop it if it takes too long, from 10 seconds to an hour,
+- a pause before it,
+- its window: hidden, minimised or normal. Scripts start hidden. Programs with a window start minimised and do not take the focus,
+- what happens if it does not work: start the game anyway, or do not start it.
+
+After a game there is one more: **Close what was started**. It asks the programs that the steps before the game left open to close, as the X of a window does, and ends what is still open 5 seconds later. It never closes a program that was open before, or one in the folder of a game.
+
+**When you press Play**, the steps run first, then HDR turns on, and then the game opens. A panel in the app shows the step, with **Skip this step**, **Start the game now** and **Do not play**. If you choose the last one, or a step says that the game may not start, the steps after the game run at once, to put things back.
+
+**After the game.** The app waits until the game itself has closed, not its launcher, in the same way as for hours. That takes about 10 to 20 seconds, up to 90 for a game that was open only briefly, and 5 minutes if it never started. Force quit counts too. While you play, the app looks at Windows' list of programs every 10 seconds, also for a game with hours from its store, and does nothing else.
+
+- **Two games at once with the same automation.** The steps before run for the first game only, and those after when the last one has closed.
+- **The app closes or crashes during a game.** The steps after it run the next time the app is open, once. If the game closed more than 12 hours ago, the app asks first.
+- **Quitting the app, or turning off the PC, while steps run.** Quitting waits up to 30 seconds for a step after a game. What is left runs at the next start. A step that had begun does not run again.
+- **A game that the app cannot see closing**, as with some Xbox games. The app asks you to say when you have finished.
+- **A game that you start elsewhere**, such as in Steam. Nothing runs, because it is too late for the steps before it. An automation can be set to run its steps after such a game. The app notices the game only while its window shows.
+
+**Your files.** Only you choose them, in the file window of Windows. The app remembers the size, time and content of each one. If a file has changed since, it does not run until you select **Use the changed file**, unless you said that it may change. Arguments go to the program one by one, never as a command. A batch file gets them so that no character in them can start something else. For a PowerShell script, the app lifts the rule against script files for that one run and changes no setting of Windows. A step gets no sign-ins from the app.
+
+The app never runs anything as administrator by itself. If a program asks for that, Windows shows its own question before the game. The app then cannot see what the program writes.
+
+**Last runs** shows the last 60 steps with their result, code, time and last lines. **Try the steps** in the menu of an automation runs them now, without a game. **Export** saves names, arguments and choices to a file. What you import arrives turned off and without files, so nothing runs before you have chosen each one.
+
+Some online games do not start, or ban you, while an AutoHotkey script or PowerShell is open. Let such a step end before the game, or leave it out for those games.
+
+The idea comes from [GameIndex](https://github.com/atxoxx/GameIndex). The code is our own.
+
 ## Moving pictures
 
 The top of a game's details plays a few silent seconds of its trailer. The clips come from Steam, also for games from other stores that Steam has. The app asks for a clip only when you open a game, and each one is 1 to 3 MB. **Moving pictures in game details** in Settings turns them off. Clips never play while a game is open or while you use another window.
@@ -399,7 +437,7 @@ Use the slider above the grid, or hold Ctrl and scroll over the games. One notch
 
 ## Controller
 
-An Xbox or PlayStation controller can use the app while its window is in front. The D-pad or the left stick moves, A (Cross) presses, B (Circle) goes back, X (Square) marks a favourite, Y (Triangle) searches, Menu (Options) opens the right-click menu, LB and RB (L1 and R1) switch between the tabs at the top, and the right stick scrolls. A row at the bottom shows the buttons that work right now, drawn as on the controller that is used, and the things they work on carry the same icons. Typing, choosing a colour, dragging and signing in to a store still need the keyboard and mouse. The code is in `controller.ts`, `controller-focus.ts` and `components/Controller.tsx`. Chromium looks for controllers all the time while a page listens for one, so the page only listens in front, and only when Windows has a controller connected.
+An Xbox or PlayStation controller can use the app while its window is in front. The D-pad or the left stick moves, A (Cross) presses, B (Circle) goes back, X (Square) marks a favourite, Y (Triangle) searches, Menu (Options) opens the right-click menu, LB and RB (L1 and R1) switch between the tabs at the top, and the right stick scrolls. A row at the bottom shows the buttons that work right now, drawn as on the controller that is used, and the things they work on carry the same icons. While steps run before a game, B goes to the button that stops them. Typing, choosing a colour, dragging and signing in to a store still need the keyboard and mouse. The code is in `controller.ts`, `controller-focus.ts` and `components/Controller.tsx`. Chromium looks for controllers all the time while a page listens for one, so the page only listens in front, and only when Windows has a controller connected.
 
 Steam can also turn a controller into a keyboard and mouse on the desktop. The app then drops the key that comes with a press, and keeps the row when Steam moves the mouse, but Steam’s mouse movement and clicks stay. Its desktop layout can be changed in Steam’s settings.
 

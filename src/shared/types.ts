@@ -3,6 +3,7 @@
  * Owned by the orchestrator: workers propose changes instead of editing it.
  */
 
+import type { AutomationsApi, AutomationsState } from './automations'
 import type { Comparison, DealLink, DealPage, DealQuery, Found, FoundGame, FreeGame, GameNumbers, WishChange, Wishlist } from './deals'
 import type { EmulatorChange, EmulatorLink, EmulatorsState, PickedChoice, PickedResult, SavesResult } from './emulators'
 import type { FocusApp } from './focus'
@@ -125,6 +126,8 @@ export interface UserGameData {
   isGame?: boolean
   /** Whether Play turns on HDR on the main display first. Missing when the game follows its collections. */
   hdr?: boolean
+  /** By the id of an automation: whether it runs for this game. Missing ones follow its collections. */
+  automations?: Record<string, boolean>
   /** Focus mode leaves the other monitors alone during this game. */
   noFocus?: boolean
   /** Names of the collections this game was added to by hand. */
@@ -143,6 +146,8 @@ export interface UserDataChange {
   isGame?: boolean | null
   /** null: follow the collections again. */
   hdr?: boolean | null
+  /** By the id of an automation. null: follow the collections again. */
+  automations?: Record<string, boolean | null>
   addToCollections?: string[]
   removeFromCollections?: string[]
   /** Keeps the rules of these collections from adding the games. Being added by hand still counts. */
@@ -190,6 +195,8 @@ export interface Collection {
   automatic?: { match: 'all' | 'any'; rules: CollectionRule[] }
   /** Play turns on HDR for the games in it, unless a game says otherwise. */
   hdr?: boolean
+  /** The ids of the automations that run for the games in it, unless a game says otherwise. */
+  automations?: string[]
   /** Holds games from the Game Pass catalogue only, on this PC or not. */
   gamePass?: boolean
 }
@@ -353,6 +360,8 @@ export interface LibrarySnapshot {
   saves?: SavesState
   /** Emulators and the folders with games for them. Missing until `checkEmulators`, unless there are some. */
   emulators?: EmulatorsState
+  /** Programs and scripts that run before and after a game. */
+  automations?: AutomationsState
   /** Problems with saved data that the user should know about, in plain language. */
   notices?: string[]
 }
@@ -363,7 +372,7 @@ export type GameAction = 'play' | 'install' | 'uninstall' | 'openFolder' | 'open
 export type Result = { ok: true; note?: string } | { ok: false; error: string }
 
 /** Exposed to the interface as `window.library`. */
-export interface LibraryApi {
+export interface LibraryApi extends AutomationsApi {
   getSnapshot(): Promise<LibrarySnapshot>
   /** Rescans this PC and syncs online libraries. Omit `store` for all. */
   sync(store?: SyncedStore): Promise<Result>

@@ -8,10 +8,11 @@ import { mockDeals, mockWishlist } from './mock-deals'
 import { mockEmulators } from './mock-emulators'
 import { mockMods } from './mock-mods'
 import { mockSaves } from './mock-saves'
+import { mockAutomations } from './mock-automations'
 import { mockLeftovers, mockStorage } from './mock-storage'
 import { TRAILER_HOST } from '../../shared/trailers'
 import { CLIPS } from './mock-clips'
-import { changeGames, createCollection, deleteCollection, updateCollection, type Change, type UserData } from '../../main/user-data'
+import { changeGames, createCollection, deleteCollection, dropAutomation, updateCollection, type Change, type UserData } from '../../main/user-data'
 import type { GameAnswer, OverlayGame, OverlayState } from '../../shared/overlay'
 import type { LiveSources, SourceCheck } from '../../shared/sources'
 import type { Collection, CollectionRule, Game, HdrState, LibraryApi, PlayMode, LibrarySnapshot, Result, SteamOption, StoreId, StoreStatus, SyncedStore, UserGameData } from '../../shared/types'
@@ -265,12 +266,17 @@ export function createMock(): LibraryApi {
   if (!fresh) snapshot = { ...snapshot, wishlist: mockWishlist(query.get('deals')) }
   const emulators = mockEmulators(query.get('emulators'), () => snapshot, update)
   snapshot = emulators.first(snapshot)
+  const automations = mockAutomations(query.get('automations'), () => snapshot, update, (id) => void change({ ok: true, data: dropAutomation(mine, id) }))
+  const sampled = automations.first(snapshot)
+  mine = { games: sampled.userData, collections: sampled.collections }
+  snapshot = sampled
   const setWishes = (wishes: Wish[]) => update({ wishlist: { ...snapshot.wishlist, wishes, prices: snapshot.wishlist?.prices ?? {} } })
   return {
     ...prices,
     ...emulators.api,
     ...mockMods(query.get('mods'), () => snapshot, update),
     ...mockSaves(query.get('saves'), () => snapshot, update),
+    ...automations.api,
     async openDealLink() {
       return OK
     },

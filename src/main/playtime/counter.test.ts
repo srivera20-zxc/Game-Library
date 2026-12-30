@@ -385,6 +385,123 @@ describe('PlaytimeCounter', () => {
   })
 })
 
+describe('watching for something that is to run after a game', () => {
+  let pc: FakePc
+  const closed: string[] = []
+  const start = async (): Promise<PlaytimeCounter> => {
+    const counter = await pc.start()
+    counter.onClosed = (id) => closed.push(id)
+    counter.onUnseen = (id) => closed.push(`unseen ${id}`)
+    return counter
+  }
+  beforeEach(() => {
+    vi.useFakeTimers()
+    pc = new FakePc()
+    closed.length = 0
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('says once that a game has closed, and counts hours as before', async () => {
+    const counter = await start()
+    await counter.beforeLaunch(game('Copper'), true)
+    expect(counter.isWatching('xbox:Copper')).toBe(true)
+    await pass(SECOND)
+    const pid = pc.open('Copper.exe')
+    await pass(10 * MINUTE)
+    expect(closed).toEqual([])
+    pc.stop(pid)
+    await pass(MINUTE)
+    expect(closed).toEqual(['xbox:Copper'])
+    await pass(HOUR)
+    expect(closed).toHaveLength(1)
+    expect(counter.fill([game('Copper')])[0]!.playtimeMinutes).toBe(10)
+  })
+
+  it('works without counting: when the store gives the hours, or the user turned it off', async () => {
+    for (const own of [{ playtimeMinutes: 5 }, {}]) {
+      pc = new FakePc()
+      closed.length = 0
+      pc.on = 'playtimeMinutes' in own
+      const counter = await start()
+      await counter.beforeLaunch(game('Copper', own), true)
+      await pass(SECOND)
+      const pid = pc.open('Copper.exe')
+      await pass(10 * MINUTE)
+      pc.stop(pid)
+      await pass(MINUTE)
+      expect(closed).toEqual(['xbox:Copper'])
+      expect(pc.saved).toEqual(emptyPlaytime())
+      expect(counter.gameOpen).toBe(false)
+    }
+  })
+
+  it('goes on when counting is turned off or cleared during the game, and other games are let go', async () => {
+    const counter = await start()
+    await counter.beforeLaunch(game('Copper'), true)
+    await counter.beforeLaunch(game('Tin'))
+    const pids = [pc.open('Copper.exe'), pc.open('Tin.exe')]
+    await pass(5 * MINUTE)
+    pc.on = false
+    await pass(MINUTE)
+    expect(pc.saved.games.map(({ id }) => id)).toEqual(['xbox:Copper'])
+    await counter.clear()
+    pc.stop(...pids)
+    await pass(MINUTE)
+    expect(closed).toEqual(['xbox:Copper'])
+    expect(pc.saved).toEqual(emptyPlaytime())
+  })
+
+  it('goes on after a restart, whether the game is still open or not', async () => {
+    const first = await start()
+    await first.beforeLaunch(game('Copper'), true)
+    await first.beforeLaunch(game('Tin'), true)
+    const [copper, tin] = [pc.open('Copper.exe'), pc.open('Tin.exe')]
+    await pass(MINUTE)
+    await first.close()
+    pc.stop(copper)
+    const next = await PlaytimeCounter.open({ file: { load: async () => parsePlaytime(JSON.parse(JSON.stringify(pc.saved)))!, save: async () => undefined }, settings: () => ({}), programs: createProcessSource(pc.run), findFiles: pc.findFiles, now: () => Date.now(), steady: () => Date.now() })
+    next.onClosed = (id, at) => closed.push(`${id} ${Date.now() - at < 5 * MINUTE}`)
+    expect(next.isWatching('xbox:Copper')).toBe(true)
+    next.start()
+    await pass(0)
+    expect(closed).toEqual(['xbox:Copper true'])
+    pc.stop(tin)
+    await pass(MINUTE)
+    expect(closed).toEqual(['xbox:Copper true', 'xbox:Tin true'])
+  })
+
+  it('says so for a game that never starts, and at once for one that it cannot recognise', async () => {
+    const counter = await start()
+    await counter.beforeLaunch(game('Copper'), true)
+    await pass(6 * MINUTE)
+    expect(closed).toEqual(['xbox:Copper'])
+    await counter.beforeLaunch(game('Hidden'), true)
+    await pass(0)
+    expect(closed).toEqual(['xbox:Copper', 'unseen xbox:Hidden'])
+    const failed = await counter.beforeLaunch(game('Tin'), true)
+    await failed.cancel()
+    await pass(HOUR)
+    expect(closed).toHaveLength(2)
+  })
+
+  it('starts for a game that is already followed, and asks Windows no more often', async () => {
+    const counter = await start()
+    await counter.beforeLaunch(game('Copper'))
+    const pid = pc.open('Copper.exe')
+    await pass(MINUTE)
+    pc.asked = []
+    await pass(MINUTE)
+    const before = pc.asked.length
+    await counter.beforeLaunch(game('Copper'), true)
+    pc.asked = []
+    await pass(MINUTE)
+    expect(pc.asked).toHaveLength(before)
+    pc.stop(pid)
+    await pass(MINUTE)
+    expect(closed).toEqual(['xbox:Copper'])
+  })
+})
+
 it('refuses saved numbers of another shape', () => {
   const time = { ms: 5, lastPlayedAt: '2026-01-01T00:00:00.000Z' }
   expect(parsePlaytime({ times: { 'xbox:A': time }, games: [] })).toEqual({ times: { 'xbox:A': time }, games: [] })

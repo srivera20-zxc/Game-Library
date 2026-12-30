@@ -30,6 +30,7 @@ import {
   readWishChange
 } from './input'
 import { readDisc, readEmulatorChange, readEmulatorLink, readPickedChoice, readPickKind } from './emulators/input'
+import { readAutomationDraft, readAutomationId, readAutomationsChange, readRunAnswer, readSide } from './automations/input'
 import { readSourceFix } from './overlay/setup'
 import { readBackupIds, readExtras, readGames, readNote, readPart, readPlaceChoice, readSavesChange, readSavesLink, readTypedPath } from './saves/input'
 
@@ -152,6 +153,13 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
   handle('addForEmulators', async (token, choice) => library.addForEmulators(readModId(token), readPickedChoice(choice)))
   handle('changeEmulators', async (change) => library.changeEmulators(readEmulatorChange(change)))
   handle('openEmulatorLink', async (link) => library.openEmulatorLink(readEmulatorLink(link)))
+  handle('checkAutomations', async () => library.checkAutomations())
+  handle('pickAutomationFile', async () => library.pickAutomationFile())
+  handle('pickAutomationFolder', async () => library.pickAutomationFolder())
+  handle('saveAutomation', async (draft) => library.saveAutomation(readAutomationDraft(draft)))
+  handle('changeAutomations', async (change) => library.changeAutomations(readAutomationsChange(change)))
+  handle('testAutomation', async (id, side) => library.testAutomation(readAutomationId(id), readSide(side)))
+  handle('answerAutomation', async (answer) => library.answerAutomation(readRunAnswer(answer)))
   handle('findSaves', async (gameId) => library.findSaves(readGameId(gameId)))
   handle('playDisc', async (gameId, disc) => library.playDisc(readGameId(gameId), readDisc(disc)))
 
