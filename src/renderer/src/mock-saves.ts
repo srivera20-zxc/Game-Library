@@ -56,13 +56,13 @@ export function mockSaves(mode: string | null, get: () => LibrarySnapshot, updat
       add(d!, 30, { files: 9, bytes: 700 * KB })
       add(e!, 80, { files: 6, bytes: 24 * KB })
       installed.slice(7, 24).forEach((game, i) => { if ((i + 7) % 3 !== 0) add(game, 20 + i * 9, { bytes: (i + 1) * 210 * KB, files: i + 7 }) })
-      if (mode === 'many') for (const game of [a!, b!, d!]) for (let i = 1; i < 12; i++) add(game, 24 * i + 9, { bytes: (20 - i) * 90 * KB })
+      if (mode === 'many') for (const game of [a!, b!, d!]) for (let i = 1; i < 12; i++) add(game, 24 * i + 9, { bytes: (20 - i) * 10 * MB })
       if (shared[0]) add(shared[0], 50, { files: 2, bytes: 5 * MB })
       add({ id: 'gog:gone', title: 'Paper Lighthouse' }, 900, { files: 3, bytes: 40 * KB })
       for (const one of backups) if (one.files === undefined) delete one.files
     }
     return {
-      seen: mode !== 'first', on: mode !== 'off', keep: 10, limitGb: mode === 'over' ? 1 : 10, emulated: true, ignore: [...USUAL_IGNORE],
+      seen: mode !== 'first', on: mode !== 'off', keep: mode === 'many' ? 25 : 10, limitGb: mode === 'over' ? 1 : 10, emulated: true, ignore: [...USUAL_IGNORE],
       folder: { path: mode === 'cloud' ? 'D:\\OneDrive\\Game Library Saves' : mode === 'gone' ? 'E:\\Backups\\Game Library Saves' : `${HOME}\\Game Library Saves`, usual: mode !== 'cloud' && mode !== 'gone', standing: mode === 'gone' ? 'gone' : mode === 'first' ? 'new' : 'ready', freeBytes: 212 * 1024 * MB, ...(mode === 'cloud' && { cloud: 'OneDrive' }) },
       ...(mode === 'old' && { old: { path: `${HOME}\\Game Library Saves`, backups: 34 } }),
       games: [...shared, ...games], backups: mode === 'gone' ? [] : backups.sort((x, y) => y.at - x.at), bytes: 0, ...(mode === 'over' && { over: true as const }),
@@ -113,11 +113,12 @@ export function mockSaves(mode: string | null, get: () => LibrarySnapshot, updat
       if (change.do === 'seen') show({ seen: true })
       else if (change.do === 'on') show({ on: change.on, seen: true })
       else if (change.do === 'emulated') show({ emulated: change.on })
-      else if (change.do === 'keep') {
-        const going = new Set(surplusOf(state!.backups, { keep: change.to, limitGb: state!.limitGb }))
-        show({ keep: change.to, backups: state!.backups.filter((one) => !going.has(one)) })
+      else if (change.do === 'keep' || change.do === 'limit') {
+        const { keep, limitGb } = state!
+        const choice = change.do === 'keep' ? { keep: change.to, limitGb } : { keep, limitGb: change.to }
+        const going = new Set(surplusOf(state!.backups, choice))
+        show({ ...choice, backups: state!.backups.filter((one) => !going.has(one)) })
       }
-      else if (change.do === 'limit') show({ limitGb: change.to })
       else if (change.do === 'ignore') show({ ignore: change.patterns })
       else if (change.do === 'usualFolder') show({ folder: { ...state!.folder, path: `${HOME}\\Game Library Saves`, usual: true } })
       else if (change.do === 'game') patchGame(change.id, (game) => ({ ...game, on: change.on }))

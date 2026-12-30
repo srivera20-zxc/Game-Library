@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Backup, SaveGame, SavePlace, SavesState } from '../../shared/saves'
-import { ALL_BACKUPS, byDay, figuresOf, formatBytes, isEmpty, patternsOf, readKeep, rowsOf, showBackups, showRows, standingText, usableIds } from './saves'
+import { ALL_BACKUPS, byDay, figuresOf, formatBytes, isEmpty, lossOf, patternsOf, readKeep, rowsOf, showBackups, showRows, standingText, usableIds } from './saves'
 
 const NOW = new Date(2026, 11, 30, 15).getTime()
 const HOUR = 3_600_000
@@ -44,4 +44,16 @@ it('takes any whole number of backups to keep, up to a thousand', () => {
 it('reads the files to leave out, and shows small sizes', () => {
   expect(patternsOf(' *.tmp,*.bak\n*.tmp, ')).toEqual(['*.tmp', '*.bak'])
   expect([0, 200, 5000, 3 * 1024 ** 2].map(formatBytes)).toEqual(['Empty', '1 KB', '5 KB', '3 MB'])
+})
+
+it('counts what a lower space limit deletes', () => {
+  const GB = 1024 ** 3
+  const one = (id: string, gameId: string, more: Partial<Backup> = {}): Backup => ({ id, gameId, title: gameId, at: 0, kind: 'auto', files: 1, bytes: GB, ...more })
+  const now = { keep: 10, limitGb: 10, backups: [one('6', 'a'), one('5', 'b'), one('4', 'a'), one('3', 'b', { pinned: true }), one('2', 'b'), one('1', 'a')] }
+  expect(lossOf(now, { limitGb: 0 })).toMatchObject({ backups: 0, isOver: false })
+  expect(lossOf(now, { limitGb: 6 })).toMatchObject({ backups: 0, isOver: false })
+  expect(lossOf(now, { limitGb: 5 })).toEqual({ backups: 1, games: 1, bytesLeft: 5 * GB, isOver: false })
+  expect(lossOf(now, { limitGb: 4 })).toEqual({ backups: 2, games: 2, bytesLeft: 4 * GB, isOver: false })
+  // Only the newest of each game and the pinned one are left.
+  expect(lossOf(now, { limitGb: 2 })).toEqual({ backups: 3, games: 2, bytesLeft: 3 * GB, isOver: true })
 })

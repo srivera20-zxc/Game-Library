@@ -1,4 +1,4 @@
-import { isKeep, KIND_TEXT, SAVE_KINDS, standingOf, usedPlaces, type Backup, type SaveGame, type SaveKind, type SavePlace, type SavesState, type Standing } from '../../shared/saves'
+import { isKeep, KIND_TEXT, SAVE_KINDS, standingOf, surplusOf, usedPlaces, type Backup, type SaveGame, type SaveKind, type SavePlace, type SavesState, type Standing } from '../../shared/saves'
 import type { LibraryApi } from '../../shared/types'
 import { formatDate, formatDay, formatSize } from './format'
 import { compareNames } from './library'
@@ -146,6 +146,14 @@ export function byDay(backups: Backup[], now: number): [day: string, backups: Ba
 export function readKeep(text: string): number | undefined {
   const number = /^\d+$/.test(text.trim()) ? Number(text) : 0
   return number > 0 && isKeep(number) ? number : undefined
+}
+export interface Loss { backups: number; games: number; bytesLeft: number; isOver: boolean }
+/** What the app deletes at once with another choice, and whether what is left still takes more than the limit. */
+export function lossOf({ backups, keep, limitGb }: Pick<SavesState, 'backups' | 'keep' | 'limitGb'>, change: Partial<Pick<SavesState, 'keep' | 'limitGb'>>): Loss {
+  const choice = { keep, limitGb, ...change }
+  const going = new Set(surplusOf(backups, choice))
+  const bytesLeft = backups.reduce((sum, one) => sum + (going.has(one) ? 0 : one.bytes), 0)
+  return { backups: going.size, games: new Set([...going].map(({ gameId }) => gameId)).size, bytesLeft, isOver: choice.limitGb > 0 && bytesLeft > choice.limitGb * 1024 ** 3 }
 }
 export const patternsOf = (text: string): string[] => [...new Set(text.split(/[\n,]/).map((one) => one.trim()).filter(Boolean))]
 /** The games that Back up all takes. */
