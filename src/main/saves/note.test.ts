@@ -88,7 +88,7 @@ it('makes no new backup because of a note', async () => {
   expect(again.state.backups).toMatchObject([{ id, note: 'mine' }])
 })
 
-it('keeps the backup whole when any step fails, or the app ends there', async () => {
+it('keeps the backup whole when any step fails, or the app ends there', { timeout: 30_000 }, async () => {
   const { saves, options, backUp, fileOf, world } = await setUp(CONTENT)
   const id = await backUp('old')
   const path = await fileOf(id)

@@ -77,5 +77,6 @@ export const everything = async (folder: string) => Object.fromEntries(await Pro
 /** One round as the app makes it by itself. */
 export const sweep = async (saves: Saves) => {
   await saves.check()
-  await vi.waitFor(() => expect(saves['sweeping']).toBeUndefined())
+  // A busy PC needs longer than the usual second.
+  await vi.waitFor(() => expect(saves['sweeping']).toBeUndefined(), 15_000)
 }

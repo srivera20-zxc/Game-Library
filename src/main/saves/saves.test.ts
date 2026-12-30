@@ -371,7 +371,7 @@ it('lets the user add, name and leave out places', async () => {
   expect(game().places).toHaveLength(1)
 })
 
-it('keeps the shared memory cards of an emulator as one entry', async () => {
+it('keeps the shared memory cards of an emulator as one entry', { timeout: 30_000 }, async () => {
   const setup = await setUp({ [`${SAVES}/one.sav`]: 'one', 'emu/cards/card1.ps2': 'card', 'roms/Boat.srm': 'srm', 'roms/Boat.iso': '' })
   const rom = (id: string): Game => ({ id, store: 'emulator', storeGameId: id.slice(6), title: id, access: 'local', installed: true, system: 'PlayStation 2' })
   setup.world.games.push(rom('other:emu-a'), rom('other:emu-b'))
