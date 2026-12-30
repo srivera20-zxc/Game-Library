@@ -157,7 +157,10 @@ const LINKS: Record<StoreId, (game: Game, action: LinkAction, epicPage?: string)
     if (action === 'play') return isLocalProgram(launch?.exe) ? { ok: true, target: { kind: 'program', path: launch.exe } } : fail(`The program for ${title} is not known.`)
     if (action === 'openStorePage') return STEAM_APP_ID.test(launch?.steamAppId ?? '') ? link(`https://store.steampowered.com/app/${launch?.steamAppId}`) : fail(`${title} has no store page.`)
     return fail(`You added ${title} yourself, so no store can do this.`)
-  }
+  },
+
+  // Emulators.play starts it.
+  emulator: ({ title }) => fail(`${title} is a file of your own, so no store can do this.`)
 }
 
 /** The parts that touch Windows. Injected so tests never start anything. */
@@ -185,7 +188,8 @@ const LAUNCHER_NAME: Record<StoreId, string> = {
   ubisoft: 'Ubisoft Connect',
   ea: 'The EA app',
   battlenet: 'Battle.net',
-  other: 'The program'
+  other: 'The program',
+  emulator: 'The emulator'
 }
 
 export async function runAction(game: Game, action: GameAction, system: ActionSystem): Promise<Result> {

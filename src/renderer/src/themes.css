@@ -24,7 +24,7 @@
   --pad: #14171a; --pad-line: #9aa3ab; --pad-ink: #f4f6f7; --pad-on: #101315;
   --pad-green: #6cc644; --pad-red: #ff6455; --pad-blue: #55a5ff; --pad-yellow: #f8c42e; --pad-pink: #f48bc9;
   --store-steam: #338ced; --store-epic: #e76624; --store-xbox: #00a888; --store-gog: #d28e05;
-  --store-ubisoft: #e24d8b; --store-ea: #0aac23; --store-battlenet: #9887ef; --store-other: #eb6263;
+  --store-ubisoft: #e24d8b; --store-ea: #0aac23; --store-battlenet: #9887ef; --store-other: #eb6263; --store-emulator: #4fb3c4;
 }
 
 /* True black, so an OLED screen turns those pixels off. Crisp edges and a cyan accent. */
@@ -48,7 +48,7 @@
   --pad: #14171a; --pad-line: #9aa3ab; --pad-ink: #f4f6f7; --pad-on: #101315;
   --pad-green: #6cc644; --pad-red: #ff6455; --pad-blue: #55a5ff; --pad-yellow: #f8c42e; --pad-pink: #f48bc9;
   --store-steam: #338ced; --store-epic: #e76624; --store-xbox: #00a888; --store-gog: #d28e05;
-  --store-ubisoft: #e24d8b; --store-ea: #0aac23; --store-battlenet: #9887ef; --store-other: #eb6263;
+  --store-ubisoft: #e24d8b; --store-ea: #0aac23; --store-battlenet: #9887ef; --store-other: #eb6263; --store-emulator: #4fb3c4;
 }
 
 /* Deep navy with a clear sky-blue accent. */
@@ -72,7 +72,7 @@
   --pad: #14171a; --pad-line: #9aa3ab; --pad-ink: #f4f6f7; --pad-on: #101315;
   --pad-green: #6cc644; --pad-red: #ff6455; --pad-blue: #55a5ff; --pad-yellow: #f8c42e; --pad-pink: #f48bc9;
   --store-steam: #338ced; --store-epic: #e76624; --store-xbox: #00a888; --store-gog: #d28e05;
-  --store-ubisoft: #e24d8b; --store-ea: #0aac23; --store-battlenet: #9887ef; --store-other: #eb6263;
+  --store-ubisoft: #e24d8b; --store-ea: #0aac23; --store-battlenet: #9887ef; --store-other: #eb6263; --store-emulator: #4fb3c4;
 }
 
 /* Dark aubergine with an orchid accent. */
@@ -96,7 +96,7 @@
   --pad: #14171a; --pad-line: #9aa3ab; --pad-ink: #f4f6f7; --pad-on: #101315;
   --pad-green: #6cc644; --pad-red: #ff6455; --pad-blue: #55a5ff; --pad-yellow: #f8c42e; --pad-pink: #f48bc9;
   --store-steam: #338ced; --store-epic: #e76624; --store-xbox: #00a888; --store-gog: #d28e05;
-  --store-ubisoft: #e24d8b; --store-ea: #0aac23; --store-battlenet: #9887ef; --store-other: #eb6263;
+  --store-ubisoft: #e24d8b; --store-ea: #0aac23; --store-battlenet: #9887ef; --store-other: #eb6263; --store-emulator: #4fb3c4;
 }
 
 /* Warm brown, like a room lit by a fire, with an amber accent. */
@@ -120,7 +120,7 @@
   --pad: #14171a; --pad-line: #9aa3ab; --pad-ink: #f4f6f7; --pad-on: #101315;
   --pad-green: #6cc644; --pad-red: #ff6455; --pad-blue: #55a5ff; --pad-yellow: #f8c42e; --pad-pink: #f48bc9;
   --store-steam: #338ced; --store-epic: #e76624; --store-xbox: #00a888; --store-gog: #d28e05;
-  --store-ubisoft: #e24d8b; --store-ea: #0aac23; --store-battlenet: #9887ef; --store-other: #eb6263;
+  --store-ubisoft: #e24d8b; --store-ea: #0aac23; --store-battlenet: #9887ef; --store-other: #eb6263; --store-emulator: #4fb3c4;
 }
 
 /* White with cool grey panels. Raised controls are darker here, and what floats is white. */
@@ -144,7 +144,7 @@
   --pad: #14171a; --pad-line: #59636e; --pad-ink: #f4f6f7; --pad-on: #101315;
   --pad-green: #6cc644; --pad-red: #ff6455; --pad-blue: #55a5ff; --pad-yellow: #f8c42e; --pad-pink: #f48bc9;
   --store-steam: #257de0; --store-epic: #f47230; --store-xbox: #00b894; --store-gog: #f2a600;
-  --store-ubisoft: #ee7fac; --store-ea: #008a17; --store-battlenet: #6a4ce2; --store-other: #ec4647;
+  --store-ubisoft: #ee7fac; --store-ea: #008a17; --store-battlenet: #6a4ce2; --store-other: #ec4647; --store-emulator: #2b8fa3;
 }
 
 /* Accents to choose instead of the theme's own. A light page needs darker ones. */

@@ -28,8 +28,8 @@ export function haveGames({ games, userData, settings }: Pick<LibrarySnapshot, '
   const keysOf = ({ title, store, storeGameId, launch }: Game) => [titleKey(title), store === 'steam' ? `steam:${storeGameId}` : launch?.steamAppId ? `steam:${launch.steamAppId}` : '']
   for (const game of games) {
     const have = game.access === 'gamepass' ? 'gamepass' : 'owned'
-    // A test version or a soundtrack is not the game.
-    if ((have === 'gamepass' && settings.gamePassCatalogue === false) || isExtra(game, userData[game.id])) continue
+    // A test version or a soundtrack is not the game, and one for a console is not the one in a store.
+    if (game.store === 'emulator' || (have === 'gamepass' && settings.gamePassCatalogue === false) || isExtra(game, userData[game.id])) continue
     for (const key of keysOf(game)) if (key && known.get(key) !== 'owned') known.set(key, have)
   }
   return ({ title, steamAppId }) => {

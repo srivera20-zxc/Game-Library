@@ -13,6 +13,7 @@ import './overlay.css'
 import './deals.css'
 import './storage.css'
 import './mods.css'
+import './emulators.css'
 import './overlay-editor.css'
 
 async function findApi(): Promise<LibraryApi | undefined> {

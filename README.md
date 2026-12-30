@@ -4,7 +4,7 @@
 
 The button always gets the newest version, for Windows 10 and 11. Open the downloaded file and the app installs itself. If Windows says **Windows protected your PC**, that is because the installer is not code-signed: choose **More info**, then **Run anyway**.
 
-A Windows app that shows your Steam, Epic, PC Game Pass, GOG, Ubisoft, EA and Battle.net games in one list. You can search, filter and sort them, mark favourites and finished games, and group them in collections that fill themselves by rules. Filters and rules include single-player, co-op, indie and about how long a game takes, to help you choose what to play next. A page of its own shows deals, free games and prices over many stores, with a wishlist. Another shows how full your drives are, which games take the space, and what you could remove. A third adds mods to games and takes them out again. Play, install and uninstall open the store's own app, which does the work. Play can also turn on HDR first, for the games you choose.
+A Windows app that shows your Steam, Epic, PC Game Pass, GOG, Ubisoft, EA and Battle.net games in one list. You can search, filter and sort them, mark favourites and finished games, and group them in collections that fill themselves by rules. Filters and rules include single-player, co-op, indie and about how long a game takes, to help you choose what to play next. A page of its own shows deals, free games and prices over many stores, with a wishlist. Another shows how full your drives are, which games take the space, and what you could remove. A third adds mods to games and takes them out again. A fourth adds your own games for consoles, which emulators on your PC play. Play, install and uninstall open the store's own app, which does the work. Play can also turn on HDR first, for the games you choose.
 
 ## Run, test and build
 
@@ -79,10 +79,12 @@ Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm st
 | `deals.json` | Answers about prices from the last week, with what you searched for |
 | `storage-sizes.json` | How large game folders are that their store gives no size for |
 | `mods.json`, `mods` | The mods you added, a copy of each file of a game that a mod replaced, and what is in which game. Turn all mods off before you delete these |
+| `emulators.json` | Your emulators and game folders, the games found there, and what you chose for them |
+| `emulators` | Games that the app unpacked, and lists of discs. An emulator can put saves next to an unpacked game, so look inside before you delete it |
 | `window.json` | Window position |
 | `hdr.json` | Which display to turn HDR off on, while the app has it turned on |
 
-To move to another PC, copy `user-data.json`, `settings.json`, `playtime.json`, `added-games.json` and `wishlist.json`. The Steam key and the sign-ins cannot be decrypted there, so add them again.
+To move to another PC, copy `user-data.json`, `settings.json`, `playtime.json`, `added-games.json`, `emulators.json` and `wishlist.json`. The Steam key and the sign-ins cannot be decrypted there, so add them again.
 
 ## Where the games come from
 
@@ -90,6 +92,7 @@ To move to another PC, copy `user-data.json`, `settings.json`, `playtime.json`, 
 - **Epic.** Epic has no official way to read a library. The app reads the list that the Epic Games Launcher keeps on this PC, for the account that used the launcher last. It does not sign in to Epic or read the launcher's sign-in files. Open the launcher to update the list.
 - **PC Game Pass.** The app shows the public PC Game Pass catalogue for your region, and Xbox games installed on this PC. It does not sign in to Microsoft.
 - **GOG, Ubisoft, EA and Battle.net.** Installed games show by themselves. **Connect** in Settings adds the ones that are not installed.
+- **Emulators.** Your own games for consoles, from folders that you choose. See [Emulators](#emulators).
 - **EA games bought on Epic.** They show as Epic games and start through Epic, which tells the EA app who you are. Epic's own list says which games these are. Games that Steam, Epic or another store installed are never listed twice.
 
 Each store has a switch in Settings. Off hides its games, and the app stops asking that store for anything. Nothing is deleted.
@@ -222,6 +225,35 @@ The **Mods** tab lists the installed games and says which have mods. **Mods** in
 **Nexus Mods** opens a search for the game in your browser. The app does not download from there.
 
 The idea comes from [GameIndex](https://github.com/atxoxx/GameIndex) here too, and the code is our own.
+
+## Emulators
+
+The **Emulators** tab puts your own games for consoles into the library and starts them in the emulators that you have. The app contains no games, system files or emulators, does not download any, and does not say where to get them. Use your own copies.
+
+**Emulators.** The app looks for 36 well-known emulators in Windows' list of installed programs, in the usual folders, and one or two folders deep in places such as `Emulators` on each drive. It never searches a whole drive. **Add emulator** takes any other program. For each one you can change the name, the systems it plays, the arguments, full screen and notes, and choose its folders for system files and saves. RetroArch plays the systems that it has a core for.
+
+**Folders.** Choose a folder and the system its games are for. **Several systems** sorts them by the names of the folders inside and by types of files that only one system has. The app tidies the names, puts the discs of one game together, and leaves out what is not a game, or what it is not sure about. It looks again when something in the folder changes, or only when you ask. Looking waits while a game is open. The app only reads these files. It never changes, moves, renames or deletes them, and does not follow links that lead out of the folder.
+
+**In the library.** The games show with the name of their console. Filters, collections, favourites, HDR, playtime, **Now running** and **Close game** work as for other games. The switch under Stores in Settings hides them all. **Leave out** hides single ones. When a drive is not connected, its games show as not installed and keep everything.
+
+**Play** starts the emulator with the file. You choose the emulator for a system, and for a single game. Arguments go to the program one by one and never through a command line, so a file name cannot turn into an option. `%GAME%` stands for the file, `%FOLDER%` for its folder, `%NAME%` for its name without the ending, and `%CORE%` for the RetroArch core.
+
+- A game with several discs starts with all of them where the emulator takes a list, and otherwise with the first. You can also start another disc.
+- An emulator that cannot open `.zip` or `.7z` gets the unpacked game. The app keeps the last five in its own folder, and never deletes files there that it did not unpack, such as saves.
+- One program plays many games, so the app remembers which game it started in which process. A game that you open in the emulator yourself is not counted.
+- FinalBurn Neo finds games only in the folders that are set in FinalBurn Neo itself.
+
+**Check** lists what keeps games from starting: an emulator or a folder that is gone, a system without an emulator, a system file that is missing, an empty file. For system files the app looks at the names in the folder where the emulator looks, and for some at a checksum. It only says what is there. **Compare files** finds games that are there twice.
+
+**Covers and details.** Without a cover, a game has a coloured one with its title. **Fill in** takes the cover and details from a game in your library with exactly the same title. You can also type them, with the address of a picture on the web. For these games the app sends nothing to anyone, neither titles nor systems. A cover loads from the address that it has.
+
+**Saves.** The details of a game list its saves, and open them in Explorer. The app does not copy or change them.
+
+**Export setup** writes your emulators, folders and choices to a file, and **Import setup** reads one. The file holds no games, but it says where your folders are.
+
+Version 0.11.0 and older ignore these games and keep what you chose for them. They cannot read a collection with a rule for the store Emulators.
+
+The list of systems, types of files, program names and system files comes in part from [GameIndex](https://github.com/atxoxx/GameIndex), under the MIT licence. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Playing a game
 

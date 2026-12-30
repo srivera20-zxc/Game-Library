@@ -9,6 +9,8 @@ import { steamIdFromActiveUser } from './auth/steam'
 import { Deals } from './deals/deals'
 import { Services } from './deals/service'
 import { DlssManager } from './dlss-manager'
+import { Emulators } from './emulators/emulators'
+import { findDrives, findEmulators, usualPlaces } from './emulators/finder'
 import { describeError } from './errors'
 import { FocusMode } from './focus'
 import { Shortcuts } from './shortcuts'
@@ -16,6 +18,7 @@ import { coverMonitor, focusScreen } from './focus-screen'
 import { closeGame, sendClose } from './close-game'
 import { HdrController } from './hdr/controller'
 import { openHelper } from './hdr/helper'
+import { findGameFiles } from './hdr/game-files'
 import { createProcessSource } from './hdr/processes'
 import { electronScreen } from './hdr/screen'
 import { registerIpc } from './ipc'
@@ -135,6 +138,18 @@ async function choose(options: Electron.OpenDialogOptions): Promise<string | und
   return canceled ? undefined : filePaths[0]
 }
 
+async function chooseNewFile(options: Electron.SaveDialogOptions): Promise<string | undefined> {
+  const parent = mainWindow()
+  const { canceled, filePath } = await (parent ? dialog.showSaveDialog(parent, options) : dialog.showSaveDialog(options))
+  return canceled || !filePath ? undefined : filePath
+}
+
+async function confirm(message: string, detail: string): Promise<boolean> {
+  const parent = mainWindow()
+  const options: Electron.MessageBoxOptions = { type: 'question', title: 'Game Library', message, detail, buttons: ['Import', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true }
+  return (await (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options))).response === 0
+}
+
 const chooseProgram = (): Promise<string | undefined> => choose({ title: 'Choose the game', buttonLabel: 'Choose', properties: ['openFile'], filters: [{ name: 'Programs and shortcuts', extensions: ['exe', 'lnk'] }] })
 
 function showTray(library: AppLibrary, overlay: Overlay, toggleFocus: () => void, open: () => void): void {
@@ -182,11 +197,34 @@ async function start(): Promise<void> {
     // One question about the running programs serves both.
     processes: createProcessSource(undefined, (list, full) => playtime.hear(list, full))
   })
-  const running = new RunningGames({ games: () => library.games, onChange: () => library.refresh() })
+  const configurations = [{ name: 'Emulators and choices', extensions: ['json'] }]
+  const emulators = await Emulators.open({
+    file: store.emulators,
+    folder: join(directory, 'emulators'),
+    homes: { home: app.getPath('home'), documents: app.getPath('documents'), roaming: app.getPath('appData'), local: process.env.LOCALAPPDATA ?? join(app.getPath('home'), 'AppData', 'Local') },
+    find: async (rest) => {
+      const places = usualPlaces(process.env, await findDrives())
+      return findEmulators({ run: realSystem.run, places: () => places, gameFolders: () => library.installedFolders, rest })
+    },
+    gameOpen: () => gameOpen(),
+    isOn: () => library.currentSettings.emulators !== false,
+    library: () => library.games,
+    chooseProgram: () => choose({ title: 'Choose an emulator', buttonLabel: 'Choose', properties: ['openFile', 'dontAddToRecent'], filters: [{ name: 'Programs', extensions: ['exe', 'lnk'] }] }),
+    chooseFolder: (title) => choose({ title, buttonLabel: 'Choose', properties: ['openDirectory', 'dontAddToRecent'] }),
+    chooseGame: () => choose({ title: 'Choose a game', buttonLabel: 'Choose', properties: ['openFile', 'dontAddToRecent'] }),
+    chooseExport: () => chooseNewFile({ title: 'Export emulators and choices', defaultPath: 'game-library-emulators.json', filters: configurations }),
+    chooseImport: () => choose({ title: 'Import emulators and choices', buttonLabel: 'Import', properties: ['openFile', 'dontAddToRecent'], filters: configurations }),
+    confirm,
+    openFolder: windowsSystem.openFolder,
+    showFile: (path) => shell.showItemInFolder(path),
+    openUri: windowsSystem.openUri,
+    onChange: () => library?.refresh()
+  })
+  const running = new RunningGames({ games: () => library.games, onChange: () => library.refresh(), emulated: emulators })
   const shortcuts = new Shortcuts(globalShortcut, watchKeys(native))
   const overlayGames = await OverlayGames.open({
     file: store.overlayGames,
-    gameOf: (path) => gameOf(library.games, path),
+    gameOf: (path, pid) => emulators.programOf(pid) ?? gameOf(library.games, path),
     profile: changeProfile(native, () => mainWindow()?.getNativeWindowHandle()),
     openFolder: windowsSystem.openFolder,
     onChange: () => library.refresh()
@@ -201,7 +239,7 @@ async function start(): Promise<void> {
     // Two copies with one name would keep ending each other's recording.
     sources: openSources({ folder: native, session: app.isPackaged ? 'GameLibraryOverlay' : 'GameLibraryOverlayDev' })
   })
-  const focus = new FocusMode({ watch: watchFront(native), screen: focusScreen, cover: coverMonitor, shortcuts, onToggle: () => toggleFocus() })
+  const focus = new FocusMode({ watch: watchFront(native), screen: focusScreen, cover: coverMonitor, shortcuts, onToggle: () => toggleFocus(), emulated: (pid) => emulators.gameOf(pid) })
   const toggleFocus = (): void => void library.updateSettings({ focusMode: library.currentSettings.focusMode !== true })
   const added = await AddedGames.open({ file: store.added, choose: chooseProgram })
   void added.learnDates().catch(() => undefined)
@@ -228,7 +266,8 @@ async function start(): Promise<void> {
   })
   const gameOpen = async (): Promise<boolean> => playtime.gameOpen || library.isGameOpen()
   const mods = await Mods.open({
-    games: () => library.games,
+    // The folder of an emulated game holds other games too.
+    games: () => library.games.filter(({ store }) => store !== 'emulator'),
     folder: join(directory, 'mods'),
     file: store.mods,
     gameOpen,
@@ -276,7 +315,7 @@ async function start(): Promise<void> {
     hdr,
     playtime,
     running,
-    closeGame: (game, force) => closeGame(game, force, { openHelper: () => openHelper(native), send: sendClose(native) }),
+    closeGame: (game, force) => closeGame(game, force, { openHelper: () => openHelper(native), send: sendClose(native), findFiles: async (one) => (game.store === 'emulator' ? emulators.filesOf(game.id) : findGameFiles(one)) }),
     pads,
     overlay,
     overlayGames,
@@ -284,6 +323,7 @@ async function start(): Promise<void> {
     deals,
     storage,
     mods,
+    emulators,
     // This app shows itself no black.
     listOpenApps: async () => (await listApps(native)).filter(({ file }) => file !== basename(process.execPath).toLowerCase()),
     overlaySetup: new OverlaySetup({ run: realSystem.run, start: windowsSystem.openFolder, open: windowsSystem.openUri }),
@@ -316,6 +356,7 @@ async function start(): Promise<void> {
   playtime.start()
   deals.start()
   void mods.start()
+  void emulators.start().catch(() => undefined)
   if (updater) {
     updater.onChange = () => library.refresh()
     updater.start()

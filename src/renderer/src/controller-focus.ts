@@ -2,7 +2,7 @@ import { closest, keyOf, nearest, type Box, type Direction, type Hint, type PadB
 
 /** Moves the focus for a controller, and does what its buttons do. Uses the keys that the app already has wherever there are some. */
 
-const CONTROLS = 'button, input, select, summary, a[href], [tabindex="0"], [data-number]'
+const CONTROLS = 'button, input, select, textarea, summary, a[href], [tabindex="0"], [data-number]'
 const DOTS = '.nav-collection .menu-anchor button'
 /** A controller can do nothing with these, or has a button of its own for them. */
 const SKIP = `:disabled, [type="color"], [type="file"], .ov-grip, .favourite, .nav-version, ${DOTS}`

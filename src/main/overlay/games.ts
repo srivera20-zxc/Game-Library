@@ -54,11 +54,12 @@ type LibraryGame = Pick<Game, 'id' | 'title' | 'installed' | 'installPath' | 'la
 const plain = (path: string): string => win32.normalize(path).toLowerCase()
 
 /** The game in the library that this program belongs to. */
-export function gameOf(games: readonly LibraryGame[], path: string): LibraryGame | undefined {
+export function gameOf(games: readonly (LibraryGame & { store?: string })[], path: string): LibraryGame | undefined {
   const file = plain(path)
   const isIn = (folder: string): boolean => !isShared(folder) && file.startsWith(`${plain(folder).replace(/\\+$/, '')}\\`)
   return games.find(({ launch }) => launch?.exe && plain(launch.exe) === file)
-    ?? games.filter(({ installed, installPath }) => installed && installPath && isIn(installPath)).sort((a, b) => b.installPath!.length - a.installPath!.length)[0]
+    // The folder with games of an emulator can hold other programs too.
+    ?? games.filter(({ store, installed, installPath }) => installed && store !== 'emulator' && installPath && isIn(installPath)).sort((a, b) => b.installPath!.length - a.installPath!.length)[0]
 }
 
 /** One program that RivaTuner is in, or that is not yet or never. */
@@ -89,7 +90,7 @@ export interface Scene {
 
 export interface OverlayGamesOptions {
   file: { load(): Promise<GameRecords>; save(records: GameRecords): Promise<void> }
-  gameOf(path: string): LibraryGame | undefined
+  gameOf(path: string, pid: number): LibraryGame | undefined
   /** Changes RivaTuner's settings for one game, after Windows has asked the user. */
   profile(question: ProfileQuestion): Promise<ProfileAnswer>
   openFolder(path: string): Promise<void>
@@ -141,7 +142,7 @@ export class OverlayGames {
       if (!isProgram(program) || NOT_GAMES.test(program)) return []
       const api = (flags ?? 0) & 0xffff
       const old = this.apps.find((app) => app.pid === pid && app.program === program)
-      return [{ pid, program, game: old?.game ?? this.options.gameOf(path), api, is64: ((flags ?? 0) & BITS_64) !== 0, ...(old?.api === api && { drawsSince: old.drawsSince, doubtful: old.doubtful }) }]
+      return [{ pid, program, game: old?.game ?? this.options.gameOf(path, pid), api, is64: ((flags ?? 0) & BITS_64) !== 0, ...(old?.api === api && { drawsSince: old.drawsSince, doubtful: old.doubtful }) }]
     })
   }
 

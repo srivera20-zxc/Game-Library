@@ -21,8 +21,8 @@ export async function closeGame(game: Game, force: boolean, { openHelper, send, 
   const helper = openHelper()
   try {
     const files = await findFiles(game)
-    if (files.folders.length === 0 && !files.package) return { ok: false, error: `The app cannot tell which program ${game.title} is. Close it in the game itself.` }
-    const open = async (): Promise<number[]> => (await helper.processes()).filter((one) => one.path !== undefined && belongsTo(files, one)).map(({ pid }) => pid)
+    if (files.folders.length === 0 && !files.package && !files.pid) return { ok: false, error: `The app cannot tell which program ${game.title} is. Close it in the game itself.` }
+    const open = async (): Promise<number[]> => (await helper.processes()).filter((one) => (one.path !== undefined || files.pid !== undefined) && belongsTo(files, one)).map(({ pid }) => pid)
     const pids = await open()
     if (pids.length === 0) return { ok: true }
     const asked = await send(force ? 'end' : 'ask', pids)

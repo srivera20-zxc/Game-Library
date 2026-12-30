@@ -1,0 +1,111 @@
+/* The Emulators page. Its frame is that of the Mods page. */
+.emulators .settings-head { min-height: 34px; margin-bottom: var(--space-3); }
+.emu-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 34px; }
+.emu-bar .segmented button > span { display: inline-flex; align-items: center; gap: 6px; }
+.emu-bar .icon-button { width: 34px; height: 34px; }
+.emulators section > h2, .emulators .mod-head { margin-bottom: var(--space-2); }
+.emulators section > h2 + .mod-hint { margin-top: 0; }
+.emulators .icon.up { rotate: 180deg; }
+.emulators .mod-block .button { flex: none; }
+.emulators :is(.mod-list, .mod-block, .emu-copies, .emu-plays) .button:not(.primary) { background: var(--hover); }
+.emulators :is(.mod-list, .mod-block, .emu-copies) .button:not(.primary):hover:enabled { background: var(--pressed); }
+.emulators .button:disabled { opacity: 0.45; }
+
+.emu-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--space-2); }
+.emu-card { position: relative; display: flex; border-radius: 12px; background: var(--surface); }
+.emu-card:hover { background: var(--raised); }
+.emu-open { display: grid; flex: 1; gap: var(--space-1); min-width: 0; padding: var(--space-3) 44px var(--space-3) var(--space-4); border-radius: 12px; text-align: left; }
+.emu-open:hover .deal-title { color: var(--accent); }
+.emu-card .menu-anchor { position: absolute; top: var(--space-2); right: var(--space-2); }
+.emu-name { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
+.emu-name .deal-title { overflow: hidden; font-size: var(--large); text-overflow: ellipsis; white-space: nowrap; }
+.emu-name .muted { flex: none; font-size: var(--small); }
+.emu-line { display: flex; justify-content: space-between; gap: var(--space-3); overflow: hidden; font-size: var(--small); text-overflow: ellipsis; white-space: nowrap; }
+.emu-line.muted { display: block; }
+.emu-standing, .emu-warn, .emu-none { display: inline-flex; align-items: center; gap: var(--space-1); }
+:is(.emu-standing, .emu-warn, .emu-none) .icon { width: 16px; height: 16px; flex: none; color: var(--warn); }
+[data-standing='ready'] .emu-standing .icon { color: var(--good); }
+
+.emu-plays { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--space-1) var(--space-2); }
+.emu-plays li { display: flex; align-items: center; gap: var(--space-3); min-height: 56px; padding: var(--space-1) var(--space-3) var(--space-1) var(--space-4); border-radius: 10px; background: var(--surface); }
+.emu-plays .link { justify-self: start; }
+.emu-plays select { max-width: 150px; border-color: transparent; background: var(--hover); }
+.emu-plays li > .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.emu-fold { display: flex; align-items: center; gap: var(--space-2); min-height: 34px; padding-right: var(--space-2); border-radius: var(--radius); font-size: var(--large); font-weight: 600; }
+.emu-fold:hover { color: var(--accent); }
+.emu-fold .muted { font-weight: 400; }
+.emu-hint { font-size: var(--small); }
+.emu-fold + .emu-hint { margin-bottom: var(--space-2); font-size: var(--body); }
+.emu-known { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.emu-known li { min-height: 52px; }
+.emu-known .mod-words > .muted { padding: 0; }
+
+.emu-row-icon { width: 20px; height: 20px; flex: none; color: var(--muted); }
+.emu-warn { color: var(--text); }
+.emu-first { display: grid; justify-items: center; gap: var(--space-3); width: 100%; max-width: 860px; margin: auto; text-align: center; }
+.emu-first-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 18px; background: var(--raised); }
+.emu-first-icon .icon { width: 34px; height: 34px; color: var(--accent); }
+.emulators .emu-first h2 { margin: 0; font-size: var(--title); }
+.emu-first > p { color: var(--muted); }
+.emu-first ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--space-2); width: 100%; margin: var(--space-3) 0 0; padding: 0; counter-reset: step; list-style: none; text-align: left; }
+.emu-first li { display: grid; align-content: start; gap: var(--space-1); padding: var(--space-4); border-radius: 12px; background: var(--surface); counter-increment: step; }
+.emu-first li::before { content: counter(step); display: grid; place-items: center; width: 24px; height: 24px; margin-bottom: var(--space-1); border-radius: 50%; background: var(--raised); color: var(--accent); font-weight: 600; }
+.emu-first li span { color: var(--muted); }
+
+.emu-filters { display: flex; align-items: center; gap: var(--space-2); padding-left: var(--space-3); }
+.emu-filters select { min-width: 0; max-width: 170px; border-color: transparent; background: var(--raised); }
+.emu-filters > :is(.muted, .button) { flex: none; }
+.emu-filters select:hover { background: var(--hover); }
+.emu-games li[data-chosen] { background: var(--raised); box-shadow: inset 3px 0 0 var(--accent); }
+.emu-games .game-name { flex: 1; min-height: 44px; }
+.emu-games .deal-title { display: flex; align-items: center; gap: var(--space-1); }
+.emu-star { width: 14px !important; height: 14px !important; color: var(--accent); }
+.emu-star path { fill: currentColor; }
+.emu-player { flex: none; width: 120px; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.emu-games .button { min-width: 86px; }
+.emu-chosen select { max-width: 180px; }
+
+.emu-problems { display: grid; gap: var(--space-2); }
+.emu-problems h3 { font-size: var(--body); }
+.emu-problems li { padding: var(--space-3) var(--space-4); }
+.emu-problems p { color: var(--muted); overflow-wrap: anywhere; }
+.emu-problems [data-mild] > .icon { color: var(--muted); }
+.emu-fine { display: flex; align-items: center; gap: var(--space-3); min-height: 60px; padding: var(--space-3) var(--space-4); border-radius: 12px; background: var(--surface); }
+.emu-fine .icon { width: 22px; height: 22px; flex: none; color: var(--good); }
+.emu-twice { margin-bottom: var(--space-2); }
+.emu-copies { display: grid; gap: var(--space-2); }
+.emu-copies > li { padding: var(--space-3) var(--space-4); border-radius: 12px; background: var(--surface); }
+.emu-copies ul li { display: flex; align-items: center; gap: var(--space-3); min-height: 48px; }
+.emu-copies [data-off] .deal-title { color: var(--muted); }
+
+/* Its dialogs. */
+.emu-form { display: grid; gap: var(--space-4); }
+.emu-form h3 { margin: 0; font-size: var(--body); }
+.emu-form .deal-title { margin: 0; padding: 0; }
+.emu-form section { display: grid; gap: var(--space-2); }
+.emu-form input:not([type='checkbox']), .emu-form select { width: 100%; }
+.emu-form > .segmented { justify-self: start; }
+.emu-form .check { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.emu-form .check .muted { font-size: var(--small); }
+.emu-systems, .emu-insert { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.emu-insert { margin-top: var(--space-2); }
+.dialog .emu-command { margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--raised); color: var(--text); font-family: Consolas, monospace; font-size: var(--small); overflow-wrap: anywhere; }
+.dialog .emu-command.wrong { color: var(--danger); font-family: inherit; }
+.emu-place { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--raised); }
+.emu-place > div { flex: 1; min-width: 0; }
+.emu-place p { overflow: hidden; font-size: var(--small); text-overflow: ellipsis; white-space: nowrap; }
+.emu-place .button, .emu-saves .button { flex: none; background: var(--hover); }
+.emu-place .button:hover:enabled, .emu-saves .button:hover:enabled { background: var(--pressed); }
+.emu-needs { padding: 0 var(--space-3); }
+.emu-saves li, .emu-own li { min-height: 52px; background: var(--raised); }
+.emu-fill { display: flex; align-items: center; gap: var(--space-4); }
+.emu-fill p { flex: 1; }
+.emu-fill .button { flex: none; }
+.emu-words { display: grid; grid-template-columns: 130px 1fr; gap: var(--space-4); align-items: start; }
+.emu-words .cover { width: 130px; border-radius: 8px; }
+.emu-facts { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: 0; }
+.emu-facts dt { color: var(--muted); font-size: var(--small); }
+.emu-facts dd { margin: 0; }
+.emu-notes { display: block; white-space: pre-line; }
+.emu-store { cursor: default; }
+.emu-store > .icon { width: 14px; height: 14px; flex: none; }

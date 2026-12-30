@@ -37,6 +37,8 @@ export interface FocusOptions {
   /** The user pressed the shortcut. */
   onToggle(): void
   findFiles?(game: Game): Promise<GameFiles>
+  /** The game that an emulator was started with. */
+  emulated?(pid: number): string | undefined
 }
 
 /** How often it looks at the cursor, and only while a game is in front. */
@@ -163,7 +165,7 @@ export class FocusMode {
 
   private async look(): Promise<void> {
     const { front, program } = this
-    const isGame = !!front?.full && program?.pid === front.pid && (await this.isGame(program.path))
+    const isGame = !!front?.full && program?.pid === front.pid && (await this.isOpenGame(program))
     // Something else can have come to the front during the question.
     if (front !== this.front) return
     if (!isGame) {
@@ -226,6 +228,12 @@ export class FocusMode {
     this.windows = []
     for (const { cover } of this.covers.values()) cover.remove(this.fades && !this.closed)
     this.covers.clear()
+  }
+
+  /** An emulator runs many games, so for one that this app started it knows which. */
+  private isOpenGame({ pid, path }: { pid: number; path: string }): boolean | Promise<boolean> {
+    const id = this.options.emulated?.(pid)
+    return id === undefined ? this.isGame(path) : this.games.some((game) => game.id === id)
   }
 
   private isGame(path: string): Promise<boolean> {

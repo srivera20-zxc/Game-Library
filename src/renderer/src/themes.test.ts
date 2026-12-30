@@ -119,13 +119,13 @@ it('has all accents for dark and light', () => {
 describe('the rest of the app', () => {
   it('takes every colour from the themes', () => {
     const components = readdirSync(join(import.meta.dirname, 'components')).filter((file) => file.endsWith('.tsx')).map((file) => `components/${file}`)
-    for (const file of ['styles.css', 'shine.css', 'deals.css', 'storage.css', 'mods.css', 'App.tsx', ...components]) {
+    for (const file of ['styles.css', 'shine.css', 'deals.css', 'storage.css', 'mods.css', 'emulators.css', 'App.tsx', ...components]) {
       const fixed = withoutComments(read(file)).match(/#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\((?!var\(--hue)[^)]*\)/gi)
       expect(fixed, file).toBeNull()
     }
   })
   it('uses only variables that exist', () => {
-    const css = read('styles.css') + read('shine.css') + read('deals.css') + read('storage.css') + read('mods.css')
+    const css = read('styles.css') + read('shine.css') + read('deals.css') + read('storage.css') + read('mods.css') + read('emulators.css')
     const known = new Set([...Object.keys(blocks.get(':root')!), ...[...css.matchAll(/^ {2}(--[\w-]+):/gm)].map(([, name]) => name!), '--hue', '--room', '--x', '--y'])
     const used = new Set([...css.matchAll(/var\((--[\w-]+)/g)].map(([, name]) => name!))
     expect([...used].filter((name) => !known.has(name))).toEqual([])

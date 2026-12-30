@@ -4,6 +4,7 @@ import { open, type FileHandle } from 'node:fs/promises'
 export interface ExeInfo {
   product?: string
   description?: string
+  version?: string
 }
 
 const VERSION_RESOURCE = 16
@@ -16,7 +17,7 @@ export async function readExeInfo(path: string): Promise<ExeInfo> {
   try {
     file = await open(path, 'r')
     const version = await readVersionResource(file)
-    return version ? { product: readString(version, 'ProductName'), description: readString(version, 'FileDescription') } : {}
+    return version ? { product: readString(version, 'ProductName'), description: readString(version, 'FileDescription'), version: readString(version, 'ProductVersion') ?? readString(version, 'FileVersion') } : {}
   } catch {
     return {}
   } finally {

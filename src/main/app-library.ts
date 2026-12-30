@@ -44,6 +44,8 @@ import { openMover } from './storage/move'
 import type { Storage } from './storage/storage'
 import type { IfChanged, ModAnswer, ModChange, ModLink, ModPickResult, ModPlanResult } from '../shared/mods'
 import type { Mods } from './mods/mods'
+import type { EmulatorChange, EmulatorLink, PickedChoice, PickedResult, SavesResult } from '../shared/emulators'
+import type { Emulators, Launch } from './emulators/emulators'
 import type { AppStore, StoreData } from './store'
 import { changeGames, createCollection, deleteCollection, moveGame, updateCollection, type Change, type UserData } from './user-data'
 import type { Updater } from './updater'
@@ -77,6 +79,8 @@ export interface AppLibraryOptions {
   deals?: Pick<Deals, 'wishlist' | 'findDeals' | 'findFreeGames' | 'findGames' | 'compare' | 'openLink' | 'changeWishlist' | 'refresh' | 'importFromSteam' | 'close'>
   storage?: Pick<Storage, 'state' | 'check' | 'measure' | 'findLeftovers' | 'openLeftover' | 'removeLeftovers' | 'close'>
   mods?: Pick<Mods, 'state' | 'check' | 'pick' | 'plan' | 'add' | 'drop' | 'change' | 'openLink' | 'close'>
+  /** Games that emulators play. */
+  emulators?: Pick<Emulators, 'games' | 'state' | 'check' | 'refresh' | 'pick' | 'add' | 'change' | 'openLink' | 'findSaves' | 'play' | 'settingsChanged' | 'close'>
   listOpenApps?(): Promise<FocusApp[]>
   /** Finds what the overlay can read on this PC, and repairs it. */
   overlaySetup?: Pick<OverlaySetup, 'check' | 'fix'>
@@ -169,7 +173,7 @@ export class AppLibrary implements LibraryApi {
       const folder = `${win32.normalize(installPath).toLowerCase().replace(/\\+$/, '')}\\`
       return programs.some((exe) => exe.startsWith(folder))
     }
-    return [...this.coordinator.games().filter((game) => !isAdded(game)), ...added]
+    return [...this.coordinator.games().filter((game) => !isAdded(game)), ...added, ...(this.options.emulators?.games ?? [])]
   }
 
   /** Every folder that a store has a game in, whether the app shows that store or not. */
@@ -204,7 +208,7 @@ export class AppLibrary implements LibraryApi {
 
   async sync(store?: SyncedStore): Promise<Result> {
     const stores = store ? [store] : STORES.filter((id) => this.isShown(id))
-    const [results] = await Promise.all([Promise.all(stores.map((id) => this.afterSync(id, this.coordinator.sync(id)))), this.options.added?.refresh()])
+    const [results] = await Promise.all([Promise.all(stores.map((id) => this.afterSync(id, this.coordinator.sync(id)))), this.options.added?.refresh(), this.options.emulators?.refresh()])
     return combine(results)
   }
 
@@ -279,6 +283,7 @@ export class AppLibrary implements LibraryApi {
     const next = { ...before, ...patch }
     if (JSON.stringify(next) === JSON.stringify(before)) return { ok: true }
     this.settings.current = next
+    if ((next.emulators !== false) !== (before.emulators !== false)) this.options.emulators?.settingsChanged()
     this.publish()
     // Only the Game Pass catalogue depends on region and language.
     const wanted = next.gamePassCatalogue !== false
@@ -295,6 +300,7 @@ export class AppLibrary implements LibraryApi {
     if (action === 'play' && !isExtra(game, this.userData.games[gameId]) && this.options.running?.ids.includes(gameId) && (await this.options.running.check()).includes(gameId)) {
       return { ok: false, error: `${game.title} is already open.` }
     }
+    if (action === 'play' && game.store === 'emulator') return this.playEmulated(gameId)
     return runAction(game, action, {
       ...this.options.system,
       beforePlay: (played) => this.beforePlay(played),
@@ -453,6 +459,35 @@ export class AppLibrary implements LibraryApi {
     return this.options.mods?.openLink(gameId, link) ?? NO_STORAGE
   }
 
+  async checkEmulators(again: boolean): Promise<Result> {
+    return this.options.emulators?.check(again) ?? NO_STORAGE
+  }
+
+  async pickForEmulators(what: 'emulator' | 'folder' | 'file', token?: string): Promise<PickedResult> {
+    return this.options.emulators?.pick(what, token) ?? NO_STORAGE
+  }
+
+  async addForEmulators(token: string, choice: PickedChoice): Promise<Result> {
+    return this.options.emulators?.add(token, choice) ?? NO_STORAGE
+  }
+
+  async changeEmulators(change: EmulatorChange): Promise<Result> {
+    return this.options.emulators?.change(change) ?? NO_STORAGE
+  }
+
+  async openEmulatorLink(link: EmulatorLink): Promise<Result> {
+    return this.options.emulators?.openLink(link) ?? NO_STORAGE
+  }
+
+  async findSaves(gameId: string): Promise<SavesResult> {
+    return this.options.emulators?.findSaves(gameId) ?? NO_STORAGE
+  }
+
+  async playDisc(gameId: string, disc: number): Promise<Result> {
+    if ((await this.options.running?.check())?.includes(gameId)) return { ok: false, error: 'This game is already open. Change the disc in the emulator, or close the game first.' }
+    return this.playEmulated(gameId, disc)
+  }
+
   async openMover(store: SyncedStore): Promise<Result> {
     return openMover(store, this.options.providers.find((provider) => provider.store === store), this.options.system)
   }
@@ -504,12 +539,13 @@ export class AppLibrary implements LibraryApi {
     this.options.lengths?.close()
     this.options.deals?.close()
     this.options.storage?.close()
+    this.options.emulators?.close()
     await Promise.all([this.options.mods?.close(), this.options.hdr?.close(), this.options.playtime?.close(), this.options.overlay?.close()])
     await Promise.all([this.options.store.flush(), this.options.steamKey.close(), ...Object.values(this.options.accounts ?? {}).map((account) => account.close())])
   }
 
   /** `game` has what the store says, without the counted hours. */
-  private async beforePlay(game: Game): Promise<{ note?: string; cancel(): Promise<void> }> {
+  private async beforePlay(game: Game): Promise<Launch> {
     const { hdr, playtime } = this.options
     const wanted = this.wantsHdr(game)
     // A tool can stay open for days, and HDR would wait for it to close.
@@ -517,8 +553,18 @@ export class AppLibrary implements LibraryApi {
     const counting = await playtime?.beforeLaunch(game)
     return {
       ...(launch?.note && { note: launch.note }),
-      cancel: async () => void (await Promise.all([launch?.cancel(), counting?.cancel()]))
+      cancel: async () => void (await Promise.all([launch?.cancel(), counting?.cancel()])),
+      started: (pid) => {
+        launch?.started?.(pid)
+        counting?.started?.(pid)
+      }
     }
+  }
+
+  private async playEmulated(gameId: string, disc?: number): Promise<Result> {
+    const result = (await this.options.emulators?.play(gameId, disc, (game) => this.beforePlay(game))) ?? NO_STORAGE
+    if (result.ok) void this.options.running?.check()
+    return result
   }
 
   /** Adds what other sources know to what the stores say. */
@@ -562,6 +608,7 @@ export class AppLibrary implements LibraryApi {
       ...(this.options.deals && { wishlist: this.options.deals.wishlist }),
       ...(this.options.storage?.state && { storage: this.options.storage.state }),
       ...(this.options.mods?.state && { mods: this.options.mods.state }),
+      ...(this.options.emulators?.state && { emulators: this.options.emulators.state }),
       ...(notices.length > 0 && { notices })
     }
   }

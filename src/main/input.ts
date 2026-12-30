@@ -89,7 +89,7 @@ export function readAccountStore(value: unknown): AccountStore {
   return value
 }
 
-const SWITCHES = ['startInTray', 'closeToTray', 'minimiseToTray', 'checkUpdates', 'gamePassCatalogue', 'animatedArt', 'focusMode', 'focusFade', 'controller'] as const
+const SWITCHES = ['startInTray', 'closeToTray', 'minimiseToTray', 'checkUpdates', 'gamePassCatalogue', 'animatedArt', 'focusMode', 'focusFade', 'controller', 'emulators'] as const
 
 export function readSettingsPatch(value: unknown): Partial<Settings> {
   const { market, language, hdrOffAfter, gameLengths, countPlaytime, theme, accent, coverEffect, overlay, overlayLayouts, overlayLayout, hiddenStores, focusShortcut, focusApps, ...switches } = readFields(value, ['market', 'language', 'hdrOffAfter', 'gameLengths', 'countPlaytime', 'theme', 'accent', 'coverEffect', 'overlay', 'overlayLayouts', 'overlayLayout', 'hiddenStores', 'focusShortcut', 'focusApps', ...SWITCHES])
@@ -276,7 +276,7 @@ export function readBoolean(value: unknown): boolean {
   return value
 }
 
-function readFields(value: unknown, allowed: string[]): Record<string, unknown> {
+export function readFields(value: unknown, allowed: string[]): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value) || !Object.keys(value).every((key) => allowed.includes(key))) {
     throw new InvalidInput('That change is not valid.')
   }

@@ -9,6 +9,7 @@ import type { Access, InstalledGame, LibraryGame, Settings, StoreId, SyncedStore
 import { parseSavedAnswers, type SavedAnswers } from './deals/service'
 import { emptyWishlist, parseWishlist, type SavedWishlist } from './deals/wishlist'
 import type { AddedGame } from './added/added-games'
+import { EMPTY, parseEmulators, type SavedEmulators } from './emulators/record'
 import { isLocalProgram } from './added/folder'
 import { parseHdrRecord, type HdrRecord } from './hdr/record'
 import { eachStore, isGameId, isStoreId } from './ids'
@@ -178,6 +179,8 @@ export interface AppStore {
   storageSizes: JsonFile<SavedMeasures>
   /** Which mods the app has put into games, and what was there before. */
   mods: JsonFile<SavedMods>
+  /** The user's emulators, the folders with games for them, and what is in those. */
+  emulators: JsonFile<SavedEmulators>
   /** null until the window has been open once. */
   window: JsonFile<WindowState | null>
   /** True when no earlier run saved anything. Ask before loading, which sets damaged files aside. */
@@ -221,6 +224,7 @@ export function openStore(directory: string): AppStore {
   const deals = new JsonFile<SavedAnswers>(join(directory, 'deals.json'), parseSavedAnswers, () => ({}), 'prices')
   const storageSizes = new JsonFile<SavedMeasures>(join(directory, 'storage-sizes.json'), parseSavedMeasures, () => ({}), 'measured folders')
   const mods = new JsonFile<SavedMods>(join(directory, 'mods.json'), parseSavedMods, () => ({}), 'your mods')
+  const emulators = new JsonFile<SavedEmulators>(join(directory, 'emulators.json'), parseEmulators, () => EMPTY, 'your emulators and their games')
   const userFiles = [...Object.values(library), added, userData, settings]
   return {
     library,
@@ -238,10 +242,11 @@ export function openStore(directory: string): AppStore {
     deals,
     storageSizes,
     mods,
+    emulators,
     window,
     isFirstRun: async () => !(await Promise.all(userFiles.map((file) => file.exists()))).includes(true),
-    notices: () => [...userFiles, playtime, overlayGames, wishlist, mods].flatMap((file) => file.notice ?? []),
-    flush: async () => void (await Promise.all([...userFiles, gamePass, xboxSizes, steamLookups, steamLengths, hdr, playtime, overlayGames, wishlist, deals, storageSizes, mods, window].map((file) => file.flush())))
+    notices: () => [...userFiles, playtime, overlayGames, wishlist, mods, emulators].flatMap((file) => file.notice ?? []),
+    flush: async () => void (await Promise.all([...userFiles, gamePass, xboxSizes, steamLookups, steamLengths, hdr, playtime, overlayGames, wishlist, deals, storageSizes, mods, emulators, window].map((file) => file.flush())))
   }
 }
 
@@ -332,6 +337,7 @@ function parseSettings(raw: unknown): Settings | undefined {
     ...(raw.closeToTray === false && { closeToTray: false }),
     ...(raw.minimiseToTray === true && { minimiseToTray: true }),
     ...(raw.gamePassCatalogue === false && { gamePassCatalogue: false }),
+    ...(raw.emulators === false && { emulators: false }),
     ...(hiddenStores.length > 0 && { hiddenStores }),
     ...(raw.checkUpdates === false && { checkUpdates: false }),
     ...(raw.animatedArt === false && { animatedArt: false }),

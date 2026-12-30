@@ -93,7 +93,7 @@ export async function listZip(file: FileHandle, size: number): Promise<ZipEntry[
     }
     const isFolder = /[\\/]$/.test(name)
     const type = system === 3 || system === 19 ? (attributes >>> 16) & TYPE : 0
-    if (type === IS_LINK || attributes & REPARSE) throw new BadArchive('The archive holds a link to another place, which a mod does not need.')
+    if (type === IS_LINK || attributes & REPARSE) throw new BadArchive('The archive holds a link to another place, which the app does not unpack.')
     if (type !== 0 && type !== 0x8000 && type !== 0x4000) throw new BadArchive('The archive holds something that is not a file.')
     if (flags & 1) throw new BadArchive('The archive has a password. Unpack it yourself, and pack it again as a .zip without one.')
     if (!isFolder && method !== 0 && method !== 8) throw new BadArchive('The archive is packed in a way that the app cannot read. Unpack it yourself, and pack it again as a .zip.')

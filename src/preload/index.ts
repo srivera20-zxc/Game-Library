@@ -67,6 +67,13 @@ const api: LibraryApi = {
   dropMod: call('dropMod'),
   changeMods: call('changeMods'),
   openModLink: call('openModLink'),
+  checkEmulators: call('checkEmulators'),
+  pickForEmulators: call('pickForEmulators'),
+  addForEmulators: call('addForEmulators'),
+  changeEmulators: call('changeEmulators'),
+  openEmulatorLink: call('openEmulatorLink'),
+  findSaves: call('findSaves'),
+  playDisc: call('playDisc'),
   onSnapshot(listener) {
     // The event object is kept back because it exposes ipcRenderer.
     const forward = (_event: IpcRendererEvent, snapshot: LibrarySnapshot): void => listener(snapshot)

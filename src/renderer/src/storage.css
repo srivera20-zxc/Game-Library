@@ -7,6 +7,7 @@
 [data-store='ea'] { background: var(--store-ea); }
 [data-store='battlenet'] { background: var(--store-battlenet); }
 [data-store='other'] { background: var(--store-other); }
+[data-store='emulator'] { background: var(--store-emulator); }
 [data-store='rest'] { background: var(--control-line); }
 
 .measuring { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); border-radius: 10px; background: var(--surface); }
