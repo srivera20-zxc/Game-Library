@@ -117,7 +117,7 @@ function TargetDialog({ wish, price, market, onSave, onClose }: { wish: Wish; pr
         <input autoFocus inputMode="decimal" maxLength={9} value={text} onFocus={(event) => event.target.select()} aria-invalid={error !== ''} aria-describedby="target-error" onChange={(event) => { setText(event.target.value); setError('') }} />
       </label>
       <p id="target-error" className="field-error" role="alert">{error}</p>
-      <p>The game is marked here, and counted in the sidebar, once it costs this or less.</p>
+      <p>The game is marked here, and counted on the Deals tab, once it costs this or less.</p>
     </Dialog>
   )
 }
