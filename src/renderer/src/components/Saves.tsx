@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { KEEPS, LIMITS, type Backup, type SavesChange, type SavesLink, type SavesState } from '../../../shared/saves'
+import { LIMITS, type Backup, type SavesChange, type SavesLink, type SavesState } from '../../../shared/saves'
 import type { Game, LibrarySnapshot } from '../../../shared/types'
 import { formatSize } from '../format'
-import { ALL_BACKUPS, backupCount, BACKUP_SORTS, byDay, dayOf, figuresOf, formatBytes, formatWhen, groupBy, isEmpty, kindsOf, patternsOf, ROW_SORTS, rowsOf, showBackups, showRows, SHOWS, showsIn, usableIds, type BackupFilters, type GameRow, type RowSort, type SaveAsking, type SavesApi, type SavesSection, type Show } from '../saves'
+import { ALL_BACKUPS, backupCount, BACKUP_SORTS, byDay, dayOf, figuresOf, formatBytes, formatWhen, groupBy, isEmpty, kindsOf, patternsOf, ROW_SORTS, rowsOf, showBackups, showRows, SHOWS, showsIn, usableIds, type BackupFilters, type BackupSort, type GameRow, type RowSort, type SaveAsking, type SavesApi, type SaveSorts, type SavesSection, type Show } from '../saves'
 import type { Run } from '../useLibrary'
 import { Cover } from './Cover'
 import { Icon } from './Icon'
+import { KeepSetting } from './KeepSetting'
 import { Menu, type MenuItem } from './Popup'
 import { BackupRow, Standing } from './SaveParts'
 import { SavesOfGame } from './SavesOfGame'
@@ -16,6 +17,8 @@ interface Props {
   snapshot: LibrarySnapshot
   /** Missing: all games. */
   gameId: string | undefined
+  sorts: SaveSorts
+  onSorts: (sorts: SaveSorts) => void
   onGame: (id: string | undefined) => void
   onShow: (game: Game) => void
   onAsk: (asking: SaveAsking) => void
@@ -28,12 +31,11 @@ const SECTIONS: [SavesSection, string][] = [['games', 'Games'], ['backups', 'Bac
 const SEARCHES: Partial<Record<SavesSection, string>> = { games: 'Search games', backups: 'Search games and notes' }
 
 export function Saves(props: Props) {
-  const { api, snapshot, gameId, onGame, onAsk, now, pending, run } = props
+  const { api, snapshot, gameId, sorts, onSorts, onGame, onAsk, now, pending, run } = props
   const state = snapshot.saves
   const [section, setSection] = useState<SavesSection>('games')
   const [search, setSearch] = useState('')
   const [show, setShow] = useState<Show>('all')
-  const [sort, setSort] = useState<RowSort>('attention')
   const [filters, setFilters] = useState(ALL_BACKUPS)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
   const [failed, setFailed] = useState<string>()
@@ -111,9 +113,9 @@ export function Saves(props: Props) {
                 <p role="status">{state.looking.waiting ? 'Looking for saves waits until you close your game.' : 'Looking for saves.'} <span className="muted">{state.looking.left.toLocaleString('en')} left</span></p>
               </div>
             )}
-            {section === 'games' && <GameList {...{ state, rows, snapshot, now, busy, search, show, sort, chosen }} onSearch={setSearch} onShow={setShow} onSort={setSort} onChoose={setChosen} onGame={onGame} onAsk={onAsk} />}
-            {section === 'backups' && <BackupList {...{ api, state, now, busy, run, search, filters, chosen, onAsk, onGame }} onFilters={(patch) => { setFilters({ ...filters, ...patch }); setChosen(new Set()) }} onClear={() => { setFilters(ALL_BACKUPS); setSearch('') }} onChoose={setChosen} />}
-            {section === 'settings' && <SavesSettings {...{ api, state, busy, run, change }} onOpen={() => follow({ to: 'folder' })} />}
+            {section === 'games' && <GameList {...{ state, rows, snapshot, now, busy, search, show, chosen }} sort={sorts.games} onSearch={setSearch} onShow={setShow} onSort={(games) => onSorts({ ...sorts, games })} onChoose={setChosen} onGame={onGame} onAsk={onAsk} />}
+            {section === 'backups' && <BackupList {...{ api, state, now, busy, run, search, filters, chosen, onAsk, onGame }} sort={sorts.backups} onSort={(backups) => { onSorts({ ...sorts, backups }); setChosen(new Set()) }} onFilters={(patch) => { setFilters({ ...filters, ...patch }); setChosen(new Set()) }} onClear={() => { setFilters(ALL_BACKUPS); setSearch('') }} onChoose={setChosen} />}
+            {section === 'settings' && <SavesSettings {...{ api, state, busy, run, change, onAsk }} onOpen={() => follow({ to: 'folder' })} />}
           </>}
       </div>
       {working}
@@ -121,7 +123,7 @@ export function Saves(props: Props) {
   )
 }
 
-const WORK_TEXT: Record<NonNullable<SavesState['work']>['for'], string> = { backup: 'Backing up', restore: 'Restoring', cloud: 'Waiting for the cloud', copy: 'Copying backups', check: 'Reading' }
+const WORK_TEXT: Record<NonNullable<SavesState['work']>['for'], string> = { backup: 'Backing up', restore: 'Restoring', cloud: 'Waiting for the cloud', copy: 'Copying backups', check: 'Reading', note: 'Saving the note of' }
 
 function Working({ work, onStop }: { work: NonNullable<SavesState['work']>; onStop: () => void }) {
   return (
@@ -298,7 +300,9 @@ interface BackupListProps {
   run: Run
   search: string
   filters: BackupFilters
+  sort: BackupSort
   chosen: ReadonlySet<string>
+  onSort: (sort: BackupSort) => void
   onFilters: (patch: Partial<BackupFilters>) => void
   onClear: () => void
   onChoose: (chosen: ReadonlySet<string>) => void
@@ -308,10 +312,10 @@ interface BackupListProps {
 
 const AT_ONCE = 100
 
-function BackupList({ api, state: { backups }, now, busy, run, search, filters, chosen, onFilters, onClear, onChoose, onGame, onAsk }: BackupListProps) {
+function BackupList({ api, state: { backups }, now, busy, run, search, filters, sort, chosen, onSort, onFilters, onClear, onChoose, onGame, onAsk }: BackupListProps) {
   const [most, setMost] = useState(AT_ONCE)
   const games = useMemo(() => [...groupBy(backups, ({ gameId }) => gameId)].map(([id, all]) => ({ id, title: all[0]!.title, count: all.length })).sort((a, b) => a.title.localeCompare(b.title)), [backups])
-  const shown = useMemo(() => showBackups(backups, filters, search), [backups, filters, search])
+  const shown = useMemo(() => showBackups(backups, filters, sort, search), [backups, filters, sort, search])
   const picked = shown.filter(({ id }) => chosen.has(id))
   const isFiltered = filters.gameId !== '' || filters.kind !== '' || search.trim() !== ''
   if (backups.length === 0) return <State title="No backups yet" text="They show here after you play, or when you select Back up all." />
@@ -325,14 +329,14 @@ function BackupList({ api, state: { backups }, now, busy, run, search, filters, 
       <div className="save-bar">
         <select aria-label="Game" value={filters.gameId} onChange={({ target }) => onFilters({ gameId: target.value })}><option value="">All games</option>{games.map(({ id, title, count }) => <option key={id} value={id}>{title} ({count})</option>)}</select>
         <select aria-label="Kind" value={filters.kind} onChange={({ target }) => onFilters({ kind: target.value as BackupFilters['kind'] })}><option value="">All kinds</option>{kindsOf(backups).map(([id, label, count]) => <option key={id} value={id}>{label} ({count})</option>)}</select>
-        <select aria-label="Sort by" value={filters.sort} onChange={({ target }) => onFilters({ sort: target.value as BackupFilters['sort'] })}>{Object.entries(BACKUP_SORTS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
+        <select aria-label="Sort by" value={sort} onChange={({ target }) => onSort(target.value as BackupSort)}>{Object.entries(BACKUP_SORTS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
         {isFiltered && <button type="button" className="link" onClick={onClear}>Clear filters</button>}
         <span className="toolbar-gap" />
         <span className="muted">{backupCount(shown.length)}, {formatBytes(shown.reduce((sum, { bytes }) => sum + bytes, 0))}</span>
       </div>
       {shown.length === 0 ? <div className="mod-empty"><p>No backup fits.</p><button type="button" className="button" onClick={onClear}>Show all</button></div> : <>
         <label className="save-all"><input type="checkbox" checked={picked.length === shown.length} onChange={({ target }) => onChoose(target.checked ? new Set(shown.map(({ id }) => id)) : new Set())} />{picked.length === 0 ? 'Select all' : `${picked.length} selected`}</label>
-        {filters.sort === 'largest' ? <ul className="mod-list">{page.map(row)}</ul>
+        {sort === 'largest' ? <ul className="mod-list">{page.map(row)}</ul>
           : byDay(page, now).map(([day, list]) => <section key={day} className="save-day"><h2>{day}</h2><ul className="mod-list">{list.map(row)}</ul></section>)}
         {shown.length > most && <button type="button" className="button save-more" onClick={() => setMost(most + AT_ONCE)}>Show more</button>}
       </>}
@@ -348,8 +352,8 @@ function BackupList({ api, state: { backups }, now, busy, run, search, filters, 
   )
 }
 
-function SavesSettings({ api, state, busy, run, change, onOpen }: { api: SavesApi; state: SavesState; busy: boolean; run: Run; change: (change: SavesChange) => void; onOpen: () => void }) {
-  const { on, keep, limitGb, emulated, ignore, folder, bytes } = state
+function SavesSettings({ api, state, busy, run, change, onAsk, onOpen }: { api: SavesApi; state: SavesState; busy: boolean; run: Run; change: (change: SavesChange) => void; onAsk: (asking: SaveAsking) => void; onOpen: () => void }) {
+  const { on, limitGb, emulated, ignore, folder, bytes } = state
   const [text, setText] = useState(() => ignore.join(', '))
   const wanted = patternsOf(text)
   const isChanged = wanted.join('\n') !== ignore.join('\n')
@@ -364,13 +368,11 @@ function SavesSettings({ api, state, busy, run, change, onOpen }: { api: SavesAp
         <div className="emu-place"><div><p className="save-path" title={folder.path}>{folder.path}</p><p className="muted">{[folder.standing === 'gone' ? 'Not there now' : folder.freeBytes !== undefined && `${formatSize(folder.freeBytes)} free`, folder.cloud && `${folder.cloud} uploads it`].filter(Boolean).join(', ') || 'Made with the first backup'}</p></div>
           <button type="button" className="button" disabled={folder.standing !== 'ready'} onClick={onOpen}>Open</button>
           <button type="button" className="button" disabled={busy} onClick={() => void run('saves', () => api.pickSavesFolder())}>Change</button>
+          <button type="button" className="button" disabled={busy} onClick={() => onAsk({ kind: 'path' })}>Enter a path</button>
         </div>
         <p className="muted">In a folder of OneDrive, Google Drive or Dropbox, that app uploads your backups, and another PC with Game Library finds them there. {!folder.usual && <button type="button" className="link" disabled={busy} onClick={() => change({ do: 'usualFolder' })}>Use the usual folder</button>}</p>
       </div>
-      <div className="switch-row">
-        <div><label htmlFor="saves-keep">Keep for each game</label><p>When there are more, the oldest go. The ones you keep for good do not count.</p></div>
-        <select id="saves-keep" value={keep} disabled={busy} onChange={({ target }) => change({ do: 'keep', to: Number(target.value) })}>{KEEPS.map((one) => <option key={one} value={one}>{one === 0 ? 'All' : `The last ${one}`}</option>)}</select>
-      </div>
+      <KeepSetting state={state} busy={busy} onKeep={(to) => change({ do: 'keep', to })} />
       <div className="switch-row">
         <div><label htmlFor="saves-limit">Space for all backups</label><p>They take {formatBytes(bytes)} now. Above the limit, the oldest go, but never the last one of a game.</p></div>
         <select id="saves-limit" value={limitGb} disabled={busy} onChange={({ target }) => change({ do: 'limit', to: Number(target.value) })}>{LIMITS.map((one) => <option key={one} value={one}>{one === 0 ? 'No limit' : `Up to ${one} GB`}</option>)}</select>

@@ -1,4 +1,4 @@
-import { KIND_TEXT, SAVE_KINDS, standingOf, usedPlaces, type Backup, type SaveGame, type SaveKind, type SavePlace, type SavesState, type Standing } from '../../shared/saves'
+import { isKeep, KIND_TEXT, SAVE_KINDS, standingOf, usedPlaces, type Backup, type SaveGame, type SaveKind, type SavePlace, type SavesState, type Standing } from '../../shared/saves'
 import type { LibraryApi } from '../../shared/types'
 import { formatDate, formatDay, formatSize } from './format'
 import { compareNames } from './library'
@@ -11,6 +11,9 @@ export type SavesApi = Pick<LibraryApi, 'checkSaves' | 'backUpSaves' | 'stopSave
 /** What is open in front of a page. */
 export type SaveAsking =
   | { kind: 'note'; gameId: string; title: string }
+  | { kind: 'editNote'; backup: Backup }
+  /** For a place with the saves of a game, or without one, for the folder with the backups. */
+  | { kind: 'path'; game?: { id: string; title: string } }
   | { kind: 'all'; ids: string[] | undefined }
   | { kind: 'inside' | 'restore'; backup: Backup }
   | { kind: 'delete'; backups: Backup[] }
@@ -106,12 +109,26 @@ export function figuresOf(rows: GameRow[], state: SavesState) {
 export interface BackupFilters {
   gameId: string
   kind: SaveKind | ''
-  sort: 'newest' | 'oldest' | 'largest'
 }
-export const ALL_BACKUPS: BackupFilters = { gameId: '', kind: '', sort: 'newest' }
-export const BACKUP_SORTS: Record<BackupFilters['sort'], string> = { newest: 'Newest first', oldest: 'Oldest first', largest: 'Largest first' }
+export const ALL_BACKUPS: BackupFilters = { gameId: '', kind: '' }
+export const BACKUP_SORTS = { newest: 'Newest first', oldest: 'Oldest first', largest: 'Largest first' } as const
+export type BackupSort = keyof typeof BACKUP_SORTS
 
-export function showBackups(backups: Backup[], { gameId, kind, sort }: BackupFilters, search: string): Backup[] {
+/** The order of both lists, which the app remembers. */
+export interface SaveSorts {
+  games: RowSort
+  backups: BackupSort
+}
+export const FIRST_SORTS: SaveSorts = { games: 'attention', backups: 'newest' }
+export function parseSaveSorts(value: unknown): SaveSorts {
+  const saved = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
+  return {
+    games: (Object.keys(ROW_SORTS) as RowSort[]).find((one) => one === saved.games) ?? FIRST_SORTS.games,
+    backups: (Object.keys(BACKUP_SORTS) as BackupSort[]).find((one) => one === saved.backups) ?? FIRST_SORTS.backups
+  }
+}
+
+export function showBackups(backups: Backup[], { gameId, kind }: BackupFilters, sort: BackupSort, search: string): Backup[] {
   const wanted = search.trim().toLowerCase()
   return backups
     .filter((one) => (!gameId || one.gameId === gameId) && (!kind || one.kind === kind) && (!wanted || `${one.title}\n${one.note ?? ''}`.toLowerCase().includes(wanted)))
@@ -125,6 +142,11 @@ export function byDay(backups: Backup[], now: number): [day: string, backups: Ba
   return [...groupBy(backups, ({ at }) => dayOf(at, now))]
 }
 
+/** How many backups to keep, from what the user typed. */
+export function readKeep(text: string): number | undefined {
+  const number = /^\d+$/.test(text.trim()) ? Number(text) : 0
+  return number > 0 && isKeep(number) ? number : undefined
+}
 export const patternsOf = (text: string): string[] => [...new Set(text.split(/[\n,]/).map((one) => one.trim()).filter(Boolean))]
 /** The games that Back up all takes. */
 export const usableIds = (state: SavesState): string[] => state.games.filter((game) => game.on && usedPlaces(game).length > 0).map(({ id }) => id)

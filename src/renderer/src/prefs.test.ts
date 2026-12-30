@@ -71,6 +71,12 @@ describe('collections that older versions kept in the browser storage', () => {
   })
 })
 
+it('remembers the order of the saves, and falls back for each list', () => {
+  expect(parsePrefs('{"saveSorts":{"games":"size","backups":"largest"}}').saveSorts).toEqual({ games: 'size', backups: 'largest' })
+  expect(parsePrefs('{"saveSorts":{"games":"toString","backups":"oldest"}}').saveSorts).toEqual({ games: 'attention', backups: 'oldest' })
+  for (const old of ['{}', '{"saveSorts":7}', '{"saveSorts":null}']) expect(parsePrefs(old).saveSorts).toEqual({ games: 'attention', backups: 'newest' })
+})
+
 it('remembers which parts are open, and nothing else under that name', () => {
   expect(parsePrefs('{"folds":{"side:collections":false,"settings:stores":true,"x":true,"side:a":1}}').folds).toEqual({ 'side:collections': false, 'settings:stores': true })
 })

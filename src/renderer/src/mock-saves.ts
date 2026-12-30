@@ -1,8 +1,8 @@
-import { USUAL_IGNORE, type Backup, type BackupInside, type RestorePlan, type SaveGame, type SavePlace, type SavesState } from '../../shared/saves'
+import { surplusOf, USUAL_IGNORE, type Backup, type BackupInside, type RestorePlan, type SaveGame, type SavePlace, type SavesState } from '../../shared/saves'
 import type { Game, LibraryApi, LibrarySnapshot, Result } from '../../shared/types'
 import type { SavesApi } from './saves'
 
-/** Sample saves for the Saves page. `?saves=`: `first`, `none`, `looking`, `waiting`, `working`, `failed`, `gone`, `old`, `over`, `off`, `stuck`, `cloud`, `refused`, `same` or `ask`. */
+/** Sample saves for the Saves page. `?saves=`: `first`, `none`, `looking`, `waiting`, `working`, `failed`, `gone`, `old`, `over`, `off`, `stuck`, `cloud`, `refused`, `same`, `ask` or `many`. */
 
 const KB = 1024
 const MB = 1024 ** 2
@@ -11,6 +11,9 @@ const id = (n: number): string => String(n).padStart(12, '0')
 const HOME = 'C:\\Users\\Sample'
 const place = (n: number, path: string, from: SavePlace['from'], files: number, bytes: number, more: Partial<SavePlace> = {}): SavePlace => ({ id: id(n), label: path.split('\\').at(-1)!, path, is: 'folder', from, on: true, files, bytes, changedAt: Date.now() - 5 * HOUR, ...more })
 const FILES = ['autosave.sav', 'profile.dat', 'settings.ini', 'slot1.sav', 'slot2.sav', 'slot3.sav', 'pictures\\slot1.png', 'pictures\\slot2.png', 'pictures\\slot3.png', 'world\\harbour.dat', 'world\\island.dat', 'world\\weather.dat']
+
+/** Only so much that the page can show both answers. The app itself checks far more. */
+const looksWrong = (path: string): Result | undefined => (/^"?(?:[a-z]:[\\/]|%)/i.test(path.trim()) ? undefined : { ok: false, error: path.startsWith('\\\\') ? 'The app does not open the path of a server, because Windows can send your sign-in there. Enter a path on a drive.' : 'Enter a full path that starts with a drive, for example C:\\Games\\Saves.' })
 
 type Api = SavesApi & Pick<LibraryApi, 'checkSaves'>
 
@@ -53,6 +56,7 @@ export function mockSaves(mode: string | null, get: () => LibrarySnapshot, updat
       add(d!, 30, { files: 9, bytes: 700 * KB })
       add(e!, 80, { files: 6, bytes: 24 * KB })
       installed.slice(7, 24).forEach((game, i) => { if ((i + 7) % 3 !== 0) add(game, 20 + i * 9, { bytes: (i + 1) * 210 * KB, files: i + 7 }) })
+      if (mode === 'many') for (const game of [a!, b!, d!]) for (let i = 1; i < 12; i++) add(game, 24 * i + 9, { bytes: (20 - i) * 90 * KB })
       if (shared[0]) add(shared[0], 50, { files: 2, bytes: 5 * MB })
       add({ id: 'gog:gone', title: 'Paper Lighthouse' }, 900, { files: 3, bytes: 40 * KB })
       for (const one of backups) if (one.files === undefined) delete one.files
@@ -109,7 +113,10 @@ export function mockSaves(mode: string | null, get: () => LibrarySnapshot, updat
       if (change.do === 'seen') show({ seen: true })
       else if (change.do === 'on') show({ on: change.on, seen: true })
       else if (change.do === 'emulated') show({ emulated: change.on })
-      else if (change.do === 'keep') show({ keep: change.to })
+      else if (change.do === 'keep') {
+        const going = new Set(surplusOf(state!.backups, { keep: change.to, limitGb: state!.limitGb }))
+        show({ keep: change.to, backups: state!.backups.filter((one) => !going.has(one)) })
+      }
       else if (change.do === 'limit') show({ limitGb: change.to })
       else if (change.do === 'ignore') show({ ignore: change.patterns })
       else if (change.do === 'usualFolder') show({ folder: { ...state!.folder, path: `${HOME}\\Game Library Saves`, usual: true } })
@@ -117,6 +124,7 @@ export function mockSaves(mode: string | null, get: () => LibrarySnapshot, updat
       else if (change.do === 'place') patchGame(change.id, (game) => ({ ...game, places: game.places.map((one) => (one.id === change.place ? { ...one, on: change.on } : one)) }))
       else if (change.do === 'label') patchGame(change.id, (game) => ({ ...game, places: game.places.map((one) => (one.id === change.place ? { ...one, label: change.label || one.path.split('\\').at(-1)! } : one)) }))
       else if (change.do === 'dropPlace') patchGame(change.id, (game) => ({ ...game, places: game.places.filter((one) => one.id !== change.place) }))
+      else if (change.do === 'note') show({ backups: state!.backups.map(({ note, ...one }) => (one.id === change.backup ? { ...one, ...(change.note && { note: change.note }) } : { ...one, ...(note && { note }) })) })
       else if (change.do === 'pin') show({ backups: state!.backups.map(({ pinned: _, ...one }) => (one.id === change.backup ? { ...one, ...(change.on && { pinned: true as const }) } : { ...one, ..._ && { pinned: _ } })) })
       else {
         delete state!.stuck
@@ -125,11 +133,16 @@ export function mockSaves(mode: string | null, get: () => LibrarySnapshot, updat
       }
       return OK
     },
-    async pickSavePlace(gameId, is) {
+    async pickSavePlace(gameId, choice) {
+      const wrong = typeof choice === 'object' && looksWrong(choice.path)
+      if (wrong) return wrong
+      const is = typeof choice === 'object' ? 'folder' : choice
       patchGame(gameId, (game) => ({ ...game, places: [place(Math.floor(Math.random() * 1e11), `${HOME}\\Documents\\${is === 'file' ? 'progress.sav' : 'More slots'}`, 'own', is === 'file' ? 1 : 4, 40 * KB, { is }), ...game.places] }))
       return { ok: true, note: 'Added.' }
     },
-    async pickSavesFolder() {
+    async pickSavesFolder(typed) {
+      const wrong = typed !== undefined && looksWrong(typed)
+      if (wrong) return wrong
       if (mode === 'refused') return { ok: false, error: 'This folder belongs to a game. Choose another one.' }
       show({ folder: { path: 'D:\\OneDrive\\Game Library Saves', usual: false, standing: 'ready', freeBytes: 800 * 1024 * MB, cloud: 'OneDrive' } })
       return { ok: true, note: 'Backups go to this folder now.' }
@@ -143,7 +156,7 @@ export function mockSaves(mode: string | null, get: () => LibrarySnapshot, updat
       const backup = state!.backups.find((one) => one.id === backupId)!
       await wait(backup.online ? 3000 : 150)
       if (backup.online) return { ok: false, error: 'The backup did not arrive from the cloud. Check that its app is open and you are online, then try again.' }
-      const inside: BackupInside = { id: backupId, places: placesOf(backup.gameId), files: FILES.map((path, i) => ({ place: 0, path, bytes: (i + 1) * 130 * KB })), total: 12, missed: backup.missed ? ['world\\harbour.dat'] : [], left: 7 }
+      const inside: BackupInside = { id: backupId, ...(backup.note && { note: backup.note }), places: placesOf(backup.gameId), files: FILES.map((path, i) => ({ place: 0, path, bytes: (i + 1) * 130 * KB })), total: 12, missed: backup.missed ? ['world\\harbour.dat'] : [], left: 7 }
       return { ok: true, inside }
     },
     async planRestore(backupId) {
@@ -152,7 +165,10 @@ export function mockSaves(mode: string | null, get: () => LibrarySnapshot, updat
       if (backup.online) return { ok: false, error: 'The backup did not arrive from the cloud. Check that its app is open and you are online, then try again.' }
       return mode === 'refused' ? { ok: false, error: 'A game is open. Close it first.' } : { ok: true, plan: plan(backup) }
     },
-    pickRestorePlace: async () => ({ ok: true, plan: plan(state!.backups[0]!, true) }),
+    pickRestorePlace: async (_token, _place, typed) => {
+      const wrong = typed !== undefined && looksWrong(typed)
+      return wrong && !wrong.ok ? wrong : { ok: true, plan: plan(state!.backups[0]!, true) }
+    },
     async restoreSaves() {
       await work(state!.backups[0]!.title, 'restore')
       show({})

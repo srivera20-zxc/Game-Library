@@ -8,7 +8,7 @@ import type { EmulatorChange, EmulatorLink, EmulatorsState, PickedChoice, Picked
 import type { FocusApp } from './focus'
 import type { GameAnswer, LayoutConfig, OverlayConfig, OverlayLayout, OverlayState } from './overlay'
 import type { SourceCheck, SourceFix } from './sources'
-import type { Extras, InsideResult, RestorePlanResult, SavesChange, SavesLink, SavesState } from './saves'
+import type { Extras, InsideResult, PlaceChoice, RestorePlanResult, SavesChange, SavesLink, SavesState } from './saves'
 import type { IfChanged, ModAnswer, ModChange, ModLink, ModPickResult, ModPlanResult, ModsState } from './mods'
 import type { StorageState } from './storage'
 import type { CoverEffect } from './covers'
@@ -471,17 +471,17 @@ export interface LibraryApi {
   /** Ends the copying that the user started. */
   stopSaves(): Promise<Result>
   changeSaves(change: SavesChange): Promise<Result>
-  /** These three ask the user with a window of Windows. */
-  pickSavePlace(gameId: string, is: 'folder' | 'file'): Promise<Result>
-  pickSavesFolder(): Promise<Result>
+  /** These three ask the user with a window of Windows, unless the user typed a path. `typed`: the words as they are. */
+  pickSavePlace(gameId: string, choice: PlaceChoice): Promise<Result>
+  pickSavesFolder(typed?: string): Promise<Result>
   addBackupFile(): Promise<Result>
   /** To the Recycle Bin. */
   removeBackups(ids: string[]): Promise<Result>
   readBackup(id: string): Promise<InsideResult>
   /** Says what a restore would do, and changes nothing. */
   planRestore(id: string): Promise<RestorePlanResult>
-  /** The user chooses the folder for a part of the backup. `plan` is missing when they closed the window. */
-  pickRestorePlace(token: string, place: number): Promise<RestorePlanResult>
+  /** The user chooses the folder for a part of the backup, or typed it. `plan` is missing when they closed the window. */
+  pickRestorePlace(token: string, place: number, typed?: string): Promise<RestorePlanResult>
   restoreSaves(token: string, extras: Extras): Promise<Result>
   openSavesLink(link: SavesLink): Promise<Result>
   /** Looks for emulators and in every folder with games for them. What it finds arrives in the snapshot. Without `again`, only when that was a while ago. */

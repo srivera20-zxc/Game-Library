@@ -1,4 +1,4 @@
-import { KEEPS, LIMITS, LONGEST_PATTERN, MOST_LABEL, MOST_PATTERNS, USUAL_IGNORE } from '../../shared/saves'
+import { isKeep, LIMITS, LONGEST_PATTERN, MOST_LABEL, MOST_PATTERNS, USUAL_IGNORE } from '../../shared/saves'
 import { isGameId } from '../ids'
 import { isSafePath } from '../mods/names'
 import type { Step } from '../mods/files'
@@ -106,7 +106,7 @@ export function parseSaves(raw: unknown): SavedSaves | undefined {
   const one = asObject(raw)
   if (raw !== one) return undefined
   const { seen, on, keep, limitGb, emulated, ignore, folder, old, games, heads, work } = one
-  const isFine = [seen, on, emulated].every((value) => typeof value === 'boolean') && KEEPS.includes(keep as 0) && LIMITS.includes(limitGb as 0)
+  const isFine = [seen, on, emulated].every((value) => typeof value === 'boolean') && isKeep(keep) && LIMITS.includes(limitGb as 0)
     && all(ignore, isPattern) && (ignore as unknown[]).length <= MOST_PATTERNS && (folder === undefined || isPlace(folder)) && (old === undefined || isPlace(old))
     && games === asObject(games) && Object.entries(asObject(games)).every(([id, game]) => isGameId(id) && isGame(asObject(game)))
     && (work === undefined || isWork(asObject(work)))

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Backup, SaveGame, SavePlace, SavesState } from '../../shared/saves'
-import { ALL_BACKUPS, byDay, figuresOf, formatBytes, isEmpty, patternsOf, rowsOf, showBackups, showRows, standingText, usableIds } from './saves'
+import { ALL_BACKUPS, byDay, figuresOf, formatBytes, isEmpty, patternsOf, readKeep, rowsOf, showBackups, showRows, standingText, usableIds } from './saves'
 
 const NOW = new Date(2026, 11, 30, 15).getTime()
 const HOUR = 3_600_000
@@ -30,10 +30,15 @@ it('takes only games that are on and have saves for all', () => {
 
 it('finds backups by game, kind and note', () => {
   const all = [backup('a', 1, { kind: 'hand', note: 'Before the BOSS', bytes: 5 }), backup('a', 20), backup('b', 2, { bytes: 900 })]
-  expect(showBackups(all, ALL_BACKUPS, 'boss')).toEqual([all[0]])
-  expect(showBackups(all, { ...ALL_BACKUPS, gameId: 'a', kind: 'auto' }, '')).toEqual([all[1]])
-  expect(showBackups(all, { ...ALL_BACKUPS, sort: 'largest' }, '')[0]).toBe(all[2])
-  expect(byDay(showBackups(all, ALL_BACKUPS, ''), NOW).map(([day, list]) => [day, list.length])).toEqual([['Today', 2], ['Yesterday', 1]])
+  expect(showBackups(all, ALL_BACKUPS, 'newest', 'boss')).toEqual([all[0]])
+  expect(showBackups(all, { gameId: 'a', kind: 'auto' }, 'newest', '')).toEqual([all[1]])
+  expect(showBackups(all, ALL_BACKUPS, 'largest', '')[0]).toBe(all[2])
+  expect(byDay(showBackups(all, ALL_BACKUPS, 'newest', ''), NOW).map(([day, list]) => [day, list.length])).toEqual([['Today', 2], ['Yesterday', 1]])
+})
+
+it('takes any whole number of backups to keep, up to a thousand', () => {
+  expect(['1', ' 7 ', '1000'].map(readKeep)).toEqual([1, 7, 1000])
+  for (const wrong of ['', ' ', '0', '-3', '1001', '2.5', '1e3', 'ten', '1,000']) expect([wrong, readKeep(wrong)]).toEqual([wrong, undefined])
 })
 
 it('reads the files to leave out, and shows small sizes', () => {

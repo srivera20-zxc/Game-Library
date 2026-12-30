@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { expect, it } from 'vitest'
 import { makeZip, type ZipFile } from '../mods/test-zip'
 import { makeFiles } from '../providers/testing'
-import { checkBackup, digestOf, fileNameOf, readFileName, writeBackup, type Source } from './backup'
+import { checkBackup, digestOf, fileNameOf, readFileName, writeBackup, writeWithNote, type Source } from './backup'
 import { cleanReg, isUserKey } from './registry'
 import { ignores, isNeverCopied, whyNotPlace } from './rules'
 import { createHash } from 'node:crypto'
@@ -40,6 +40,24 @@ it('stops, and leaves no half of a backup, when a game opens', async () => {
   const stop = async () => { throw new Error('a game') }
   await expect(writeBackup(join(root, 'b.zip'), head, [{ ...place, root: join(root, 's'), entries: [{ path: 'one.sav', bytes: 3, mtime: 1 }] }], { missed: [], left: 0 }, () => {}, stop)).rejects.toThrow('a game')
   await expect(readFile(join(root, 'b.zip'))).rejects.toThrow()
+})
+
+it('changes the note in a file of another program, and nothing else in it', async () => {
+  const list = { format: 'game-library-saves', version: 1, later: { a: 1 }, ...head, note: 'old', places: [place], files: ['one.sav', 'deep\\ünï.sav'].map((path, i) => ({ place: 0, path, bytes: 3, mtime: 1_600_000_000_000, hash: hashOf(i ? 'two' : 'one') })), missed: ['x'], left: 4 }
+  // The list comes first, and one file is not packed. This app never writes it that way.
+  const files: ZipFile[] = [{ name: 'game-library-backup.json', text: JSON.stringify(list) }, { name: 'files/1/deep/ünï.sav', text: 'two' }, { name: 'files/1/one.sav', text: 'one', stored: true }]
+  const root = await makeFiles({ 'x.zip': makeZip(files), 'bad.zip': makeZip(files.map((one) => (one.text === 'two' ? { ...one, text: 'six' } : one))), 'more.zip': makeZip([...files, { name: 'more.txt', text: 'more' }]) })
+  const before = await checkBackup(join(root, 'x.zip'))
+  const after = await writeWithNote(join(root, 'x.zip'), join(root, 'y.zip'), 'new', () => {}, rest)
+  expect(after).toEqual({ ...before, note: 'new' })
+  expect(await checkBackup(join(root, 'y.zip'))).toEqual(after)
+  const tar = (...args: string[]) => execFileSync(join(process.env.SystemRoot!, 'System32/tar.exe'), args).toString()
+  expect(tar('-xOf', join(root, 'y.zip'), 'files/1/one.sav', 'files/1/deep/*')).toMatch(/^(?:onetwo|twoone)$/)
+  // Also what only a later version of the app knows.
+  expect(JSON.parse(tar('-xOf', join(root, 'y.zip'), 'game-library-backup.json'))).toEqual({ ...list, note: 'new' })
+  expect(await writeWithNote(join(root, 'y.zip'), join(root, 'z.zip'), undefined, () => {}, rest)).not.toHaveProperty('note')
+
+  for (const name of ['bad.zip', 'more.zip']) await expect(writeWithNote(join(root, name), join(root, 'no.zip'), 'new', () => {}, rest)).rejects.toThrow('damaged')
 })
 
 it('refuses backups that somebody made to do harm', async () => {

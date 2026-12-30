@@ -1,9 +1,11 @@
-import { KEEPS, LIMITS, LONGEST_PATTERN, MOST_LABEL, MOST_NOTE, MOST_PATTERNS, type Extras, type SavesChange, type SavesLink } from '../../shared/saves'
+import { isKeep, LIMITS, LONGEST_PATTERN, MOST_KEPT, MOST_LABEL, MOST_NOTE, MOST_PATTERNS, type Extras, type PlaceChoice, type SavesChange, type SavesLink } from '../../shared/saves'
 import { InvalidInput, readBoolean, readFields, readGameId, readGameIds, readModId } from '../input'
 
 /** Checks for what the Saves tab sends. The message is shown to the user. */
 
 const MOST_BACKUPS = 20_000
+/** Far more than `readTyped` allows, which says so in better words. */
+const MOST_TYPED = 10_000
 const wrong = (): InvalidInput => new InvalidInput('That change is not valid.')
 
 const readLine = (value: unknown, most: number, what: string): string => {
@@ -19,7 +21,12 @@ const readOne = <T>(value: unknown, choices: readonly T[]): T => {
 export const readNote = (value: unknown): string | undefined => (value === undefined ? undefined : readLine(value, MOST_NOTE, 'A note') || undefined)
 /** Missing means all games. */
 export const readGames = (value: unknown): string[] | undefined => (value === undefined ? undefined : readGameIds(value))
-export const readPlaceKind = (value: unknown): 'folder' | 'file' => readOne(value, ['folder', 'file'] as const)
+export const readPlaceChoice = (value: unknown): PlaceChoice => (typeof value === 'object' ? { path: readTypedPath(readFields(value, ['path']).path) ?? '' } : readOne(value, ['folder', 'file'] as const))
+/** Only whether it is text. What it says is checked in typed.ts. Missing means that Windows asks for the folder. */
+export function readTypedPath(value: unknown): string | undefined {
+  if (value !== undefined && (typeof value !== 'string' || value.length > MOST_TYPED)) throw new InvalidInput('That is not a path.')
+  return value
+}
 export const readExtras = (value: unknown): Extras => readOne(value, ['keep', 'remove'] as const)
 
 export function readBackupIds(value: unknown): string[] {
@@ -39,7 +46,7 @@ function readPatterns(value: unknown): string[] {
 }
 
 export function readSavesChange(value: unknown): SavesChange {
-  const { do: what, on, to, patterns, id, place, label, backup } = readFields(value, ['do', 'on', 'to', 'patterns', 'id', 'place', 'label', 'backup'])
+  const { do: what, on, to, patterns, id, place, label, backup, note } = readFields(value, ['do', 'on', 'to', 'patterns', 'id', 'place', 'label', 'backup', 'note'])
   switch (what) {
     case 'seen':
     case 'usualFolder':
@@ -52,7 +59,8 @@ export function readSavesChange(value: unknown): SavesChange {
     case 'emulated':
       return { do: what, on: readBoolean(on) }
     case 'keep':
-      return { do: what, to: readOne(to as number, KEEPS as readonly number[]) }
+      if (!isKeep(to)) throw new InvalidInput(`Enter a whole number from 1 to ${MOST_KEPT.toLocaleString('en')}.`)
+      return { do: what, to }
     case 'limit':
       return { do: what, to: readOne(to as number, LIMITS as readonly number[]) }
     case 'ignore':
@@ -67,6 +75,10 @@ export function readSavesChange(value: unknown): SavesChange {
       return { do: what, id: readGameId(id), place: readModId(place) }
     case 'pin':
       return { do: what, backup: readModId(backup), on: readBoolean(on) }
+    case 'note': {
+      const words = readNote(note)
+      return { do: what, backup: readModId(backup), ...(words && { note: words }) }
+    }
     default:
       throw wrong()
   }

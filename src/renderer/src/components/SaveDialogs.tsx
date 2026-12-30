@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { KIND_TEXT, MOST_LABEL, MOST_NOTE, type Backup, type BackupInside, type Extras, type RestorePlan, type RestorePlanResult, type SavesState } from '../../../shared/saves'
+import { KIND_TEXT, MOST_LABEL, MOST_NOTE, type Backup, type BackupInside, USUAL_FOLDER, type Extras, type RestorePlan, type RestorePlanResult, type SavesState } from '../../../shared/saves'
 import { backupCount, fileCount, formatBytes, formatExact, rowsOf, usableIds, type SaveAsking, type SavesApi } from '../saves'
 import type { Run } from '../useLibrary'
 import { Dialog } from './Dialog'
 import { Icon } from './Icon'
+import { noteAction } from './SaveParts'
 
 interface Props {
   api: SavesApi
@@ -18,15 +19,19 @@ export function SaveDialogs({ api, state, asking, run, onAsk, onClose }: Props) 
   switch (asking.kind) {
     case 'note': return <NoteDialog title={asking.title} onClose={onClose} onBackUp={(note) => { onClose(); void run('saves', () => api.backUpSaves([asking.gameId], note)) }} />
     case 'all': return <BackUpAll state={state} ids={asking.ids} onClose={onClose} onBackUp={(note) => { onClose(); void run('saves', () => api.backUpSaves(asking.ids, note)) }} />
-    case 'inside': return <Inside key={asking.backup.id} api={api} asking={asking} onRestore={() => onAsk({ kind: 'restore', backup: asking.backup })} onClose={onClose} />
+    case 'editNote': return <NoteOfBackup key={asking.backup.id} api={api} backup={asking.backup} run={run} onClose={onClose} />
+    case 'path': return <PathDialog api={api} game={asking.game} run={run} onClose={onClose} />
+    case 'inside': return <Inside key={asking.backup.id} api={api} asking={asking} onRestore={() => onAsk({ kind: 'restore', backup: asking.backup })} onNote={(backup) => onAsk({ kind: 'editNote', backup })} onClose={onClose} />
     case 'restore': return <Restore key={asking.backup.id} api={api} asking={asking} run={run} onClose={onClose} />
     case 'label': return <LabelDialog api={api} asking={asking} run={run} onClose={onClose} />
     case 'delete': return <Delete backups={asking.backups} onClose={onClose} onDelete={() => { onClose(); void run('saves', () => api.removeBackups(asking.backups.map(({ id }) => id)), `${backupCount(asking.backups.length)} moved to the Recycle Bin.`) }} />
   }
 }
 
+const NOTE_EXAMPLE = 'For example: before the last boss'
+
 function NoteField({ note, onNote }: { note: string; onNote: (note: string) => void }) {
-  return <label className="field">Note, if you like<input autoFocus maxLength={MOST_NOTE} placeholder="For example: before the last boss" value={note} onChange={({ target }) => onNote(target.value)} /></label>
+  return <label className="field">Note, if you like<input autoFocus maxLength={MOST_NOTE} placeholder={NOTE_EXAMPLE} value={note} onChange={({ target }) => onNote(target.value)} /></label>
 }
 
 function NoteDialog({ title, onBackUp, onClose }: { title: string; onBackUp: (note: string | undefined) => void; onClose: () => void }) {
@@ -36,6 +41,71 @@ function NoteDialog({ title, onBackUp, onClose }: { title: string; onBackUp: (no
       <NoteField note={note} onNote={setNote} />
     </Dialog>
   )
+}
+
+function NoteOfBackup({ api, backup, run, onClose }: { api: SavesApi; backup: Backup; run: Run; onClose: () => void }) {
+  const isKnown = backup.files !== undefined
+  const [old, setOld] = useState(isKnown ? backup.note ?? '' : undefined)
+  const [note, setNote] = useState(old ?? '')
+  const [error, setError] = useState<string>()
+  useEffect(() => {
+    if (isKnown) return
+    let live = true
+    api.readBackup(backup.id).then((answer) => {
+      if (!live) return
+      if (!answer.ok) return setError(answer.error)
+      setOld(answer.inside.note ?? '')
+      setNote(answer.inside.note ?? '')
+    }, () => live && setError('Something went wrong. Try again.'))
+    return () => { live = false }
+  }, [api, backup.id, isKnown])
+  const save = () => {
+    const wanted = note.trim()
+    onClose()
+    if (old !== undefined && wanted !== old) void run('saves', () => api.changeSaves({ do: 'note', backup: backup.id, ...(wanted && { note: wanted }) }))
+  }
+  return (
+    <Dialog title={noteAction(backup)} confirm={old === undefined ? 'Close' : 'Save'} readOnly={old === undefined} plain={old === undefined} onClose={onClose} onConfirm={save}>
+      <div className="paragraphs">
+        <p>{backup.title}, {formatExact(backup.at)}</p>
+        {error ? <p className="removals-warning" role="alert"><Icon name="warning" /><span>{error}</span></p> : old === undefined ? <p role="status">{WAITING(true)}</p> : <>
+          <label className="field">Note<input autoFocus maxLength={MOST_NOTE} placeholder={NOTE_EXAMPLE} value={note} onFocus={({ target }) => target.select()} onChange={({ target }) => setNote(target.value)} /></label>
+          <p className="save-small">{old && 'Leave it empty to remove the note. '}The note is kept in the file of the backup{backup.online && isKnown ? ', which has to arrive from the cloud first' : ''}.</p>
+        </>}
+      </div>
+    </Dialog>
+  )
+}
+
+function PathDialog({ api, game, run, onClose }: { api: SavesApi; game: { id: string; title: string } | undefined; run: Run; onClose: () => void }) {
+  const [path, setPath] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const send = async () => {
+    if (busy) return
+    setBusy(true)
+    // What is wrong with the path shows here, where the user can change it.
+    const isDone = await run('saves', async () => {
+      const answer = await (game ? api.pickSavePlace(game.id, { path }) : api.pickSavesFolder(path))
+      if (!answer.ok) setError(answer.error)
+      else onClose()
+      return answer.ok ? answer : { ok: true }
+    })
+    if (!isDone) setError('That did not work. Try again in a moment.')
+    setBusy(false)
+  }
+  return (
+    <Dialog title={game ? `Add saves of ${game.title}` : 'Folder for backups'} confirm={game ? 'Add' : 'Use this folder'} onClose={onClose} onConfirm={() => void send()}>
+      <label className="field">{game ? 'Path of a folder or file' : 'Path of a folder'}<PathInput path={path} isWrong={error !== ''} describedBy="path-error" onPath={(text) => { setPath(text); setError('') }} /></label>
+      <p id="path-error" className="field-error" role="alert">{error}</p>
+      <p className="save-small">{game ? 'You can paste it from Explorer or from a wiki. Names such as %AppData% and %UserProfile% work.' : `You can paste it from Explorer. In a folder with other things, the app makes one of its own, named ${USUAL_FOLDER}.`}</p>
+    </Dialog>
+  )
+}
+
+function PathInput({ path, label, isWrong, describedBy, onPath, onEnter }: { path: string; label?: string; isWrong?: boolean; describedBy?: string; onPath: (path: string) => void; onEnter?: () => void }) {
+  return <input autoFocus type="text" spellCheck={false} autoComplete="off" placeholder="C:\Games\Saves" value={path} aria-label={label} aria-invalid={isWrong || undefined} aria-describedby={describedBy} onChange={({ target }) => onPath(target.value)}
+    onKeyDown={(event) => { if (onEnter && event.key === 'Enter') { event.preventDefault(); onEnter() } }} />
 }
 
 const MOST_NAMES = 8
@@ -79,7 +149,7 @@ function Delete({ backups, onDelete, onClose }: { backups: Extract<SaveAsking, {
 
 const WAITING = (online: boolean | undefined): string => (online ? 'This backup is only in the cloud. The app has asked for it and waits until it is here.' : 'Reading the backup.')
 
-function Inside({ api, asking: { backup }, onRestore, onClose }: { api: SavesApi; asking: { backup: Backup }; onRestore: () => void; onClose: () => void }) {
+function Inside({ api, asking: { backup }, onRestore, onNote, onClose }: { api: SavesApi; asking: { backup: Backup }; onRestore: () => void; onNote: (backup: Backup) => void; onClose: () => void }) {
   const [inside, setInside] = useState<BackupInside>()
   const [error, setError] = useState<string>()
   const [search, setSearch] = useState('')
@@ -91,10 +161,12 @@ function Inside({ api, asking: { backup }, onRestore, onClose }: { api: SavesApi
   const wanted = search.trim().toLowerCase()
   const shown = inside?.files.filter(({ path }) => path.toLowerCase().includes(wanted)) ?? []
   const rest = inside ? inside.total - inside.files.length : 0
+  // The list can be older than the file, for example when that has just arrived from the cloud.
+  const known: Backup = inside ? { ...backup, note: inside.note, files: inside.total } : backup
   return (
     <Dialog wide readOnly plain title={backup.title} confirm="Close" onConfirm={onClose} onClose={onClose} aside={inside && <button type="button" className="button" onClick={onRestore}><Icon name="undo" />Restore</button>}>
       <div className="mod-add save-inside">
-        <p className="muted">{[formatExact(backup.at), KIND_TEXT[backup.kind], formatBytes(backup.bytes)].join(', ')}{backup.note && <><br /><span className="save-quote">{backup.note}</span></>}</p>
+        <p className="muted">{[formatExact(backup.at), KIND_TEXT[backup.kind], formatBytes(backup.bytes)].join(', ')}{known.note && <span className="save-quote">{known.note}</span>}{inside && <button type="button" className="link save-note-link" onClick={() => onNote(known)}>{noteAction(known)}</button>}</p>
         {error ? <p className="removals-warning" role="alert"><Icon name="warning" /><span>{error}</span></p> : !inside ? <p role="status">{WAITING(backup.online)}</p> : <>
           <section>
             <h3>Places</h3>
@@ -113,6 +185,19 @@ function Inside({ api, asking: { backup }, onRestore, onClose }: { api: SavesApi
         </>}
       </div>
     </Dialog>
+  )
+}
+
+/** Where a part of a backup goes that this PC does not know. */
+function AskPlace({ busy, onTake }: { busy: boolean; onTake: (typed?: string) => void }) {
+  const [typed, setTyped] = useState<string>()
+  const send = () => { if (!busy) onTake(typed) }
+  return (
+    <>
+      <button type="button" className="button" disabled={busy} onClick={() => onTake()}>Choose folder</button>
+      <button type="button" className="button" aria-expanded={typed !== undefined} onClick={() => setTyped(typed === undefined ? '' : undefined)}>Enter a path</button>
+      {typed !== undefined && <span className="save-typed"><PathInput label="Path of a folder" path={typed} onPath={setTyped} onEnter={send} /><button type="button" className="button" disabled={busy} onClick={send}>Use</button></span>}
+    </>
   )
 }
 
@@ -154,7 +239,7 @@ function Restore({ api, asking: { backup }, run, onClose }: { api: SavesApi; ask
             {plan.places.map((place, i) => (
               <li key={i} data-state={place.state}>
                 <span className="mod-words"><span>{place.label}</span><span className="muted" title={place.to ?? place.was}>{place.state === 'ask' ? `It was in ${place.was}. This PC does not have that place, so choose where it goes.` : place.state === 'never' ? (place.is === 'registry' ? 'In the Windows registry. The app backs it up but does not write there.' : 'Tied to your account by the Xbox app. The app backs it up but cannot put it back.') : place.to}</span></span>
-                {place.state === 'ask' ? <button type="button" className="button" disabled={busy} onClick={() => void take(api.pickRestorePlace(plan.token, i))}>Choose folder</button> : <span className="muted">{fileCount(place.files)}</span>}
+                {place.state === 'ask' ? <AskPlace busy={busy} onTake={(typed) => void take(api.pickRestorePlace(plan.token, i, typed))} /> : <span className="muted">{fileCount(place.files)}</span>}
               </li>
             ))}
           </ul>

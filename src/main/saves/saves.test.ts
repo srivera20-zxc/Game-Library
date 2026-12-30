@@ -1,88 +1,14 @@
 import { existsSync } from 'node:fs'
-import { copyFile, mkdir, readdir, readFile, realpath, rename, rm, stat, symlink, truncate, utimes, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, readFile, rename, rm, stat, symlink, truncate, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { standingOf } from '../../shared/saves'
+import { standingOf, surplusOf } from '../../shared/saves'
 import type { Game } from '../../shared/types'
 import * as files from '../mods/files'
 import { makeZip } from '../mods/test-zip'
-import { makeFiles } from '../providers/testing'
 import { emptySaves, parseSaves, type SavedSaves } from './record'
-import { Saves, type SavesOptions } from './saves'
-
-const ID = 'gog:1'
-const SAVES = 'home/AppData/LocalLow/Maker/Boat Game'
-
-/** Everything is in temporary folders, also what stands for the user's own folders and the Recycle Bin. */
-async function setUp(content: Record<string, string> = { [`${SAVES}/one.sav`]: 'one' }, more: Partial<SavesOptions> = {}) {
-  const root = await realpath(await makeFiles({ 'bin/x': '', 'home/Documents/x.txt': '', 'home/AppData/Local/x': '', 'home/AppData/Roaming/x': '', 'home/AppData/LocalLow/x': '', 'Games/Boat Game/Boat.exe': 'program', ...content }))
-  const home = join(root, 'home')
-  const world = {
-    games: [{ id: ID, store: 'gog', storeGameId: '1', title: 'Boat Game', access: 'owned', installed: true, installPath: join(root, 'Games/Boat Game') }] as Game[],
-    saved: emptySaves(), open: false, runs: false, folder: undefined as string | undefined, file: undefined as string | undefined, backup: undefined as string | undefined, room: undefined as number | undefined, binned: 0, now: Date.now()
-  }
-  const options: SavesOptions = {
-    games: () => world.games,
-    isAside: () => false,
-    homes: async () => ({ Documents: join(home, 'Documents'), LocalLow: join(home, 'AppData/LocalLow'), LocalAppData: join(home, 'AppData/Local'), AppData: join(home, 'AppData/Roaming'), UserProfile: home }),
-    steamRoot: async () => join(root, 'Steam'),
-    ubisoftRoot: async () => undefined,
-    run: async () => { throw new Error('no registry here') },
-    folder: join(root, 'app'),
-    usual: join(home, 'Game Library Saves'),
-    roots: [],
-    closed: [join(root, 'Windows'), join(root, 'app')],
-    file: {
-      load: async () => structuredClone(world.saved),
-      // As the real file does it, only what the reader accepts counts.
-      save: async (saves) => {
-        // Tests use a limit that nobody can choose.
-        const read = parseSaves(JSON.parse(JSON.stringify({ ...saves, limitGb: Math.ceil(saves.limitGb) })))
-        if (!read) throw new Error('would not be read again')
-        world.saved = read
-      }
-    },
-    gameOpen: async () => world.open,
-    runsFrom: async () => world.runs,
-    bin: { room: async () => world.room, put: async (path) => rename(path, join(root, 'bin', String(++world.binned))) },
-    chooseFolder: async () => world.folder,
-    chooseFile: async () => world.file,
-    chooseBackup: async () => world.backup,
-    openFolder: async () => {},
-    showFile: () => {},
-    onChange: () => {},
-    now: () => (world.now += 1000),
-    sleep: async () => {},
-    ...more
-  }
-  const open = () => Saves.open(options)
-  const saves = await open()
-  await saves.check(ID)
-  const text = (path: string) => readFile(join(root, SAVES, path), 'utf8').catch(() => undefined)
-  const write = (path: string, words: string) => writeFile(join(root, SAVES, path), words)
-  /** Backs up and gives the id of the backup. */
-  const backUp = async (note?: string) => {
-    expect(await saves.backUpNow([ID], note)).toMatchObject({ ok: true })
-    return saves.state.backups[0]!.id
-  }
-  const restore = async (id: string, extras: 'keep' | 'remove' = 'keep') => {
-    const planned = await saves.planRestore(id)
-    if (!planned.ok) return planned
-    return saves.restore(planned.plan!.token, extras)
-  }
-  const fileOf = async (id: string) => {
-    const all = await readdir(options.usual, { recursive: true })
-    return join(options.usual, all.find((name) => name.includes(id))!)
-  }
-  const game = () => saves.state.games.find(({ id }) => id === ID)!
-  return { root, home, world, options, saves, open, text, write, backUp, restore, fileOf, game }
-}
-const everything = async (folder: string) => Object.fromEntries(await Promise.all((await readdir(folder, { recursive: true, withFileTypes: true })).filter((one) => one.isFile()).map(async (one) => [join(one.parentPath, one.name), await readFile(join(one.parentPath, one.name), 'utf8')] as const)))
-/** One round as the app makes it by itself. */
-const sweep = async (saves: Saves) => {
-  await saves.check()
-  await vi.waitFor(() => expect(saves['sweeping']).toBeUndefined())
-}
+import { Saves } from './saves'
+import { everything, ID, SAVES, setUp, sweep } from './testing'
 
 it('copies saves, and puts them back exactly as they were', async () => {
   const { saves, text, write, backUp, restore, root, game, options } = await setUp({ [`${SAVES}/one.sav`]: 'one', [`${SAVES}/slots/two.sav`]: 'two' })
@@ -282,6 +208,36 @@ it('keeps the newest ones, all pinned ones and the last one of a game', async ()
   expect(saves.state.over).toBe(true)
 })
 
+it('deletes exactly those that the page counts, for any number', async () => {
+  const { saves, world, write, backUp, options, root } = await setUp({ [`${SAVES}/one.sav`]: 'one', 'home/AppData/LocalLow/Maker/Kite Game/k.sav': 'k', 'Games/Kite Game/Kite.exe': 'x' })
+  world.games.push({ ...world.games[0]!, id: 'gog:2', title: 'Kite Game', installPath: join(root, 'Games/Kite Game') })
+  for (let i = 0; i < 9; i++) {
+    await write('one.sav', `state ${i}`)
+    const id = await backUp()
+    if (i === 2 || i === 6) await saves.change({ do: 'pin', backup: id, on: true })
+    if (i < 4) {
+      await writeFile(join(root, 'home/AppData/LocalLow/Maker/Kite Game/k.sav'), `kite ${i}`)
+      expect(await saves.backUpNow(['gog:2'])).toMatchObject({ ok: true })
+    }
+  }
+  // One is damaged, which nobody deletes but the user.
+  const files = async () => (await readdir(options.usual, { recursive: true })).filter((name) => name.endsWith('.zip')).map((name) => name.slice(-16, -4)).sort()
+  const broken = saves.state.backups.filter(({ gameId, pinned }) => gameId === ID && !pinned)[4]!
+  await truncate(join(options.usual, (await readdir(options.usual, { recursive: true })).find((name) => name.includes(broken.id))!), 100)
+  await saves.check(ID)
+  const left: number[] = []
+  for (const keep of [1000, 7, 4, 3, 1]) {
+    const { backups, limitGb } = saves.state
+    const going = surplusOf(backups, { keep, limitGb }).map(({ id }) => id)
+    expect(await saves.change({ do: 'keep', to: keep })).toMatchObject({ ok: true })
+    expect(await files()).toEqual(backups.map(({ id }) => id).filter((id) => !going.includes(id)).sort())
+    expect(saves.state.backups.map(({ id }) => id).sort()).toEqual(await files())
+    left.push(saves.state.backups.length)
+  }
+  // 9 and 4 to start with. Of the first game, two are pinned and one is damaged.
+  expect(left).toEqual([13, 13, 11, 9, 5])
+})
+
 it('deletes only its own files, and by hand only into the Recycle Bin', async () => {
   const { saves, write, backUp, options, world, fileOf } = await setUp()
   const first = await backUp()
@@ -443,7 +399,8 @@ it('reads what an earlier version saved, and refuses what could lead a restore e
   expect(wrong({ steps: [{ root: 1, path: 'a' }] })).toBeUndefined()
   expect(wrong({ steps: [{ root: 0, path: '..\\a' }] })).toBeUndefined()
   expect(parseSaves({ ...emptySaves(), heads: { nonsense: 1 } })).toMatchObject({ heads: {} })
-  expect(parseSaves({ ...emptySaves(), keep: 7 })).toBeUndefined()
+  for (const keep of [0, 1, 7, 10, 999, 1000]) expect(parseSaves({ ...emptySaves(), keep })).toMatchObject({ keep })
+  for (const keep of [-1, 2.5, 1001, '7', null]) expect(parseSaves({ ...emptySaves(), keep })).toBeUndefined()
 })
 
 it('takes no other archive for a backup', async () => {

@@ -2,11 +2,12 @@ import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { lstat, mkdir, open, rm, type FileHandle } from 'node:fs/promises'
 import { win32 } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { FROM_TEXT, MOST_LABEL, MOST_NOTE, SAVE_KINDS, type BackupPlace, type PlaceFrom, type PlaceIs, type SaveKind } from '../../shared/saves'
 import { isGameId } from '../ids'
 import { BadArchive } from '../mods/limits'
 import { foldersOf, isSafePath, keyOf } from '../mods/names'
-import { listZip, readEntry, type ZipEntry } from '../mods/zip'
+import { listZip, packedOf, readEntry, type ZipEntry } from '../mods/zip'
 import { asCount, asObject } from '../providers/system'
 import { MOST_BYTES, MOST_FILES, type SaveEntry } from './collect'
 import { isNeverCopied } from './rules'
@@ -72,12 +73,8 @@ export interface Source extends ManifestPlace {
 
 /** Copies the files of all places into a new file at `to`. `rest`: called often; stops everything when it rejects. */
 export async function writeBackup(to: string, head: BackupHead, sources: Source[], already: { missed: string[]; left: number }, onDone: (files: number) => void, rest: () => Promise<void>): Promise<Manifest> {
-  await mkdir(win32.dirname(to), { recursive: true })
   const manifest: Manifest = { ...head, places: sources.map(({ key, label, is, from }) => ({ key, label, is, from })), files: [], missed: [...already.missed], left: already.left }
-  const file = await open(to, 'wx')
-  let isDone = false
-  try {
-    const zip = new ZipWriter(file)
+  await writeNew(to, async (zip) => {
     let done = 0
     for (const [place, { root, entries, text }] of sources.entries()) {
       if (text !== undefined) {
@@ -93,15 +90,61 @@ export async function writeBackup(to: string, head: BackupHead, sources: Source[
       }
     }
     if (manifest.files.length === 0) throw new BadBackup('None of the files could be read. Close the programs that use them, and try again.')
-    const text = Buffer.from(JSON.stringify({ format: MARK, version: 1, ...manifest }, undefined, 1))
-    await zip.add(LIST, [text, Buffer.alloc(Math.max(0, SMALLEST - text.length), 0x20)], head.at, false)
+    await addList(zip, { format: MARK, version: 1, ...manifest }, head.at)
+  })
+  return manifest
+}
+
+/** Leaves nothing behind when `write` fails. */
+async function writeNew(to: string, write: (zip: ZipWriter) => Promise<void>): Promise<void> {
+  await mkdir(win32.dirname(to), { recursive: true })
+  const file = await open(to, 'wx')
+  let isDone = false
+  try {
+    const zip = new ZipWriter(file)
+    await write(zip)
     await zip.finish()
     isDone = true
-    return manifest
   } finally {
     await file.close()
     if (!isDone) await rm(to, { force: true }).catch(() => undefined)
   }
+}
+
+async function addList(zip: ZipWriter, list: object, at: number): Promise<void> {
+  const text = Buffer.from(JSON.stringify(list, undefined, 1))
+  await zip.add(LIST, [text, Buffer.alloc(Math.max(0, SMALLEST - text.length), 0x20)], at, false)
+}
+
+/**
+ * Writes the backup at `from` with this note, or without one, into a new file at `to`, and reads all of that before it counts.
+ * Finds each file as a restore does and copies it as it is packed, so it does not matter which program wrote the .zip file.
+ */
+export async function writeWithNote(from: string, to: string, note: string | undefined, onDone: () => void, rest: () => Promise<void>): Promise<Manifest> {
+  const before = await openBackup(from, async ({ file, size, list, manifest, entryOf }) => {
+    async function* packed(entry: ZipEntry): AsyncGenerator<Buffer> {
+      for await (const chunk of packedOf(file, size, entry)) {
+        await rest()
+        yield chunk
+      }
+    }
+    await writeNew(to, async (zip) => {
+      for (const one of manifest.files) {
+        const entry = entryOf(one)
+        await zip.copy(nameIn(one.place, one.path), packed(entry), entry, one.mtime)
+        onDone()
+      }
+      await addList(zip, withNote(list, note), manifest.at)
+    })
+    return manifest
+  })
+  const after = await checkBackup(to, rest, onDone)
+  if (!isDeepStrictEqual(after, withNote(before, note))) throw damaged()
+  return after
+}
+
+function withNote<T extends { note?: unknown }>({ note: _, ...others }: T, note: string | undefined): object {
+  return { ...others, ...(note && { note }) }
 }
 
 const nameIn = (place: number, path: string): string => `files/${place + 1}/${path.replaceAll('\\', '/')}`
@@ -173,8 +216,27 @@ export function parseManifest(raw: unknown): Manifest {
 }
 const isTime = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) < 8.64e15
 
+interface Opened {
+  file: FileHandle
+  size: number
+  /** As it is in the file. Can have more than this version of the app knows. */
+  list: Record<string, unknown>
+  manifest: Manifest
+  entryOf(file: ManifestFile): ZipEntry
+}
+
 /** Opens a backup and holds its files to the list in it, before anything is unpacked. */
-export async function withBackup<T>(path: string, use: (manifest: Manifest, read: (file: ManifestFile, take: (chunk: Buffer) => Promise<void> | void) => Promise<void>) => Promise<T>): Promise<T> {
+export const withBackup = <T>(path: string, use: (manifest: Manifest, read: (file: ManifestFile, take: (chunk: Buffer) => Promise<void> | void) => Promise<void>) => Promise<T>): Promise<T> =>
+  openBackup(path, ({ file, size, manifest, entryOf }) => use(manifest, async (one, take) => {
+    const hash = createHash('sha256')
+    await readEntry(file, size, entryOf(one), (chunk) => {
+      hash.update(chunk)
+      return take(chunk)
+    })
+    if (hash.digest('hex') !== one.hash) throw damaged()
+  }))
+
+async function openBackup<T>(path: string, use: (opened: Opened) => Promise<T>): Promise<T> {
   const info = await lstat(path)
   if (!info.isFile()) throw new BadBackup('This is not a file.')
   if (info.size > MOST_PACKED) throw damaged()
@@ -182,19 +244,13 @@ export async function withBackup<T>(path: string, use: (manifest: Manifest, read
   try {
     const entries = await listZip(file, info.size)
     const byName = new Map(entries.map((entry) => [entry.name, entry]))
-    const list = byName.get(LIST)
-    if (!list) throw new BadBackup('This file is not a backup from Game Library.')
-    if (list.bytes > MOST_LIST_BYTES || byName.size !== entries.length) throw damaged()
-    const manifest = parseManifest(parse(await wholeOf(file, info.size, list)))
+    const entry = byName.get(LIST)
+    if (!entry) throw new BadBackup('This file is not a backup from Game Library.')
+    if (entry.bytes > MOST_LIST_BYTES || byName.size !== entries.length) throw damaged()
+    const list = parse(await wholeOf(file, info.size, entry))
+    const manifest = parseManifest(list)
     if (entries.length !== manifest.files.length + 1 || manifest.files.some((one) => byName.get(nameIn(one.place, one.path))?.bytes !== one.bytes)) throw damaged()
-    return await use(manifest, async (one, take) => {
-      const hash = createHash('sha256')
-      await readEntry(file, info.size, byName.get(nameIn(one.place, one.path))!, (chunk) => {
-        hash.update(chunk)
-        return take(chunk)
-      })
-      if (hash.digest('hex') !== one.hash) throw damaged()
-    })
+    return await use({ file, size: info.size, list: asObject(list), manifest, entryOf: (one) => byName.get(nameIn(one.place, one.path))! })
   } catch (error) {
     throw error instanceof BadArchive ? damaged() : error
   } finally {
@@ -218,11 +274,12 @@ function parse(text: string): unknown {
 export const readManifest = (path: string): Promise<Manifest> => withBackup(path, async (manifest) => manifest)
 
 /** Reads every file in it. */
-export const checkBackup = (path: string, rest: () => Promise<void> = async () => undefined): Promise<Manifest> =>
+export const checkBackup = (path: string, rest: () => Promise<void> = async () => undefined, onDone: () => void = () => undefined): Promise<Manifest> =>
   withBackup(path, async (manifest, read) => {
     for (const file of manifest.files) {
       await rest()
       await read(file, () => undefined)
+      onDone()
     }
     return manifest
   })
