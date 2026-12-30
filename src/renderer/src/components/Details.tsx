@@ -20,6 +20,8 @@ interface Props {
   /** Focus mode is in use, so this game can be left out of it. */
   focus: boolean
   running: boolean
+  /** The main button closes it. False for a tool, which Play brings to the front. */
+  closes: boolean
   /** Only when the user wants moving pictures. */
   findClip?: (gameId: string) => Promise<string | undefined>
   /** Why no clip plays, when the user wants them. */
@@ -38,7 +40,7 @@ interface Props {
 }
 
 export function Details(props: Props) {
-  const { game, data, status, hdr, running, now, added, onAction, onFlag } = props
+  const { game, data, status, hdr, running, closes, now, added, onAction, onFlag } = props
   const store = STORES[game.store]
   const genres = (game.genres ?? []).filter(isGenre)
 
@@ -56,9 +58,9 @@ export function Details(props: Props) {
         </p>
 
         <div className="details-actions">
-          <button type="button" className="button primary details-main" disabled={props.busy} title={running ? 'This game is open. Click to close it.' : undefined} onClick={() => (added && !game.installed ? added.onLocate() : onAction(game.installed ? 'play' : 'install'))}>
-            <Icon name={game.installed ? 'play' : added ? 'search' : 'installed'} />
-            {running ? 'Running' : game.installed ? 'Play' : added ? 'Find the program' : 'Install'}
+          <button type="button" className={`button details-main ${closes ? '' : 'primary'}`} disabled={props.busy} onClick={() => (added && !game.installed ? added.onLocate() : onAction(game.installed ? 'play' : 'install'))}>
+            <Icon name={closes ? 'close' : game.installed ? 'play' : added ? 'search' : 'installed'} />
+            {closes ? 'Close game' : game.installed ? 'Play' : added ? 'Find the program' : 'Install'}
           </button>
           <button type="button" className="button square" aria-pressed={data.favourite === true} aria-label="Favourite" title={data.favourite ? 'Remove from favourites' : 'Add to favourites'} onClick={() => onFlag('favourite', !data.favourite)}>
             <Icon name="star" />

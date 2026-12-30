@@ -174,7 +174,7 @@ The top of a game's details plays a few silent seconds of its trailer. The clips
 
 A game that is open is marked **Running**, whoever started it. The app checks every 5 seconds while its window shows, using Steam's own answer and Windows' list of programs. A program name that is very common, or that two of your games share, does not count, so an Epic or Game Pass game can lack the mark. Games outside your library are never marked.
 
-An open game cannot be started again. Click **Running** to close it: the app asks the game's window to close, as its X does. If the game is still open after 8 seconds, **Force close** ends it as Task Manager does, and what it has not saved is lost. The app closes only programs in the game's own folder.
+An open game cannot be started again. Its Play button becomes **Close game**: the app asks the game's window to close, as its X does. If the game is still open after 8 seconds, the app offers to end it. **Force quit** does that at once, as Task Manager does, and what the game has not saved is lost. The open games are also under **Now running** at the bottom of the sidebar, with both buttons. The app closes only programs in the game's own folder.
 
 ## HDR
 

@@ -1,8 +1,9 @@
-import type { AppUpdate, Collection, StoreStatus } from '../../../shared/types'
+import type { AppUpdate, Collection, Game, StoreStatus } from '../../../shared/types'
 import { formatSince } from '../format'
 import type { Counts, FixedView, View } from '../library'
 import { describeRules } from '../rules'
 import { Icon, type IconName } from './Icon'
+import { NowRunning } from './NowRunning'
 import { Menu } from './Popup'
 
 const MAIN: { kind: FixedView; label: string; icon: IconName }[] = [
@@ -42,6 +43,10 @@ interface Props {
   onSettings: () => void
   onOverlay: () => void
   onVersion: () => void
+  /** The open games. */
+  running: Game[]
+  onShow: (game: Game) => void
+  onClose: (game: Game, force: boolean) => void
   onSync: () => void
   onAdd: () => void
   /** The user is choosing a program, or it is being looked up. */
@@ -54,7 +59,7 @@ interface Props {
   onDelete: (collection: Collection) => void
 }
 
-export function Sidebar({ view, counts, collections, catalogue, members, statuses, now, version, update, onUpdate, folds, onFold, onView, onSettings, onOverlay, onVersion, onSync, onAdd, adding, onDlssManager, onCreate, onEdit, onRename, onDelete }: Props) {
+export function Sidebar({ view, counts, collections, catalogue, members, statuses, now, version, update, onUpdate, folds, onFold, onView, onSettings, onOverlay, onVersion, running, onShow, onClose, onSync, onAdd, adding, onDlssManager, onCreate, onEdit, onRename, onDelete }: Props) {
   const isOpen = (id: string, usual = true) => folds[`side:${id}`] ?? usual
   const heading = (id: string, label: string, { count = 0, usual = true, fold = true, add }: { count?: number; usual?: boolean; fold?: boolean; add?: { label: string; run: () => void } }) => {
     const open = isOpen(id, usual)
@@ -119,6 +124,7 @@ export function Sidebar({ view, counts, collections, catalogue, members, statuse
         <ul>{ASIDE.filter(({ kind }) => isOpen('aside', false) || isCurrent({ kind })).map(({ kind, label, icon }) => <li key={kind}>{item({ kind }, label, icon, counts[kind])}</li>)}</ul>
       </div>
       <div className="sidebar-footer">
+        <NowRunning games={running} onShow={onShow} onClose={onClose} />
         <div className="side-actions">
           <button type="button" className="button" title="Add a game that is not from one of the stores" disabled={adding} onClick={onAdd}><Icon name="plus" />{adding ? 'Adding' : 'Add game'}</button>
           <button type="button" className="button" title={synced ? `Last sync: ${formatSince(synced, now)}` : 'Get the newest games from every store'} disabled={syncing} onClick={onSync}><Icon name="sync" className={syncing ? 'spinning' : ''} /><span aria-live="polite">{syncing ? 'Syncing' : 'Sync'}</span></button>

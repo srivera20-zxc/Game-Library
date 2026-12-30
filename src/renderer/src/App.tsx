@@ -67,7 +67,7 @@ type OpenDialog =
   | { kind: 'rename'; collection: Collection }
   | { kind: 'delete'; collection: Collection }
   | { kind: 'uninstall'; game: Game }
-  | { kind: 'close'; game: Game }
+  | { kind: 'close'; game: Game; forced?: boolean }
   | { kind: 'addGame'; picked: PickedGame }
   | { kind: 'changeAdded'; game: Game }
   | { kind: 'removeAdded'; game: Game }
@@ -563,6 +563,9 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         onSettings={() => leave(() => setPage('settings'))}
         onOverlay={() => setPage('overlay')}
         onVersion={() => setDialog({ kind: 'changelog' })}
+        running={games.filter(isOpen)}
+        onShow={(game) => (page ? goTo({ kind: 'library' }, game.id) : setOpenId(game.id))}
+        onClose={(game, forced) => setDialog({ kind: 'close', game, forced })}
         onSync={syncAll}
         onAdd={addGame}
         adding={pending.has('addGame')}
@@ -660,6 +663,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
                 game={open}
                 data={userData[open.id] ?? {}}
                 running={running.has(open.id)}
+                closes={isOpen(open)}
                 focus={offersFocus([open.id])}
                 status={statuses.find((status) => status.store === open.store)}
                 memberships={collections
@@ -794,7 +798,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
           <p>The game stays on your PC. If you add the same program again, its hours, collections and other choices come back.</p>
         </Dialog>
       )}
-      {dialog?.kind === 'close' && <CloseGame game={dialog.game} running={running.has(dialog.game.id)} api={api} onClose={closeDialog} />}
+      {dialog?.kind === 'close' && <CloseGame key={String(dialog.forced)} game={dialog.game} forced={dialog.forced} running={running.has(dialog.game.id)} api={api} onClose={closeDialog} />}
       {dialog?.kind === 'uninstall' && (
         <Dialog title={`Uninstall ${dialog.game.title}?`} confirm={`Open ${STORES[dialog.game.store].uninstalls.replace('the ', '')}`} onClose={closeDialog} onConfirm={() => { act(dialog.game, 'uninstall'); closeDialog() }}>
           <p>This opens {STORES[dialog.game.store].uninstalls}, where you finish the uninstall. Game Library does not delete game files itself.</p>

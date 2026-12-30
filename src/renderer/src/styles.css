@@ -152,6 +152,19 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var
 .nav-collection .menu-anchor { position: absolute; right: 5px; top: 3px; opacity: 0; }
 .nav-collection:is(:hover, :focus-within) .menu-anchor { opacity: 1; }
 .nav-collection:is(:hover, :focus-within) .nav-count { visibility: hidden; }
+.now-running { margin: var(--space-1) var(--space-1) var(--space-2); }
+.now-running h2 { margin-bottom: var(--space-1); color: var(--accent); font-size: var(--small); }
+/* Room for two games. */
+.now-running ul { display: grid; gap: var(--space-2); max-height: 176px; overflow-y: auto; }
+.now-running li { display: grid; grid-template: auto auto / 44px minmax(0, 1fr); align-content: center; gap: var(--space-2); padding: var(--space-2); background: var(--raised); border-radius: var(--radius); }
+.now-cover { grid-row: span 2; }
+.now-cover .cover { border-radius: 4px; }
+.now-title { overflow: hidden; font-weight: 600; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.now-title:hover { color: var(--accent); }
+.now-running li > div { display: flex; gap: var(--space-1); }
+.now-running .button { height: 28px; padding: 0 var(--space-2); background: var(--hover); font-size: var(--small); font-weight: 500; white-space: nowrap; }
+.now-running .button:hover { background: var(--pressed); }
+.now-running .quit, .link.danger-link { color: var(--danger); }
 /* Under the Game Pass catalogue. */
 .sidebar-footer { padding: var(--space-2); border-top: 1px solid var(--line); }
 
@@ -448,7 +461,7 @@ input[role='switch']:disabled { opacity: 0.45; }
 .favourite > .pad-icon { top: 5px; right: calc(100% + 4px); }
 .details-close > .pad-icon { top: 3px; right: calc(100% + 4px); }
 .details-main > .pad-icon { right: 8px; }
-.details-main > .pad-icon .pad-shell { stroke: var(--pad-on); }
+.details-main.primary > .pad-icon .pad-shell { stroke: var(--pad-on); }
 :is(.square, .dialog-actions .button) > .pad-icon { top: -13px; left: calc(50% - 11px); }
 .search > .pad-icon { top: 6px; right: 8px; }
 .search:has(> .pad-icon) kbd { display: none; }
