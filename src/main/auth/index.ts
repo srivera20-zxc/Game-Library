@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { safeStorage, type BrowserWindow } from 'electron'
 import type { AccountStore } from '../../shared/types'
 import { ACCOUNT_STORES } from '../ids'
+import { parsePriceKey, type PriceKey } from '../deals/itad'
 import { realSystem } from '../providers/system'
 import { SecretFile, type Cipher } from './secret-file'
 import { parseSavedSteam, SteamAccount } from './steam'
@@ -25,6 +26,9 @@ export function createSteamAccount(directory: string): SteamAccount {
     system: realSystem
   })
 }
+
+/** The user's own key for the price history of IsThereAnyDeal. */
+export const openPriceKey = (directory: string): SecretFile<PriceKey> => new SecretFile(join(directory, 'sign-in-itad.bin'), windowsCipher, parsePriceKey, 'IsThereAnyDeal key')
 
 /** `parent`: the window that a sign-in window belongs to. */
 export function createStoreAccounts(directory: string, parent: () => BrowserWindow | undefined): Record<AccountStore, StoreAccount> {

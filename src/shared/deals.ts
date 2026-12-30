@@ -1,3 +1,6 @@
+import { CURRENCIES } from './markets'
+import type { Game } from './types'
+
 /** Prices, free games and the wishlist. Shared by the main process and the interface. */
 
 /** Where a deal, a giveaway or a mention leads. The main process builds the address itself. */
@@ -6,7 +9,49 @@ export type DealLink =
   | { to: 'deal'; id: string }
   | { to: 'giveaway'; page: string }
   | { to: 'steam'; appId: string }
-  | { to: 'cheapshark' | 'gamerpower' | 'gamepass' }
+  | { to: (typeof FIXED_PAGES)[number] }
+
+export const FIXED_PAGES = ['cheapshark', 'gamerpower', 'gamepass', 'rates', 'itad', 'itadKeys'] as const
+
+/** What the user chose in the settings of the Deals tab. */
+export interface DealSettings {
+  /** Two-letter region for prices. Missing: the same as for Game Pass. */
+  market?: string
+  /** Prices in US dollars are also worked out in this currency. Missing: they stay as the stores give them. */
+  currency?: string
+  /** Keep the prices that the app comes across, for the price history. Missing means yes. */
+  keepPrices?: false
+}
+
+export function parseDealSettings(value: unknown): DealSettings {
+  const { market, currency, keepPrices } = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
+  return {
+    ...(typeof market === 'string' && /^[A-Z]{2}$/.test(market) && { market }),
+    ...(typeof currency === 'string' && CURRENCIES.includes(currency) && { currency }),
+    ...(keepPrices === false && { keepPrices })
+  }
+}
+
+export const dealMarket = ({ market, deals }: { market: string; deals?: DealSettings }): string => deals?.market ?? market
+
+/** Exchange rates of the European Central Bank. */
+export interface Rates {
+  /** The day they are for, like 2026-12-30. */
+  on: string
+  /** How much one US dollar is in each currency. */
+  perDollar: Record<string, number>
+}
+
+export interface DealsState {
+  /** Missing until they are needed. */
+  rates?: Rates
+  /** Why there are none. */
+  ratesProblem?: string
+  /** Whether there is a key for IsThereAnyDeal. The key itself never leaves the main process. */
+  priceKey?: 'none' | 'connected' | 'expired'
+  /** How many games have prices that the app saw itself. */
+  seenGames?: number
+}
 
 export interface Shop {
   id: string
@@ -62,9 +107,19 @@ export interface Deal extends PricedGame {
   heroUrl?: string
 }
 
+/** A deal with what is known about the game, to work out who would like it. */
+export type Candidate = Deal & Pick<Game, 'genres' | 'modes' | 'vr' | 'indie' | 'released'>
+
 export interface FoundGame extends PricedGame {
   /** Lowest price now, in US cents. */
   cents: number
+}
+
+export interface FoundGames {
+  /** The best fit first. */
+  games: FoundGame[]
+  /** What was looked for instead, when nothing had the name as typed. */
+  instead?: string
 }
 
 export interface Comparison extends PricedGame {
@@ -109,6 +164,8 @@ export const FIRST_QUERY: DealQuery = { title: '', minDiscount: 0, topPrice: 0, 
 export interface DealPage {
   deals: Deal[]
   shops: Shop[]
+  /** What was looked for instead, when nothing had the name as typed. */
+  instead?: string
   /** The page to ask for next. Missing at the end. */
   next?: number
 }
@@ -143,12 +200,22 @@ export interface Wishlist {
   wishes: Wish[]
   /** By the id of the wish. */
   prices: Record<string, WishPrice>
+  /** Never recommended again. The latest comes last. */
+  passed?: Passed[]
   refreshing?: boolean
   /** Why the prices are not up to date. */
   problem?: string
 }
 
-export type WishChange = { add: PricedGame } | { remove: string } | { target: Target | null; of: string }
+/** A game that the user is not interested in. `id`: made like the one of a wish. */
+export interface Passed {
+  id: string
+  title: string
+}
+/** The oldest go first. */
+export const MOST_PASSED = 1000
+
+export type WishChange = { add: PricedGame } | { pass: PricedGame } | { unpass: string } | { remove: string } | { target: Target | null; of: string }
 
 export const MOST_WISHES = 500
 /** 100,000 in any currency. */

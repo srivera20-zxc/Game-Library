@@ -1,9 +1,10 @@
-import { HIGHEST_TARGET, isDealId, isGameNumber, wishId, type Offer, type PricedGame, type SteamPrice, type Target, type Wish, type WishPrice } from '../../shared/deals'
+import { HIGHEST_TARGET, isDealId, isGameNumber, isWishId, wishId, type Offer, type Passed, type PricedGame, type SteamPrice, type Target, type Wish, type WishPrice } from '../../shared/deals'
 import { asArray, asCount, asObject, asText, httpsUrl } from '../providers/system'
 
 export interface SavedWishlist {
   wishes: Wish[]
   prices: Record<string, WishPrice>
+  passed?: Passed[]
 }
 
 export const emptyWishlist = (): SavedWishlist => ({ wishes: [], prices: {} })
@@ -56,10 +57,11 @@ function parsePrice(value: unknown): WishPrice | undefined {
 
 /** A wish that cannot be read makes the file damaged, because the user made it. A price can be asked for again. */
 export function parseWishlist(raw: unknown): SavedWishlist | undefined {
-  const { wishes, prices } = asObject(raw)
+  const { wishes, prices, passed } = asObject(raw)
   if (!Array.isArray(wishes)) return undefined
   const read = asArray(wishes).map(parseWish)
   if (!read.every((wish) => wish !== undefined)) return undefined
   const known = Object.entries(asObject(prices)).flatMap(([id, value]): [string, WishPrice][] => { const price = parsePrice(value); return price ? [[id, price]] : [] })
-  return { wishes: read, prices: Object.fromEntries(known) }
+  const aside = asArray(passed).flatMap((value): Passed[] => { const { id, title } = asObject(value); return isWishId(id) && asText(title) ? [{ id, title: asText(title)! }] : [] })
+  return { wishes: read, prices: Object.fromEntries(known), ...(aside.length > 0 && { passed: aside }) }
 }

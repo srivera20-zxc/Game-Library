@@ -1,8 +1,17 @@
-import { findWish, MOST_WISHES, wishId, type Wish, type WishChange } from '../../shared/deals'
+import { findWish, MOST_PASSED, MOST_WISHES, wishId, type Passed, type Wish, type WishChange } from '../../shared/deals'
 
 export type ChangedWishlist = { ok: true; wishes: Wish[] } | { ok: false; error: string }
 
-export function changeWishes(wishes: Wish[], change: WishChange, now: Date): ChangedWishlist {
+export type PassChange = Extract<WishChange, { pass: unknown } | { unpass: unknown }>
+export const isPassChange = (change: WishChange): change is PassChange => 'pass' in change || 'unpass' in change
+
+export function changePassed(passed: Passed[], change: PassChange): Passed[] {
+  const id = 'pass' in change ? wishId(change.pass) : change.unpass
+  const others = passed.filter((one) => one.id !== id)
+  return 'pass' in change ? [...others, { id, title: change.pass.title }].slice(-MOST_PASSED) : others
+}
+
+export function changeWishes(wishes: Wish[], change: Exclude<WishChange, PassChange>, now: Date): ChangedWishlist {
   if ('add' in change) {
     if (findWish(wishes, change.add)) return { ok: true, wishes }
     if (wishes.length >= MOST_WISHES) return { ok: false, error: `Your wishlist is full. It holds ${MOST_WISHES} games.` }

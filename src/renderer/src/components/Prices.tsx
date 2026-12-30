@@ -1,12 +1,14 @@
 import { useState } from 'react'
-import type { Comparison, Deal, GameNumbers, Offer } from '../../../shared/deals'
+import { findWish, type Comparison, type Deal, type GameNumbers, type Offer } from '../../../shared/deals'
 import { titleKey } from '../../../shared/titles'
 import type { Game, LibraryApi } from '../../../shared/types'
-import { isSteam, lowestText, priceOf, usd, type ShownPrice } from '../deals'
+import { isSteam, priceOf, usd, type ShownPrice } from '../deals'
+import { formatDate, formatReleased } from '../format'
 import { useFound } from '../useFound'
 import { Art, Discount, FoundRow, HaveMark, Price, WishButton, type CardActions } from './DealCards'
 import { Dialog } from './Dialog'
 import { Icon } from './Icon'
+import { PriceHistory } from './PriceHistory'
 import { State } from './States'
 
 /** Without a number, the game is looked for by its title. The rest is what the page knows already, to show until the stores answer. */
@@ -23,17 +25,19 @@ export interface GamePass {
 
 interface Props {
   subject: PriceSubject
-  api: Pick<LibraryApi, 'comparePrices' | 'findPrices'>
+  api: Pick<LibraryApi, 'comparePrices' | 'findPrices' | 'findHistory'>
+  /** There is a key for the full price history. */
+  connected: boolean
   actions: Omit<CardActions, 'onPrices'>
   gamePass: GamePass
   onClose: () => void
 }
 
 /** What every store asks for one game. */
-export function Prices({ subject, api, actions, gamePass, onClose }: Props) {
+export function Prices({ subject, api, connected, actions, gamePass, onClose }: Props) {
   const [chosen, setChosen] = useState<PriceSubject | undefined>(subject.gameId || subject.steamAppId ? subject : undefined)
   const search = useFound(chosen ? undefined : subject.title, () => api.findPrices(subject.title.slice(0, 120)))
-  const found = search.found?.ok ? search.found.data : undefined
+  const found = search.found?.ok ? search.found.data.games : undefined
   // Only the game itself. With another name, the user chooses.
   const game: PriceSubject | undefined = chosen ?? found?.find(({ title }) => titleKey(title) === titleKey(subject.title))
   const { gameId, steamAppId } = game ?? {}
@@ -47,7 +51,10 @@ export function Prices({ subject, api, actions, gamePass, onClose }: Props) {
         {failed && !failed.ok ? (
           <State alert title="No prices right now" text={failed.error}><button type="button" className="button" onClick={prices ? retry : search.retry}>Try again</button></State>
         ) : prices?.ok ? (
-          <Offers game={prices.data} old={prices.old} actions={actions} gamePass={gamePass} />
+          <>
+            <Offers game={prices.data} old={prices.old} actions={actions} gamePass={gamePass} />
+            <PriceHistory game={prices.data} wish={findWish(actions.wishes, prices.data)} api={api} connected={connected} actions={actions} />
+          </>
         ) : !game && found ? (
           found.length === 0 ? <State title="No store found" text="CheapShark knows no store on PC that sells this game." /> : (
             <>
@@ -71,6 +78,9 @@ const PricesLoading = () => (
 function Offers({ game, old, waiting = false, actions, gamePass }: { game: Comparison; old?: string; /** More stores may follow. */ waiting?: boolean; actions: Props['actions']; gamePass: GamePass }) {
   const { offers, steam, lowest, steamAppId } = game
   const best = offers[0]
+  const { money } = actions
+  /** What was worked out never stands alone. */
+  const asked = (cents: number) => money.asked(cents) && `${money.asked(cents)} · `
   const pass = gamePass.find(game.title)
   // The link that says it is gone then, and the focus goes on to Install.
   const [said, setSaid] = useState(false)
@@ -84,14 +94,14 @@ function Offers({ game, old, waiting = false, actions, gamePass }: { game: Compa
       <button type="button" className={`button ${key === best?.dealId && !(pass && gamePass.has) ? 'primary' : ''}`} aria-label={`Open ${name}`} onClick={open}>Open<Icon name="open" /></button>
     </li>
   )
-  const offerRow = (offer: Offer) => row(offer.dealId, offer.shop.name, priceOf(offer, steam), () => actions.onOpen({ to: 'deal', id: offer.dealId }), steam && isSteam(offer) ? `In your region. ${usd(offer.cents)} in the US.` : undefined)
+  const offerRow = (offer: Offer) => row(offer.dealId, offer.shop.name, priceOf(offer, steam, money), () => actions.onOpen({ to: 'deal', id: offer.dealId }), steam && isSteam(offer) ? `In your region. ${usd(offer.cents)} in the US.` : money.asked(offer.cents) && `${money.asked(offer.cents)} in the US`)
   return (
     <>
       <Art game={game} big={game.heroUrl} whole={!steamAppId}>{have === 'owned' && <HaveMark have={have} />}</Art>
       <div className="prices-top">
         <dl>
-          <div><dt>Best now</dt><dd>{best ? usd(best.cents) : waiting ? <span className="muted">Looking</span> : 'Not for sale'}{best && <small>{best.shop.name}</small>}</dd></div>
-          {lowest && <div><dt>Lowest ever seen</dt><dd>{isLowest ? <span className="good">This is it</span> : usd(lowest.cents)}<small>{isLowest ? usd(lowest.cents) : lowestText(lowest).replace(/^\S+ /, '')}</small></dd></div>}
+          <div><dt>Best now</dt><dd>{best ? money.text(best.cents) : waiting ? <span className="muted">Looking</span> : 'Not for sale'}{best && <small>{asked(best.cents)}{best.shop.name}</small>}</dd></div>
+          {lowest && <div><dt>Lowest ever seen</dt><dd>{isLowest ? <span className="good">This is it</span> : money.text(lowest.cents)}<small>{isLowest ? usd(lowest.cents) : <>{asked(lowest.cents)}{formatDate(lowest.on)}</>}</small></dd></div>}
           {steam && <div><dt>Steam, your region</dt><dd>{steam.text}{steam.discount > 0 && <small>{steam.discount}% off</small>}</dd></div>}
         </dl>
         <WishButton game={game} wishes={actions.wishes} onWish={actions.onWish} />
@@ -113,7 +123,7 @@ function Offers({ game, old, waiting = false, actions, gamePass }: { game: Compa
         {steam && steamAppId && !offers.some(isSteam) && row('steam', 'Steam', { now: steam.text, discount: steam.discount, ...(steam.wasText && { was: steam.wasText }) }, () => actions.onOpen({ to: 'steam', appId: steamAppId }), 'In your region')}
         {waiting && Array.from({ length: 3 }, (_, i) => <li key={`waiting${i}`} className="waiting" aria-hidden="true" />)}
       </ul>
-      <p className="source">In US dollars, except the price on Steam. Your store can ask another price in your country. <button type="button" className="link" onClick={() => actions.onOpen({ to: 'cheapshark' })}>Prices from CheapShark</button></p>
+      <p className="source">{money.on ? <>≈ is worked out from US dollars with the rate of {formatReleased(money.on)} from the <button type="button" className="link" onClick={() => actions.onOpen({ to: 'rates' })}>European Central Bank</button>. </> : 'In US dollars, except the price on Steam. '}Your store can ask another price in your country. <button type="button" className="link" onClick={() => actions.onOpen({ to: 'cheapshark' })}>Prices from CheapShark</button></p>
     </>
   )
 }

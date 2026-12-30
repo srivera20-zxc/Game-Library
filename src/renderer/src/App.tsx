@@ -32,6 +32,7 @@ import { Tabs, type Page } from './components/Tabs'
 import { HdrCountdown, HdrIsOff } from './components/HdrCountdown'
 import { FirstRun, Loading, Notices, State, Toasts, type Notice } from './components/States'
 import { Toolbar } from './components/Toolbar'
+import { dealMarket } from '../../shared/deals'
 import { gamePassGames, goodWishes } from './deals'
 import { playerOf } from './emulators'
 import { SaveDialogs } from './components/SaveDialogs'
@@ -625,7 +626,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       <Tabs
         page={page}
         onPage={(next) => leave(() => { setModsOf(undefined); setSavesOf(undefined); setPage(next) })}
-        goodWishes={snapshot.wishlist ? goodWishes(snapshot.wishlist, snapshot.settings.market) : 0}
+        goodWishes={snapshot.wishlist ? goodWishes(snapshot.wishlist, dealMarket(snapshot.settings)) : 0}
         running={games.filter(isOpen)}
         onShow={(game) => goTo({ kind: 'library' }, game.id)}
         version={snapshot.version}
@@ -858,7 +859,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       {dialog?.kind === 'changelog' && <Changelog version={snapshot.version} onClose={closeDialog} />}
       {dialog?.kind === 'update' && snapshot.update && <UpdateDialog update={snapshot.update} version={snapshot.version} playing={(snapshot.running?.length ?? 0) > 0} onUpdate={() => void run('installUpdate', () => api.installUpdate())} onClose={closeDialog} />}
       {dialog?.kind === 'prices' && (
-        <Prices subject={dialog.subject} api={api} actions={cards} onClose={closeDialog} gamePass={{
+        <Prices subject={dialog.subject} api={api} connected={snapshot.deals?.priceKey === 'connected'} actions={cards} onClose={closeDialog} gamePass={{
           find: findInGamePass,
           has: snapshot.settings.hasGamePass === true,
           onHave: () => void run('hasGamePass', () => api.updateSettings({ hasGamePass: true })),

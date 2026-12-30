@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_OVERLAY, layoutOf } from '../shared/overlay'
 import { describeError } from './errors'
-import { InvalidInput, readAction, readCollection, readCollectionName, readDealLink, readDealQuery, readGameAnswer, readGameNumbers, readIfChanged, readLeftoverId, readLeftoverIds, readModChange, readModId, readModLink, readModName, readModPlace, readWishChange, readGameId, readGameIds, readOverlayLook, readProgram, readSettingsPatch, readSteamApiKey, readStore, readUserDataChange } from './input'
+import { InvalidInput, readAction, readCollection, readCollectionName, readDealLink, readDealQuery, readPriceKey, readTitledGame, readGameAnswer, readGameNumbers, readIfChanged, readLeftoverId, readLeftoverIds, readModChange, readModId, readModLink, readModName, readModPlace, readWishChange, readGameId, readGameIds, readOverlayLook, readProgram, readSettingsPatch, readSteamApiKey, readStore, readUserDataChange } from './input'
 
 describe('input from the interface', () => {
   it('accepts and tidies valid values', () => {
@@ -44,6 +44,14 @@ describe('input from the interface', () => {
     expect(readSteamApiKey(` ${'aB'.repeat(16)} `)).toBe('aB'.repeat(16))
   })
 
+  it('accepts the region and currency for prices', () => {
+    expect(readSettingsPatch({ deals: { market: 'SE', currency: 'EUR' } })).toEqual({ deals: { market: 'SE', currency: 'EUR' } })
+    expect([{ pass: { gameId: '1', title: 'A', note: 'x' } }, { unpass: 'steam:1' }].map(readWishChange)).toEqual([{ pass: { gameId: '1', title: 'A' } }, { unpass: 'steam:1' }])
+    expect(readTitledGame({ gameId: '1', title: 'A'.repeat(150) })).toEqual({ gameId: '1', title: 'A'.repeat(120) })
+    expect(readPriceKey(' made-up-key-for-this-test ')).toBe('made-up-key-for-this-test')
+    expect(readSettingsPatch({ deals: {} })).toEqual({ deals: {} })
+  })
+
   it('accepts what the Deals page asks', () => {
     const query = { title: ' witcher ', shopId: '25', minDiscount: 75, topPrice: 10, sort: 'discount', page: 1 }
     expect(readDealQuery(query)).toEqual({ ...query, title: 'witcher' })
@@ -56,6 +64,11 @@ describe('input from the interface', () => {
 
   it.each<[string, () => unknown]>([
     ['deal query', () => readDealQuery({ title: '', minDiscount: 10, topPrice: 0, sort: 'best', page: 0 })],
+    ['currency without a rate', () => readSettingsPatch({ deals: { currency: 'XYZ' } })],
+    ['region of prices', () => readSettingsPatch({ deals: { market: 'Sweden' } })],
+    ['unknown choice for prices', () => readSettingsPatch({ deals: { key: 'x' } })],
+    ['key with a space', () => readPriceKey('made up key for this test')],
+    ['history of nothing', () => readTitledGame({ title: 'A' })],
     ['deal order', () => readDealQuery({ title: '', minDiscount: 0, topPrice: 0, sort: 'constructor', page: 0 })],
     ['deal page', () => readDealQuery({ title: '', minDiscount: 0, topPrice: 0, sort: 'best', page: 50 })],
     ['deal address', () => readDealLink({ to: 'deal', id: 'https://evil.example/' })],

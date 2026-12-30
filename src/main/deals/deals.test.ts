@@ -11,7 +11,7 @@ const line = (gameID: string, title: string, steamAppID: string | null, salePric
 const onSteam = (id: number, name: string, cents = 450) => ({ id, success: 1, name, best_purchase_option: { final_price_in_cents: String(cents), formatted_final_price: `${cents / 100}€`, formatted_original_price: '9€', discount_pct: 50 } })
 
 /** Answers by what is in the address. */
-async function setUp(answers: Record<string, unknown>, list: SavedWishlist = emptyWishlist(), steamId: string | undefined = '76561197960265729') {
+async function setUp(answers: Record<string, unknown>, list: SavedWishlist = emptyWishlist(), steamId: string | undefined = '76561197960265729', currency?: string) {
   const world = { now: START, asked: [] as string[], saved: list, opened: [] as string[], answers }
   const answer = async (name: string, url: string) => {
     const asked = decodeURIComponent(url)
@@ -23,7 +23,7 @@ async function setUp(answers: Record<string, unknown>, list: SavedWishlist = emp
   const deals = await Deals.open({
     services: { get: async (name, url) => ({ body: await answer(name, url), at: world.now }), ask: answer },
     file: { load: async () => list, save: async (saved) => void (world.saved = structuredClone(saved)) },
-    market: () => 'SE',
+    settings: () => ({ market: 'SE', ...(currency && { deals: { currency } }) }),
     steamId: async () => steamId,
     open: async (address) => void world.opened.push(address),
     onChange: () => {},
@@ -59,6 +59,66 @@ it('opens a game from the page without asking again, for an hour', async () => {
   world.now += HOUR
   expect(await open()).toEqual([['Steam', 'GOG'], '4.5€'])
   expect(world.asked.filter((url) => !url.includes('/stores'))).toHaveLength(2)
+})
+
+const ECB = `<Cube time='2026-12-30'><Cube currency='USD' rate='1.25'/><Cube currency='SEK' rate='12.5'/></Cube>`
+it('asks for exchange rates only for another currency', async () => {
+  const answers = { '/deals': [line('1', 'Quiet Harbour', null)], '/stores': SHOPS, 'ecb.europa.eu': ECB }
+  const plain = await setUp(answers)
+  await plain.deals.findDeals(QUERY)
+  expect(plain.world.asked.some((url) => url.includes('ecb'))).toBe(false)
+  const { deals, world } = await setUp(answers, emptyWishlist(), undefined, 'SEK')
+  await deals.findDeals(QUERY)
+  expect(deals.state).toMatchObject({ rates: { on: '2026-12-30', perDollar: { EUR: 0.8, SEK: 10 } } })
+  world.answers['ecb.europa.eu'] = '<html>'
+  await deals.findDeals(QUERY)
+  await vi.waitFor(() => expect(deals.state).toMatchObject({ rates: { on: '2026-12-30' }, ratesProblem: expect.stringContaining('no rates') }))
+})
+
+const match = (id: string, external: string) => ({ gameID: id, external, cheapest: '5.00', cheapestDealID: ID })
+it('asks again only when a search finds nothing good, and three times at most', async () => {
+  const { deals, world } = await setUp({ 'title=ELDEN+RING': [match('2', 'Elden Gunfire'), match('1', 'ELDEN RING')], 'title=elden+ring': [match('1', 'ELDEN RING')], 'title=harbour&': [match('4', 'Harbour Lights'), match('3', 'Quiet Harbour')], '/games?title': [] })
+  const search = async (typed: string) => {
+    world.asked = []
+    const found = await deals.findGames(typed)
+    return [found.ok && found.data.games.map(({ title }) => title), found.ok && found.data.instead, world.asked.filter((url) => url.includes('/games?title')).length]
+  }
+  expect(await search('eldin ring')).toEqual([['ELDEN RING'], 'ELDEN RING', 2])
+  expect(await search('elden ring')).toEqual([['ELDEN RING'], undefined, 1])
+  expect(await search('harbour quiet')).toEqual([['Quiet Harbour'], undefined, 2])
+  expect((await search('harbour qiuet'))[0]).toEqual(['Quiet Harbour'])
+  expect((await search('zzzz qqqq xxxx'))[2]).toBe(2)
+})
+
+it('never sends a title of the library in place of what was typed', async () => {
+  const { deals, world } = await setUp({ '/games?title': [] })
+  await deals.findGames('secrit gardn')
+  expect(world.asked.filter((url) => url.includes('title')).map((url) => new URL(url).searchParams.get('title'))).toEqual(['secrit gardn', 'secrit'])
+})
+
+it('gives games to recommend from public lists, and remembers the ones that the user does not want', async () => {
+  const tags = { response: { tags: [{ tagid: 19, name: 'Action' }] } }
+  const item = { ...onSteam(20, 'Quiet Harbour'), type: 0, tags: [{ tagid: 19, weight: 9 }], categories: { supported_player_categoryids: [2] } }
+  const items = { response: { store_items: [item, { ...item, id: 30, name: 'Harbour Soundtrack', type: 11 }] } }
+  const { deals, world } = await setUp({ '/stores': SHOPS, 'sortBy=DealRating': [line('1', 'Quiet Harbour', '20'), line('2', 'Harbour Soundtrack', '30'), line('3', 'No Number', null)], 'sortBy=ReviewCount': [line('1', 'Quiet Harbour', '20')], GetItems: items, GetTagList: tags })
+  const found = await deals.findCandidates()
+  expect(found).toMatchObject({ ok: true, data: [{ title: 'Quiet Harbour', genres: ['Action'], modes: ['single'], others: 0 }] })
+  expect(found.ok && found.data).toHaveLength(1)
+  expect(world.asked.filter((url) => url.includes('/deals'))).toHaveLength(2)
+
+  expect(await deals.changeWishlist({ pass: HARBOUR })).toEqual({ ok: true })
+  await deals.changeWishlist({ add: { gameId: '5', title: 'Other' } })
+  expect(world.saved).toMatchObject({ wishes: [{ title: 'Other' }], passed: [{ id: 'steam:20', title: 'Quiet Harbour' }] })
+  expect(parseWishlist(JSON.parse(JSON.stringify(world.saved)))!.passed).toEqual(world.saved.passed)
+  await deals.changeWishlist({ unpass: 'steam:20' })
+  expect(world.saved.passed).toEqual([])
+})
+
+it('finds deals for a name with a typing error, also on the next page', async () => {
+  const { deals, world } = await setUp({ '/stores': SHOPS, 'title=ELDEN+RING': [line('1', 'ELDEN RING', null)], '/deals': [] })
+  expect(await deals.findDeals({ ...QUERY, title: 'eldin ring' })).toMatchObject({ ok: true, data: { instead: 'ELDEN RING', deals: [{ title: 'ELDEN RING' }] } })
+  await deals.findDeals({ ...QUERY, title: 'eldin ring', page: 1 })
+  expect(world.asked.findLast((url) => url.includes('/deals'))).toContain('title=ELDEN+RING')
 })
 
 it('still has the deals when Steam or the names of the stores are away', async () => {
@@ -104,6 +164,24 @@ it('keeps the wishlist with its prices, and asks again only when they are old', 
   await deals.changeWishlist({ remove: 'steam:20' })
   expect(world.saved).toEqual(emptyWishlist())
   expect(await deals.changeWishlist({ target: null, of: 'steam:20' })).toMatchObject({ ok: false })
+})
+
+it('keeps the prices that it sees for wishes and opened games, without asking for more', async () => {
+  const { deals, world } = await setUp({ '/stores': SHOPS, '/games?ids': prices('5.00'), GetItems: { response: { store_items: [onSteam(20, 'Quiet Harbour')] } } })
+  await deals.compare({ gameId: '1', steamAppId: '20' })
+  const asked = world.asked.length
+  const history = async () => { const found = await deals.findHistory(HARBOUR); return found.ok && found.data.seen.map(({ id, points }) => [id, points.map(([, cents]) => cents)]) }
+  expect(await history()).toEqual([['shop:7', [500]], ['steam:SE', [450]]])
+  expect(world.asked).toHaveLength(asked)
+  await deals.changeWishlist({ add: HARBOUR })
+  await deals.refresh(1)
+  world.now += 2 * HOUR
+  world.answers['/games?ids'] = prices('4.00')
+  await deals.refresh(1)
+  expect(await history()).toEqual(expect.arrayContaining([['shop:7', [500, 400]], ['steam:SE', [450]]]))
+  expect(deals.state.seenGames).toBe(1)
+  await deals.clearSeenPrices()
+  expect(await history()).toEqual([])
 })
 
 it('keeps the last prices and says why there are no new ones', async () => {

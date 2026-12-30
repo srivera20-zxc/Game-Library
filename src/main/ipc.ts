@@ -10,6 +10,8 @@ import {
   readCollection,
   readCollectionName,
   readDealLink,
+  readPriceKey,
+  readTitledGame,
   readDealQuery,
   readGameId,
   readGameIds,
@@ -115,9 +117,14 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
   handle('disconnectStore', async (store) => library.disconnectStore(readAccountStore(store)))
 
   handle('findDeals', async (query) => library.findDeals(readDealQuery(query)))
+  handle('findCandidates', async () => library.findCandidates())
   handle('findFreeGames', async () => library.findFreeGames())
   handle('findPrices', async (title) => library.findPrices(readTitle(title)))
   handle('comparePrices', async (game) => library.comparePrices(readGameNumbers(game)))
+  handle('findHistory', async (game) => library.findHistory(readTitledGame(game)))
+  handle('setPriceKey', async (key) => library.setPriceKey(readPriceKey(key)))
+  handle('removePriceKey', async () => library.removePriceKey())
+  handle('clearSeenPrices', async () => library.clearSeenPrices())
   handle('openDealLink', async (link) => library.openDealLink(readDealLink(link)))
   handle('changeWishlist', async (change) => library.changeWishlist(readWishChange(change)))
   handle('refreshWishlist', async () => library.refreshWishlist())

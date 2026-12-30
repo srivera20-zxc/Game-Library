@@ -26,7 +26,9 @@ import type { AddedGames } from './added/added-games'
 import { runAction, type ActionSystem } from './actions'
 import { MARKETS } from '../shared/markets'
 import type { AuthStatus, SteamKeyController, StoreAccountController } from './auth-contract'
-import type { Comparison, DealLink, DealPage, DealQuery, Found, FoundGame, FreeGame, GameNumbers, WishChange } from '../shared/deals'
+import type { PriceHistory } from '../shared/price-history'
+import { dealMarket } from '../shared/deals'
+import type { Candidate, Comparison, DealLink, DealPage, DealQuery, Found, FoundGames, FreeGame, GameNumbers, WishChange } from '../shared/deals'
 import type { Deals } from './deals/deals'
 import type { DlssManager } from './dlss-manager'
 import { describeError } from './errors'
@@ -80,7 +82,7 @@ export interface AppLibraryOptions {
   overlay?: Pick<Overlay, 'state' | 'show' | 'preview' | 'changePreview' | 'close'>
   overlayGames?: Pick<OverlayGames, 'answer'>
   focus?: { readonly problem?: string }
-  deals?: Pick<Deals, 'wishlist' | 'findDeals' | 'findFreeGames' | 'findGames' | 'compare' | 'openLink' | 'changeWishlist' | 'refresh' | 'importFromSteam' | 'close'>
+  deals?: Pick<Deals, 'findCandidates' | 'findHistory' | 'setPriceKey' | 'removePriceKey' | 'clearSeenPrices' | 'state' | 'settingsChanged' | 'wishlist' | 'findDeals' | 'findFreeGames' | 'findGames' | 'compare' | 'openLink' | 'changeWishlist' | 'refresh' | 'importFromSteam' | 'close'>
   storage?: Pick<Storage, 'state' | 'check' | 'measure' | 'findLeftovers' | 'openLeftover' | 'removeLeftovers' | 'close'>
   mods?: Pick<Mods, 'state' | 'check' | 'pick' | 'plan' | 'add' | 'drop' | 'change' | 'openLink' | 'close'>
   saves?: Pick<Saves, 'state' | 'check' | 'backUpNow' | 'stop' | 'change' | 'pickPlace' | 'pickFolder' | 'addFile' | 'remove' | 'inside' | 'planRestore' | 'pickRestorePlace' | 'restore' | 'openLink' | 'beforePlay' | 'close'>
@@ -308,6 +310,7 @@ export class AppLibrary implements LibraryApi {
     this.settings.current = next
     if ((next.emulators !== false) !== (before.emulators !== false)) this.options.emulators?.settingsChanged()
     this.publish()
+    if (dealMarket(next) !== dealMarket(before) || next.deals?.currency !== before.deals?.currency) this.options.deals?.settingsChanged()
     // Only the Game Pass catalogue depends on region and language.
     const wanted = next.gamePassCatalogue !== false
     if (wanted && (next.market !== before.market || next.language !== before.language || before.gamePassCatalogue === false)) this.syncInBackground('xbox')
@@ -408,16 +411,36 @@ export class AppLibrary implements LibraryApi {
     return this.options.deals?.findDeals(query) ?? NO_DEALS
   }
 
+  async findCandidates(): Promise<Found<Candidate[]>> {
+    return this.options.deals?.findCandidates() ?? NO_DEALS
+  }
+
   async findFreeGames(): Promise<Found<FreeGame[]>> {
     return this.options.deals?.findFreeGames() ?? NO_DEALS
   }
 
-  async findPrices(title: string): Promise<Found<FoundGame[]>> {
+  async findPrices(title: string): Promise<Found<FoundGames>> {
     return this.options.deals?.findGames(title) ?? NO_DEALS
   }
 
   async comparePrices(game: GameNumbers): Promise<Found<Comparison>> {
     return this.options.deals?.compare(game) ?? NO_DEALS
+  }
+
+  async findHistory(game: GameNumbers & { title: string }): Promise<Found<PriceHistory>> {
+    return this.options.deals?.findHistory(game) ?? NO_DEALS
+  }
+
+  async setPriceKey(key: string): Promise<Result> {
+    return this.options.deals?.setPriceKey(key) ?? NO_DEALS
+  }
+
+  async removePriceKey(): Promise<Result> {
+    return this.options.deals?.removePriceKey() ?? NO_DEALS
+  }
+
+  async clearSeenPrices(): Promise<Result> {
+    return this.options.deals?.clearSeenPrices() ?? NO_DEALS
   }
 
   async openDealLink(link: DealLink): Promise<Result> {
@@ -739,7 +762,7 @@ export class AppLibrary implements LibraryApi {
       ...(this.options.focus?.problem && { focusProblem: this.options.focus.problem }),
       ...(this.options.dlssManager?.installed && { dlssManager: true }),
       ...(this.options.startup && { startsWithWindows: this.options.startup.isOn() }),
-      ...(this.options.deals && { wishlist: this.options.deals.wishlist }),
+      ...(this.options.deals && { wishlist: this.options.deals.wishlist, deals: this.options.deals.state }),
       ...(this.options.storage?.state && { storage: this.options.storage.state }),
       ...(this.options.mods?.state && { mods: this.options.mods.state }),
       ...(this.options.saves && { saves: this.options.saves.state }),

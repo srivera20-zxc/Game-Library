@@ -40,6 +40,7 @@ export interface FoundDeals {
   old?: string
   error?: string
   loading: boolean
+  instead?: string
   /** Missing at the end. */
   more?: () => void
   retry: () => void
@@ -67,6 +68,7 @@ export function useDeals(api: Pick<LibraryApi, 'findDeals'>, query: Omit<DealQue
     ...rest,
     deals: pages.flatMap(({ deals }) => deals),
     shops: shops.current,
+    instead: pages[0]?.instead,
     retry: () => void load(next ?? 0, pages),
     ...(next !== undefined && { more: () => void load(next, pages) })
   }

@@ -1,6 +1,8 @@
-import type { Comparison, Deal, DealPage, DealQuery, Found, FoundGame, FreeGame, Offer, Shop, SteamPrice, Wish, Wishlist } from '../../shared/deals'
+import type { Candidate, Comparison, Deal, DealPage, DealQuery, Found, FoundGames, FreeGame, Offer, Rates, Shop, SteamPrice, Wish, Wishlist } from '../../shared/deals'
+import type { PriceHistory, PriceLine, PricePoint } from '../../shared/price-history'
 import { normalise } from '../../shared/collections'
 import { wishId } from '../../shared/deals'
+import { correct, rankTitles } from '../../shared/find'
 
 /** Sample prices for the Deals page. `?deals=`: `loading`, `offline`, `down`, `old`, `empty` or `nowishes`. */
 
@@ -70,11 +72,34 @@ export function mockWishlist(kind: string | null): Wishlist {
   return { wishes, prices, ...((kind === 'offline' || kind === 'down') && { problem: problemOf(kind)! }) }
 }
 
+/** Made up, with a sale now and then. `many`: from IsThereAnyDeal, else what the app saw itself. */
+function sampleHistory(kind: string | null, connected: boolean): PriceHistory {
+  const day = 86_400_000
+  const now = Date.now()
+  const line = (id: string, name: string, days: number, full: number, every: number, low: number, code: string): PriceLine => {
+    const points: PricePoint[] = [[now - days * day, full, 0]]
+    for (let ago = days - every; ago > 12; ago -= every) {
+      const off = 25 + ((ago * 7) % 4) * 10 + (ago < 200 ? 10 : 0)
+      points.push([now - ago * day, Math.max(low, Math.round((full * (1 - off / 100)) / 10) * 10 - 1), off], [now - (ago - 9) * day, full, 0])
+    }
+    if (days > 20) points.push([now - 4 * day, Math.round(full * 0.4), 60])
+    return { id, name, money: { code }, points, until: now }
+  }
+  if (kind === 'nohistory') return { seen: [] }
+  const seen: PriceLine[] = [line('shop:1', 'Steam', 47, 2499, 21, 999, 'USD'), line('shop:7', 'GOG', 47, 2499, 17, 899, 'USD'), { ...line('steam:DE', 'Steam', 47, 2450, 21, 979, 'EUR'), money: { like: '24,50€' } }]
+  if (!connected) return { seen }
+  return { seen, itad: { title: 'Hades', market: 'DE', at: now - 3 * 3_600_000, lines: [line('itad:61:EUR', 'Steam', 1500, 2450, 74, 612, 'EUR'), line('itad:35:EUR', 'GOG', 1200, 2499, 91, 749, 'EUR'), line('itad:16:EUR', 'Epic Game Store', 1100, 2499, 120, 899, 'EUR')] } }
+}
+
+const SAMPLE_GENRES = [['Role-playing', 'Open World', 'Action'], ['Roguelite', 'Action'], ['Platformer', 'Indie'], ['Sandbox', 'Survival'], ['Strategy', 'Turn-Based'], ['Adventure', 'Story Rich'], ['Puzzle', 'Exploration']]
+
+export const SAMPLE_RATES: Rates = { on: '2026-12-30', perDollar: { EUR: 0.94, GBP: 0.79, SEK: 10.6, JPY: 162.5 } }
+
 const problemOf = (kind: string | null, who = 'CheapShark'): string | undefined =>
   kind === 'offline' ? 'This PC is not connected to the internet.' : kind === 'down' || kind === 'old' ? `${who} did not answer. Try again later.` : undefined
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
-export function mockDeals(kind: string | null) {
+export function mockDeals(kind: string | null, connected: () => boolean) {
   const answer = async <T,>(data: T, who?: string): Promise<Found<T>> => {
     await wait(kind === 'loading' ? 1e9 : 250)
     const problem = problemOf(kind, who)
@@ -90,11 +115,14 @@ export function mockDeals(kind: string | null) {
       const deals = kind === 'empty' ? [] : page === 0 ? found : found.map((deal) => ({ ...deal, gameId: `${deal.gameId}${page}`, title: `${deal.title}: More` }))
       return answer({ deals, shops: SHOPS, ...(page < 1 && found.length > 12 && { next: page + 1 }) })
     },
+    findCandidates: (): Promise<Found<Candidate[]>> => answer(kind === 'empty' ? [] : DEALS.map((deal, index) => ({ ...deal, genres: SAMPLE_GENRES[index % SAMPLE_GENRES.length], modes: ['single'], indie: index % 3 === 1 }))),
     findFreeGames: (): Promise<Found<FreeGame[]>> => answer(kind === 'empty' ? [] : FREE, 'GamerPower'),
-    findPrices(title: string): Promise<Found<FoundGame[]>> {
-      const found = DEALS.filter((deal) => normalise(deal.title).includes(normalise(title)))
-      return answer(found.map(({ gameId, title, steamAppId, pictureUrl, offer }) => ({ gameId, title, steamAppId, pictureUrl, cents: offer.cents })))
+    findPrices(typed: string): Promise<Found<FoundGames>> {
+      const found = rankTitles(typed, DEALS)
+      const instead = found[0] && !found[0].fit.exact ? correct(typed, DEALS.map(({ title }) => title)) : undefined
+      return answer({ games: found.map(({ item: { gameId, title, steamAppId, pictureUrl, offer } }) => ({ gameId, title, steamAppId, pictureUrl, cents: offer.cents })), ...(instead && { instead }) })
     },
+    findHistory: async (): Promise<Found<PriceHistory>> => answer(sampleHistory(kind, connected())),
     comparePrices({ gameId, steamAppId }: { gameId?: string; steamAppId?: string }): Promise<Found<Comparison>> {
       const { offer: best, others, rating: _, ...deal } = DEALS.find((one) => one.gameId === gameId || one.steamAppId === steamAppId) ?? DEALS[5]!
       const was = best.was!

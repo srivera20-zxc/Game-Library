@@ -2,9 +2,9 @@
  * Stand-in for the main process, for running the interface in an ordinary browser.
  * Development only. Try ?state=first-run|empty|loading|error|notice, ?hdr=on|off|closing|ended|unsupported|unavailable|problem, ?games=2000, ?collections=30, ?sources=fallback|closed|setting|missing|hwinfo|denied|sign-out|failed, ?overlay=none|one|two|starting|waiting|absent|doubtful|closed|refused|restart|fixed|still|lost, ?storage=measuring|waiting|stopped|failed|gone|clean|problem|binfull, ?mods=looking|waiting|none|failed|changed|stuck|badfile|locked|manager, ?saves=first|none|looking|waiting|working|failed|gone|old|over|off|stuck|cloud|refused|same|ask, ?emulators or ?emulators=none|looking|waiting|gone|off|failed|unknown|refused, and ?invented for no real titles.
  */
-import { changeWishes } from '../../main/deals/wishes'
+import { changePassed, changeWishes, isPassChange } from '../../main/deals/wishes'
 import type { Wish } from '../../shared/deals'
-import { mockDeals, mockWishlist } from './mock-deals'
+import { mockDeals, mockWishlist, SAMPLE_RATES } from './mock-deals'
 import { mockEmulators } from './mock-emulators'
 import { mockMods } from './mock-mods'
 import { mockSaves } from './mock-saves'
@@ -262,8 +262,8 @@ export function createMock(): LibraryApi {
     return OK
   }
 
-  const prices = mockDeals(query.get('deals'))
-  if (!fresh) snapshot = { ...snapshot, wishlist: mockWishlist(query.get('deals')) }
+  const prices = mockDeals(query.get('deals'), () => snapshot.deals?.priceKey === 'connected')
+  if (!fresh) snapshot = { ...snapshot, wishlist: mockWishlist(query.get('deals')), deals: { rates: SAMPLE_RATES, priceKey: query.has('pricekey') ? 'connected' : 'none', seenGames: 12 } }
   const emulators = mockEmulators(query.get('emulators'), () => snapshot, update)
   snapshot = emulators.first(snapshot)
   const automations = mockAutomations(query.get('automations'), () => snapshot, update, (id) => void change({ ok: true, data: dropAutomation(mine, id) }))
@@ -277,10 +277,28 @@ export function createMock(): LibraryApi {
     ...mockMods(query.get('mods'), () => snapshot, update),
     ...mockSaves(query.get('saves'), () => snapshot, update),
     ...automations.api,
+    async setPriceKey(key) {
+      await wait(400)
+      if (key.length < 16) return { ok: false, error: 'IsThereAnyDeal did not accept this key. Check it and try again.' }
+      update({ deals: { ...snapshot.deals, priceKey: 'connected' } })
+      return OK
+    },
+    async removePriceKey() {
+      update({ deals: { ...snapshot.deals, priceKey: 'none' } })
+      return OK
+    },
+    async clearSeenPrices() {
+      update({ deals: { ...snapshot.deals, seenGames: 0 } })
+      return OK
+    },
     async openDealLink() {
       return OK
     },
     async changeWishlist(change) {
+      if (isPassChange(change)) {
+        update({ wishlist: { ...snapshot.wishlist!, passed: changePassed(snapshot.wishlist?.passed ?? [], change) } })
+        return OK
+      }
       const changed = changeWishes(snapshot.wishlist?.wishes ?? [], change, new Date())
       if (changed.ok) setWishes(changed.wishes)
       return changed.ok ? OK : changed

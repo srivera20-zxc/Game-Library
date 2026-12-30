@@ -4,13 +4,14 @@
  */
 
 import type { AutomationsApi, AutomationsState } from './automations'
-import type { Comparison, DealLink, DealPage, DealQuery, Found, FoundGame, FreeGame, GameNumbers, WishChange, Wishlist } from './deals'
+import type { Candidate, Comparison, DealLink, DealPage, DealSettings, DealsState, DealQuery, Found, FoundGames, FreeGame, GameNumbers, WishChange, Wishlist } from './deals'
 import type { EmulatorChange, EmulatorLink, EmulatorsState, PickedChoice, PickedResult, SavesResult } from './emulators'
 import type { FocusApp } from './focus'
 import type { GameAnswer, LayoutConfig, OverlayConfig, OverlayLayout, OverlayState } from './overlay'
 import type { SourceCheck, SourceFix } from './sources'
 import type { Extras, InsideResult, PlaceChoice, RestorePlanResult, SavesChange, SavesLink, SavesState } from './saves'
 import type { IfChanged, ModAnswer, ModChange, ModLink, ModPickResult, ModPlanResult, ModsState } from './mods'
+import type { PriceHistory } from './price-history'
 import type { StorageState } from './storage'
 import type { CoverEffect } from './covers'
 import type { Accent, ThemeChoice } from './themes'
@@ -222,6 +223,8 @@ export interface Settings {
   gamePassCatalogue?: boolean
   /** The user says that they have a subscription. The app cannot see it. Missing means no. */
   hasGamePass?: boolean
+  /** Chosen on the Deals tab. Always changed as a whole. */
+  deals?: DealSettings
   /** Show the games that emulators play. Missing means yes. */
   emulators?: boolean
   /** Stores the user has turned off. Their data stays. Missing means none. */
@@ -352,6 +355,7 @@ export interface LibrarySnapshot {
   countedGames?: number
   /** Missing where prices are not looked up. */
   wishlist?: Wishlist
+  deals?: DealsState
   /** How full the drives are. Missing until `checkStorage`. */
   storage?: StorageState
   /** The mods of installed games. Missing until `checkMods`. */
@@ -436,12 +440,21 @@ export interface LibraryApi extends AutomationsApi {
   /** Deletes the saved sign-in and the online library of that store. */
   disconnectStore(store: AccountStore): Promise<Result>
   findDeals(query: DealQuery): Promise<Found<DealPage>>
+  /** Games on sale from public lists, the same for everybody. The interface picks from them. */
+  findCandidates(): Promise<Found<Candidate[]>>
   /** Games for PC that cost nothing for now. */
   findFreeGames(): Promise<Found<FreeGame[]>>
   /** Games that shops sell, by their name. */
-  findPrices(title: string): Promise<Found<FoundGame[]>>
+  findPrices(title: string): Promise<Found<FoundGames>>
   /** What every shop asks for one game. */
   comparePrices(game: GameNumbers): Promise<Found<Comparison>>
+  /** What the game cost before. Asks IsThereAnyDeal only when the user has a key. */
+  findHistory(game: GameNumbers & { title: string }): Promise<Found<PriceHistory>>
+  /** The key for IsThereAnyDeal goes to the main process and is never returned. */
+  setPriceKey(key: string): Promise<Result>
+  removePriceKey(): Promise<Result>
+  /** Forgets the prices that the app saw itself. */
+  clearSeenPrices(): Promise<Result>
   /** Opens a shop or a source in the user's browser. The main process builds the address. */
   openDealLink(link: DealLink): Promise<Result>
   changeWishlist(change: WishChange): Promise<Result>

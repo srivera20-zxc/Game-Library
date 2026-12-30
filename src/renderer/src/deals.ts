@@ -1,6 +1,7 @@
-import { normalise } from '../../shared/collections'
-import { DEAL_SORTS, DISCOUNTS, FIRST_QUERY, HIGHEST_TARGET, TOP_PRICES, wishState, type Deal, type DealQuery, type Offer, type PricedGame, type SteamPrice, type Wish, type Wishlist, type WishPrice } from '../../shared/deals'
+import { DEAL_SORTS, DISCOUNTS, FIRST_QUERY, HIGHEST_TARGET, TOP_PRICES, wishState, type Deal, type DealQuery, type Offer, type PricedGame, type Rates, type SteamPrice, type Wish, type Wishlist, type WishPrice } from '../../shared/deals'
+import { CURRENCIES, MARKETS } from '../../shared/markets'
 import { isExtra } from '../../shared/extras'
+import { searchTitles } from '../../shared/find'
 import { titleKey } from '../../shared/titles'
 import type { Game, LibrarySnapshot } from '../../shared/types'
 import { formatDate, formatReleased } from './format'
@@ -19,6 +20,15 @@ export function parseDealFilters(value: unknown): DealFilters {
     showOwned: saved.showOwned === true
   }
 }
+
+const regionName = new Intl.DisplayNames('en', { type: 'region' })
+const currencyName = new Intl.DisplayNames('en', { type: 'currency' })
+export const nameOfRegion = (code: string): string => regionName.of(code) ?? code
+/** By name, and always with the one in use. */
+export const regions = (used: string): { code: string; name: string }[] =>
+  [...new Set([...MARKETS, used])].map((code) => ({ code, name: nameOfRegion(code) })).sort((a, b) => a.name.localeCompare(b.name))
+export const currencies = (): { code: string; name: string }[] =>
+  CURRENCIES.map((code) => ({ code, name: `${currencyName.of(code) ?? code} (${code})` })).sort((a, b) => a.name.localeCompare(b.name))
 
 export type Having = 'owned' | 'gamepass'
 
@@ -48,7 +58,27 @@ export const HAVING_TEXT: Record<Having, string> = { owned: 'In your library', g
 
 export const usd = (cents: number): string => (cents === 0 ? 'Free' : `$${(cents / 100).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
 
+/** Shows amounts that come in US dollars. */
+export interface Money {
+  /** With another currency, this is only about right, and says so with a sign. */
+  text(cents: number): string
+  /** What the store asks, next to an amount that was worked out. */
+  asked(cents: number): string | undefined
+  currency: string
+  /** The day of the exchange rate. */
+  on?: string
+}
+
+export function moneyOf(currency: string | undefined, rates: Rates | undefined): Money {
+  const rate = currency && rates?.perDollar[currency]
+  if (!currency || !rate) return { text: usd, asked: () => undefined, currency: 'USD' }
+  const format = new Intl.NumberFormat('en', { style: 'currency', currency })
+  return { text: (cents) => (cents === 0 ? 'Free' : `≈${format.format((cents / 100) * rate)}`), asked: (cents) => (cents === 0 ? undefined : usd(cents)), currency, on: rates!.on }
+}
+
 export interface ShownPrice {
+  /** What the store asks, when `now` was worked out from it. */
+  asked?: string
   now: string
   was?: string
   discount: number
@@ -59,9 +89,10 @@ export const isSteam = ({ shop }: Pick<Offer, 'shop'>): boolean => shop.id === S
 
 const steamPrice = ({ text, wasText, discount }: SteamPrice): ShownPrice => ({ now: text, discount, ...(wasText && { was: wasText }) })
 /** Steam's own price for the user's region counts more than the one in US dollars. */
-export function priceOf(offer: Offer, steam?: SteamPrice): ShownPrice {
+export function priceOf(offer: Offer, steam: SteamPrice | undefined, money: Money): ShownPrice {
   if (steam && isSteam(offer)) return steamPrice(steam)
-  return { now: usd(offer.cents), discount: offer.discount, ...(offer.was !== undefined && { was: usd(offer.was) }) }
+  const asked = money.asked(offer.cents)
+  return { now: money.text(offer.cents), discount: offer.discount, ...(offer.was !== undefined && { was: money.text(offer.was) }), ...(asked && { asked }) }
 }
 /** To compare with, where another store is cheaper. */
 export const steamBeside = (offer: Offer | undefined, steam?: SteamPrice): string | undefined => (steam && !(offer && isSteam(offer)) ? steam.text : undefined)
@@ -80,7 +111,6 @@ export function endOf(day: string | undefined, now: number): { text: string; soo
   return days <= 0 ? { text: 'Ends today', soon: true } : days === 1 ? { text: 'Ends tomorrow', soon: true } : { text: `Free until ${formatReleased(day)}`, soon: false }
 }
 
-export const lowestText = ({ cents, on }: { cents: number; on: string }): string => `${usd(cents)} on ${formatDate(on)}`
 
 /** Hundredths, from "12", "12.5" or "12,50". */
 export function parseAmount(text: string): number | undefined {
@@ -100,10 +130,8 @@ export interface ShownWish {
 
 /** The games to look at first: the price that the user would pay, then a sale. */
 export function wishesShown({ wishes, prices }: Wishlist, market: string, search = ''): ShownWish[] {
-  const wanted = normalise(search)
   const place = ({ reached, onSale }: ShownWish) => (reached ? 0 : onSale ? 1 : 2)
-  return wishes
-    .filter(({ title }) => normalise(title).includes(wanted))
+  return searchTitles(search, wishes)
     .map((wish) => ({ wish, price: prices[wish.id], ...wishState(wish, prices[wish.id], market) }))
     .sort((a, b) => place(a) - place(b) || a.wish.title.localeCompare(b.wish.title))
 }
