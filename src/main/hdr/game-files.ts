@@ -3,7 +3,7 @@ import { win32 } from 'node:path'
 import type { Game } from '../../shared/types'
 import type { Process } from './helper'
 import { isShared } from '../added/folder'
-import { sameFileName } from './processes'
+import { sameFileName, sameShortName } from './processes'
 
 /** How to recognise a game among the running programs. */
 export interface GameFiles {
@@ -13,6 +13,8 @@ export interface GameFiles {
   package?: { name: string; publisher: string }
   /** File names of the game's programs. Without any, the app cannot tell when the game closes. */
   programs: string[]
+  /** An emulator runs many games, so only the one that this app started counts. 0 until it has started. */
+  pid?: number
 }
 
 /** Games are at most this deep in practice: Unreal Engine uses `Project\Binaries\Win64`. */
@@ -24,6 +26,7 @@ const SHARED_PROGRAMS =
   /^(crashpad_handler|crashreportclient|crashreporter|crashsender\d*|unitycrashhandler(32|64)?|bugsplat\w*|bssndrpt(64)?|qtwebengineprocess|cefsharp\.browsersubprocess|chrome|msedgewebview2|node|python\w*|java|javaw|7z\w*|curl|ffmpeg|setup|install(er)?|unins\w*|uninstall\w*|update(r)?|dxsetup|dxwebsetup|dotnet[\w.-]*|ndp[\w-]*|oalinst|vc_?redist[\w.]*|ue\w?prereqsetup\w*|easyanticheat\w*setup|beservice\w*)\.exe$/i
 
 export async function findGameFiles(game: Pick<Game, 'store' | 'installPath' | 'launch'>): Promise<GameFiles> {
+  if (game.store === 'emulator') return { folders: [], programs: game.launch?.exe ? [win32.basename(game.launch.exe)] : [], pid: 0 }
   const exe = game.store === 'other' ? game.launch?.exe : undefined
   if (exe && isShared(game.installPath ?? win32.dirname(exe))) return { folders: [exe.toLowerCase()], programs: [win32.basename(exe)] }
   const root = game.installPath && ownFolder(game.installPath) ? win32.normalize(game.installPath) : undefined
@@ -40,7 +43,8 @@ export async function findGameFiles(game: Pick<Game, 'store' | 'installPath' | '
 }
 
 /** Uses the path when there is one. File names alone can belong to another product. */
-export function belongsTo({ folders, package: owner, programs }: GameFiles, { name, path }: Process): boolean {
+export function belongsTo({ folders, package: owner, programs, pid: only }: GameFiles, { pid, name, path }: Process): boolean {
+  if (only !== undefined) return only !== 0 && pid === only && programs.some((program) => sameShortName(program, name))
   if (path === undefined) return programs.some((program) => sameFileName(program, name))
   const full = path.toLowerCase()
   if (folders.some((folder) => full.startsWith(folder))) return !SHARED_PROGRAMS.test(name)

@@ -12,6 +12,8 @@ import { UpdateDialog } from './components/Update'
 import { ExcludedGames } from './components/ExcludedGames'
 import { Deals, useCardActions } from './components/Deals'
 import { Details } from './components/Details'
+import { EditGame, type GamePart } from './components/EmulatorDialogs'
+import { Emulators } from './components/Emulators'
 import { Dialog, NameDialog } from './components/Dialog'
 import { Games } from './components/Games'
 import { Icon } from './components/Icon'
@@ -30,6 +32,7 @@ import { HdrCountdown, HdrIsOff } from './components/HdrCountdown'
 import { FirstRun, Loading, Notices, State, Toasts, type Notice } from './components/States'
 import { Toolbar } from './components/Toolbar'
 import { gamePassGames, goodWishes } from './deals'
+import { playerOf } from './emulators'
 import { gameCount, itemCount, STORES } from './format'
 import { noticeOf } from './overlay-help'
 import {
@@ -77,6 +80,8 @@ type OpenDialog =
   | { kind: 'addGame'; picked: PickedGame }
   | { kind: 'changeAdded'; game: Game }
   | { kind: 'removeAdded'; game: Game }
+  /** A game that an emulator plays. */
+  | { kind: 'emulated'; id: string; part: GamePart }
   | { kind: 'changelog' }
   /** Once after an update. */
   | { kind: 'news'; releases: Release[] }
@@ -231,7 +236,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.defaultPrevented || document.querySelector('dialog[open]')) return
-    const typing = event.target instanceof Element && event.target.matches('input:not([type="checkbox"], [type="range"]), select')
+    const typing = event.target instanceof Element && event.target.matches('input:not([type="checkbox"], [type="range"]), select, textarea')
     const settingsSearch = document.querySelector<HTMLInputElement>('.settings-search')
     const shortcut = event.ctrlKey || event.metaKey ? event.key.toLowerCase() : ''
     if (shortcut === 'f') {
@@ -385,6 +390,23 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     onChange: () => setDialog({ kind: 'changeAdded', game }),
     onRemove: () => setDialog({ kind: 'removeAdded', game })
   }
+  const playDisc = (game: Game, disc: number) => void run(`action:${game.id}`, () => api.playDisc(game.id, disc), `Starting ${game.title}, disc ${disc}.`)
+  const showEmulators = () => leave(() => setPage('emulators'))
+  const emulatedActions = (game: Game) => {
+    const one = game.store === 'emulator' ? snapshot.emulators?.games.find(({ id }) => id === game.id) : undefined
+    return one && {
+      game: one,
+      player: playerOf(snapshot.emulators!, one)?.name,
+      onEdit: (part: GamePart) => setDialog({ kind: 'emulated', id: one.id, part }),
+      onPage: showEmulators,
+      onDisc: (disc: number) => playDisc(game, disc),
+      onFile: () => void run('emulators:link', () => api.openEmulatorLink({ to: 'game', id: one.id })),
+      onLeaveOut: () => void run('emulators:games', () => api.changeEmulators({ kind: 'games', ids: [one.id], leftOut: true }), {
+        text: `${game.title} was left out. Find it in the Emulators tab, under Games.`,
+        actions: [{ label: UNDO, onSelect: () => void run('emulators:games', () => api.changeEmulators({ kind: 'games', ids: [one.id], leftOut: false }), 'Undone.') }]
+      })
+    }
+  }
   const syncAll = () => void run('sync', () => api.sync())
 
   const checkName = (input: string) => checkCollectionName(input, names)
@@ -523,10 +545,11 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     const all = (flag: Flag) => ids.every((id) => userData[id]?.[flag] === true)
     const what = many ? `${gameCount(ids.length)} ` : ''
     const added = addedActions(game)
+    const emulated = emulatedActions(game)
     const forOne: MenuItem[] = [
       game.installed
         ? { label: isOpen(game) ? 'Close game' : view.kind === 'extras' ? 'Open' : 'Play', icon: isOpen(game) ? 'close' : 'play', onSelect: () => act(game, 'play') }
-        : added ? { label: 'Find the program', icon: 'search', onSelect: added.onLocate } : { label: 'Install', icon: 'installed', onSelect: () => act(game, 'install') },
+        : emulated ? { label: 'Find its folder', icon: 'controller', onSelect: emulated.onPage } : added ? { label: 'Find the program', icon: 'search', onSelect: added.onLocate } : { label: 'Install', icon: 'installed', onSelect: () => act(game, 'install') },
       { label: 'Show details', icon: 'list', onSelect: () => { setSelected(undefined); setOpenId(game.id) } }
     ]
     const hide: MenuItem = { label: all('hidden') ? `Show ${what}in library` : `Hide ${what}`.trim(), icon: 'hidden', onSelect: () => setFlag(ids, 'hidden', !all('hidden')) }
@@ -550,9 +573,10 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     ]
     if (collection) shared.splice(-2, 0, { label: `Move ${what}to another collection…`, icon: 'move', onSelect: () => setMenu({ game, anchor, step: 'move' }) }, { label: `Remove ${what}from this collection`, icon: 'close', onSelect: () => removeFromCollection(ids, collection) })
     if (many) return shared
-    return [...forOne, ...shared, ...(added ? [{ label: 'Change name or cover', icon: 'settings' as const, onSelect: added.onChange }, { label: 'Remove from library', icon: 'close' as const, onSelect: added.onRemove }] : []), selectOne]
+    return [...forOne, ...shared, ...(emulated ? [{ label: 'How it plays', icon: 'controller' as const, onSelect: () => emulated.onEdit('play') }, { label: 'Name and details', icon: 'settings' as const, onSelect: () => emulated.onEdit('details') }] : []), ...(added ? [{ label: 'Change name or cover', icon: 'settings' as const, onSelect: added.onChange }, { label: 'Remove from library', icon: 'close' as const, onSelect: added.onRemove }] : []), selectOne]
   }
 
+  const editedGame = dialog?.kind === 'emulated' ? snapshot.emulators?.games.find(({ id }) => id === dialog.id) : undefined
   /** Whether the collection in the editor is one of Game Pass. */
   const editing = dialog?.kind === 'edit' ? dialog.collection.gamePass === true : dialog?.kind === 'create' && dialog.gamePass
   const selectedInstalled = selectedIds.filter((id) => byId.get(id)?.installed)
@@ -600,10 +624,12 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         <Deals api={api} snapshot={snapshot} now={now} pending={pending} run={run} actions={cards} filters={prefs.deals} onFilters={(deals) => patchPrefs({ deals })} onPrices={(subject) => setDialog({ kind: 'prices', subject })} />
       ) : page === 'mods' ? (
         <Mods api={api} snapshot={snapshot} gameId={modsOf} onGame={setModsOf} onShow={(game) => goTo({ kind: 'library' }, game.id)} now={now} pending={pending} run={run} />
+      ) : page === 'emulators' ? (
+        <Emulators api={api} snapshot={snapshot} now={now} pending={pending} run={run} onPlay={(game) => act(game, 'play')} onShow={(game) => goTo({ kind: 'library' }, game.id)} onFavourite={(game) => setFlag([game.id], 'favourite', !userData[game.id]?.favourite)} onEdit={(id, part) => setDialog({ kind: 'emulated', id, part })} />
       ) : page === 'storage' ? (
         <Storage api={api} snapshot={snapshot} now={now} pending={pending} run={run} isOpen={isOpen} onShow={(game) => goTo({ kind: 'library' }, game.id)} onUninstall={(game) => setDialog({ kind: 'uninstall', game })} />
       ) : page === 'settings' ? (
-        <Settings onOverlay={() => setPage('overlay')} folds={prefs.folds} onFold={fold} api={api} snapshot={snapshot} pending={pending} now={now} run={run} theme={theme} onUpdate={() => setDialog({ kind: 'update' })} onChangelog={() => setDialog({ kind: 'changelog' })} />
+        <Settings onOverlay={() => setPage('overlay')} onEmulators={showEmulators} folds={prefs.folds} onFold={fold} api={api} snapshot={snapshot} pending={pending} now={now} run={run} theme={theme} onUpdate={() => setDialog({ kind: 'update' })} onChangelog={() => setDialog({ kind: 'changelog' })} />
       ) : (
         <main className="main">
           <Toolbar
@@ -705,9 +731,10 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
                 onAction={(action) => act(open, action)}
                 {...(snapshot.settings.animatedArt !== false && (isGameOpen(snapshot) ? { clipNote: 'Game running, animation paused' } : { findClip: api.findClip }))}
                 added={addedActions(open)}
+                emulated={emulatedActions(open)}
                 onUninstall={() => setDialog({ kind: 'uninstall', game: open })}
                 onPrices={open.access === 'gamepass' ? () => setDialog({ kind: 'prices', subject: { title: open.title } }) : undefined}
-                onMods={open.installed ? () => { setModsOf(open.id); setPage('mods') } : undefined}
+                onMods={open.installed && open.store !== 'emulator' ? () => { setModsOf(open.id); setPage('mods') } : undefined}
                 onFlag={(flag, on) => setFlag([open.id], flag, on)}
                 onHdr={(on) => setHdr([open.id], on)}
                 onRemove={(target) => removeFromCollection([open.id], target)}
@@ -760,6 +787,19 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
           onSave={(next, keep, excluded) => void (dialog.kind === 'edit'
             ? updateCollection(dialog.collection, next, keep, excludedFrom(dialog.collection.name).filter((id) => !excluded.includes(id)))
             : createCollection(next, [], excluded))}
+          onClose={closeDialog}
+        />
+      )}
+      {editedGame && dialog?.kind === 'emulated' && (
+        <EditGame api={api} state={snapshot.emulators!} game={editedGame} start={dialog.part}
+          onSave={async (change) => {
+            const result = await api.changeEmulators(change)
+            if (result.ok) closeDialog()
+            return result.ok ? undefined : result.error
+          }}
+          onChange={(change) => void run(`emulators:${change.kind}`, () => api.changeEmulators(change))}
+          onLink={(link) => void run('emulators:link', () => api.openEmulatorLink(link))}
+          onDisc={(disc) => { const game = byId.get(editedGame.id); if (game) { closeDialog(); playDisc(game, disc) } }}
           onClose={closeDialog}
         />
       )}

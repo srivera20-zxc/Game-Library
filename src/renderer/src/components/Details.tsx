@@ -1,8 +1,10 @@
+import type { EmulatedGame } from '../../../shared/emulators'
 import type { Collection, CollectionRule, Game, GameAction, StoreStatus, UserGameData } from '../../../shared/types'
 import { capitalise, formatDate, formatLastPlayed, formatLength, formatModes, formatPlaytime, formatReleased, formatSize, storeLabel, STORES, VR_DETAILS } from '../format'
 import { isGenre, type Flag } from '../library'
 import { describeRule } from '../rules'
 import { Hero } from './Cover'
+import type { GamePart } from './EmulatorDialogs'
 import { Installed } from './Games'
 import { Icon } from './Icon'
 import { Menu, type MenuItem } from './Popup'
@@ -36,6 +38,8 @@ interface Props {
   onMods?: () => void
   /** Only for a game that the user added. */
   added?: { onLocate: () => void; onChange: () => void; onRemove: () => void }
+  /** Only for a game that an emulator plays. `player`: the name of the emulator. */
+  emulated?: { game: EmulatedGame; player: string | undefined; onEdit: (part: GamePart) => void; onPage: () => void; onDisc: (disc: number) => void; onFile: () => void; onLeaveOut: () => void }
   onFlag: (flag: Flag, on: boolean) => void
   onHdr: (on: boolean) => void
   onRemove: (collection: Collection) => void
@@ -44,7 +48,7 @@ interface Props {
 }
 
 export function Details(props: Props) {
-  const { game, data, status, hdr, running, closes, now, added, onAction, onFlag } = props
+  const { game, data, status, hdr, running, closes, now, added, emulated, onAction, onFlag } = props
   const store = STORES[game.store]
   const genres = (game.genres ?? []).filter(isGenre)
 
@@ -62,14 +66,14 @@ export function Details(props: Props) {
         </p>
 
         <div className="details-actions">
-          <button type="button" className={`button details-main ${closes ? '' : 'primary'}`} disabled={props.busy} onClick={() => (added && !game.installed ? added.onLocate() : onAction(game.installed ? 'play' : 'install'))}>
-            <Icon name={closes ? 'close' : game.installed ? 'play' : added ? 'search' : 'installed'} />
-            {closes ? 'Close game' : game.installed ? 'Play' : added ? 'Find the program' : 'Install'}
+          <button type="button" className={`button details-main ${closes ? '' : 'primary'}`} disabled={props.busy} onClick={() => (game.installed ? onAction('play') : emulated ? emulated.onPage() : added ? added.onLocate() : onAction('install'))}>
+            <Icon name={closes ? 'close' : game.installed ? 'play' : emulated ? 'controller' : added ? 'search' : 'installed'} />
+            {closes ? 'Close game' : game.installed ? 'Play' : emulated ? 'Find its folder' : added ? 'Find the program' : 'Install'}
           </button>
           <button type="button" className="button square" aria-pressed={data.favourite === true} aria-label="Favourite" title={data.favourite ? 'Remove from favourites' : 'Add to favourites'} onClick={() => onFlag('favourite', !data.favourite)}>
             <Icon name="star" />
           </button>
-          {(!added || game.launch?.steamAppId) && (
+          {!emulated && (!added || game.launch?.steamAppId) && (
             <button type="button" className="button square" aria-label="Open store page" title={added ? 'Open its page on Steam' : 'Open store page'} onClick={() => onAction('openStorePage')}>
               <Icon name="open" />
             </button>
@@ -77,10 +81,12 @@ export function Details(props: Props) {
           <Menu
             label="More actions"
             items={[
-              ...(game.installPath ? [{ label: 'Open folder', onSelect: () => onAction('openFolder') }] : []),
+              ...(emulated ? emulated.game.discs ?? [] : []).map((disc) => ({ label: `Play disc ${disc}`, onSelect: () => emulated!.onDisc(disc) })),
+              ...(emulated ? [{ label: 'Name and details', onSelect: () => emulated.onEdit('details') }, { label: 'Files and saves', onSelect: () => emulated.onEdit('files') }, { label: 'Show its file', onSelect: emulated.onFile }] : game.installPath ? [{ label: 'Open folder', onSelect: () => onAction('openFolder') }] : []),
               { label: data.hidden ? 'Show in library' : 'Hide from library', onSelect: () => onFlag('hidden', !data.hidden) },
               ...(added ? [{ label: 'Change name or cover', onSelect: added.onChange }, { label: 'Choose another program', onSelect: added.onLocate }, { label: 'Remove from library', onSelect: added.onRemove }] : []),
-              ...(game.installed && !added ? [{ label: `Uninstall in ${store.uninstalls.replace('the ', '')}`, onSelect: props.onUninstall }] : [])
+              ...(emulated ? [{ label: 'Leave out of the library', onSelect: emulated.onLeaveOut }] : []),
+              ...(game.installed && !added && !emulated ? [{ label: `Uninstall in ${store.uninstalls.replace('the ', '')}`, onSelect: props.onUninstall }] : [])
             ]}
           />
         </div>
@@ -90,12 +96,17 @@ export function Details(props: Props) {
         </button>
         {props.onPrices && <button type="button" className="button finished-toggle" title="What it costs to keep it" onClick={props.onPrices}><Icon name="tag" />Compare prices</button>}
         {props.onMods && <button type="button" className="button finished-toggle" onClick={props.onMods}><Icon name="puzzle" />Mods</button>}
+        {emulated && !game.installed && <p className="note">Its folder is not there now. If it is on another drive, connect it. Its hours and collections stay.</p>}
+        {emulated && game.installed && !emulated.player && <p className="note">No emulator on this PC plays {game.system} yet. <button type="button" className="link" onClick={emulated.onPage}>Add one</button></p>}
         {added && !game.installed && <p className="note">The program is not where it was. If you moved the game, choose it again. Its hours and collections stay.</p>}
         {status?.launcherInstalled === false && game.store !== 'gog' && (
           <p className="note">{capitalise(store.launcher)} was not found on this PC. You need it to install or play this game.</p>
         )}
 
         <dl className="facts">
+          {emulated?.player && <div><dt>Emulator</dt><dd>{emulated.player} <button type="button" className="link" onClick={() => emulated.onEdit('play')}>Change</button>{emulated.game.notes && <small className="muted emu-notes">{emulated.game.notes}</small>}</dd></div>}
+          {emulated?.game.region && <div><dt>Region</dt><dd>{emulated.game.region}</dd></div>}
+          {emulated?.game.discs && <div><dt>Discs</dt><dd>{emulated.game.discs.length}</dd></div>}
           {game.released && <div><dt>Released</dt><dd>{formatReleased(game.released)}</dd></div>}
           {game.length && <div><dt>Length</dt><dd>{formatLength(game.length)}<small className="muted">What most Steam players spend</small></dd></div>}
           <div><dt>Playtime</dt><dd>{formatPlaytime(game.playtimeMinutes)}{game.countedSince && <small className="muted">Counted by this app since {formatDate(game.countedSince)}</small>}</dd></div>

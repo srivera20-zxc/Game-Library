@@ -115,7 +115,7 @@ export function makeRoom(rows: Row[], userData: LibrarySnapshot['userData'], run
   for (const { game, stored } of rows) {
     const { bytes } = stored
     const data = userData[game.id]
-    if (stored.letter !== letter || !bytes || stored.shared || game.store === 'other' || data?.favourite || running.has(game.id)) continue
+    if (stored.letter !== letter || !bytes || stored.shared || game.store === 'other' || game.store === 'emulator' || data?.favourite || running.has(game.id)) continue
     const at = playedAt(game)
     const age = at === undefined || at < 0 ? undefined : now - at
     const add = (why: string, weight: number) => sure.push({ game, stored, bytes, why, score: Math.min(bytes, wanted) * weight })
@@ -162,5 +162,6 @@ export function moveHelp(game: Game): { how: string[]; opens?: string } {
     case 'ea': return again('The EA app', 'EA app')
     case 'battlenet': return again('Battle.net', 'Battle.net')
     case 'other': return { how: ['You added this game yourself, so no store can move it.', 'Move its folder in Explorer. Then open its details here and select Find the program.'] }
+    case 'emulator': return { how: ['This is a file in one of your own folders, so you move it yourself.', 'Move it in Explorer. If you move the whole folder, tell the app in the Emulators tab, under Folders: Choose where it is.'] }
   }
 }

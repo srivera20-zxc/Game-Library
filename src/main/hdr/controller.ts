@@ -11,6 +11,8 @@ export interface HdrLaunch {
   note?: string
   /** Call when the launcher could not be opened. Undoes what this launch did. */
   cancel(): Promise<void>
+  /** Call when the app has started the game itself, for one that shares its program with others. */
+  started?(pid: number): void
 }
 
 type LaunchGame = Pick<Game, 'id' | 'store' | 'installPath' | 'launch'>
@@ -265,7 +267,12 @@ export class HdrController {
         if (this.games.length === 0) await (wasKept ? this.keep() : this.turnOff(true))
         else await this.save()
       })
-    return { ...(note && { note }), cancel }
+    const started = (pid: number): void =>
+      void this.inTurn(async () => {
+        this.games = this.games.map((one) => (one.id === game.id ? { ...one, files: { ...one.files, pid } } : one))
+        await this.save()
+      }).catch(() => undefined)
+    return { ...(note && { note }), cancel, started }
   }
 
   /** Leaves HDR as it is, because a game may still be running. The next start() continues. */

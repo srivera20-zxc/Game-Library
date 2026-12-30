@@ -29,6 +29,7 @@ import {
   readUserDataChange,
   readWishChange
 } from './input'
+import { readDisc, readEmulatorChange, readEmulatorLink, readPickedChoice, readPickKind } from './emulators/input'
 import { readSourceFix } from './overlay/setup'
 
 /** Lets one window, and only its own top-level page, use the library. */
@@ -132,6 +133,13 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
   handle('dropMod', async () => library.dropMod())
   handle('changeMods', async (gameId, change, ifChanged) => library.changeMods(readGameId(gameId), readModChange(change), readIfChanged(ifChanged)))
   handle('openModLink', async (gameId, link) => library.openModLink(readGameId(gameId), readModLink(link)))
+  handle('checkEmulators', async (again) => library.checkEmulators(readBoolean(again)))
+  handle('pickForEmulators', async (what, token) => library.pickForEmulators(readPickKind(what), token === undefined ? undefined : readModId(token)))
+  handle('addForEmulators', async (token, choice) => library.addForEmulators(readModId(token), readPickedChoice(choice)))
+  handle('changeEmulators', async (change) => library.changeEmulators(readEmulatorChange(change)))
+  handle('openEmulatorLink', async (link) => library.openEmulatorLink(readEmulatorLink(link)))
+  handle('findSaves', async (gameId) => library.findSaves(readGameId(gameId)))
+  handle('playDisc', async (gameId, disc) => library.playDisc(readGameId(gameId), readDisc(disc)))
 
   const unsubscribe = library.onSnapshot((snapshot) => {
     if (!contents.isDestroyed()) contents.send(SNAPSHOT_CHANNEL, snapshot)

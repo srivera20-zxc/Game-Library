@@ -47,12 +47,13 @@ interface Props {
   folds?: Record<string, boolean>
   onFold?: (id: string, open: boolean) => void
   onOverlay?: () => void
+  onEmulators?: () => void
   onChangelog: () => void
   onUpdate: () => void
 }
 type PartProps = Pick<Props, 'api' | 'snapshot' | 'pending' | 'run'>
 
-export function Settings({ api, snapshot, pending, now, run, theme, folds = {}, onFold = () => undefined, onOverlay, onChangelog, onUpdate }: Props) {
+export function Settings({ api, snapshot, pending, now, run, theme, folds = {}, onFold = () => undefined, onOverlay, onEmulators, onChangelog, onUpdate }: Props) {
   const [search, setSearch] = useState('')
   const query = search.trim()
   const { settings, statuses, userData } = snapshot
@@ -78,7 +79,7 @@ export function Settings({ api, snapshot, pending, now, run, theme, folds = {}, 
               <CoverEffects api={api} snapshot={snapshot} run={run} />
               <Switch id="animatedArt" label="Moving pictures in game details" help="Plays a few silent seconds of the trailer at the top." words="animation video clip trailer" more="They come from Steam, also for games from other stores that Steam has. Each one downloads 1 to 3 MB. Games without a clip keep their picture." checked={settings.animatedArt !== false} disabled={pending.has('animatedArt')} onChange={(animatedArt) => run('animatedArt', () => api.updateSettings({ animatedArt }))} />
             </Category>
-            <Category id="stores" title="Stores" icon="store" words="library sources accounts" warn={troubled.length > 0} summary={troubled.length > 0 ? `${troubled.join(', ')} ${troubled.length > 1 ? 'need' : 'needs'} attention` : `${shown.length} of ${statuses.length} on`}>
+            <Category id="stores" title="Stores" icon="store" words="library sources accounts" warn={troubled.length > 0} summary={troubled.length > 0 ? `${troubled.join(', ')} ${troubled.length > 1 ? 'need' : 'needs'} attention` : `${shown.length + (settings.emulators === false ? 0 : 1)} of ${statuses.length + 1} on`}>
               <Part words="" className="part-note"><p>Turn a store off to hide its games. Nothing is deleted.</p></Part>
               {statuses.map((status) => (
                 <StoreCard key={status.store} {...{ api, status, pending, now, run, hidden }}>
@@ -86,6 +87,17 @@ export function Settings({ api, snapshot, pending, now, run, theme, folds = {}, 
                   {status.store === 'steam' && <SteamKey {...{ api, status, pending, run }} />}
                 </StoreCard>
               ))}
+              <Part words="emulators console roms retro nintendo playstation sega" className="store">
+                <div className="store-head">
+                  <span className="store-fold emu-store">
+                    <Icon name="controller" />
+                    <span className="store-name">Emulators</span>
+                    <span className="connection">{settings.emulators === false ? 'Off' : 'Your own console games'}</span>
+                  </span>
+                  <button type="button" className="button compact connect" onClick={onEmulators}>Open</button>
+                  <input type="checkbox" role="switch" id="emulatorGames" aria-label="Show games for emulators" title={settings.emulators === false ? 'Show these games' : 'Hide these games'} checked={settings.emulators !== false} disabled={pending.has('emulatorsOn')} onChange={(event) => { const on = event.target.checked; run('emulatorsOn', () => api.updateSettings({ emulators: on })) }} />
+                </div>
+              </Part>
             </Category>
             <Category id="play" title="While you play" icon="play" summary={`Focus mode ${settings.focusMode ? 'on' : 'off'} · HDR ${usesHdr ? 'in use' : 'not used'}`}>
               <Focus {...more} />

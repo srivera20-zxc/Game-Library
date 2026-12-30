@@ -229,7 +229,7 @@ export function RowActions({ game, actions }: { game: Game; actions: GameActions
     <span className="row-actions">
       <button type="button" className="button" aria-label={`Move ${game.title} to another drive`} onClick={() => actions.onMove(game)}>Move</button>
       {/* No store can uninstall what the user added. */}
-      {game.store !== 'other' && <button type="button" className="button" aria-label={`Uninstall ${game.title}`} onClick={() => actions.onUninstall(game)}>Uninstall</button>}
+      {game.store !== 'other' && game.store !== 'emulator' && <button type="button" className="button" aria-label={`Uninstall ${game.title}`} onClick={() => actions.onUninstall(game)}>Uninstall</button>}
     </span>
   )
 }
@@ -238,7 +238,7 @@ function MoveDialog({ game, onOpen, onClose }: { game: Game; onOpen: (store: Syn
   const { how, opens } = moveHelp(game)
   const { store } = game
   return (
-    <Dialog title={`Move ${game.title}`} confirm={opens ? `Open ${opens}` : 'Close'} readOnly={!opens} plain={!opens} onClose={onClose} onConfirm={() => { if (opens && store !== 'other') onOpen(store); onClose() }}>
+    <Dialog title={`Move ${game.title}`} confirm={opens ? `Open ${opens}` : 'Close'} readOnly={!opens} plain={!opens} onClose={onClose} onConfirm={() => { if (opens && store !== 'other' && store !== 'emulator') onOpen(store); onClose() }}>
       <div className="paragraphs">{how.map((text) => <p key={text}>{text}</p>)}</div>
     </Dialog>
   )

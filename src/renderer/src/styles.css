@@ -62,7 +62,8 @@ button:disabled, select:disabled { opacity: 0.6; }
 .button[aria-pressed='true'] { color: var(--accent); }
 
 input:not([type='checkbox']), select { height: 34px; border: 1px solid var(--control-line); border-radius: var(--radius); background: var(--bg); padding: 0 var(--space-3); }
-input::placeholder { color: var(--muted); opacity: 1; }
+textarea { width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius); background: var(--bg); font: inherit; resize: vertical; }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 input[aria-invalid='true'] { border-color: var(--danger); }
 select { padding-right: var(--space-1); }
 .toolbar select { background: var(--raised); border-color: transparent; }
@@ -70,7 +71,7 @@ select { padding-right: var(--space-1); }
 .toolbar select[data-active='true'] { border-color: var(--accent); }
 input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); flex: none; }
 .field { display: grid; gap: var(--space-1); color: var(--muted); }
-.field input, .field select { color: var(--text); }
+.field input, .field select, .field textarea { color: var(--text); }
 .field-short { max-width: 280px; margin-top: var(--space-4); }
 .field-error { color: var(--danger); font-size: var(--small); min-height: 18px; margin-top: var(--space-1); }
 .inline-form { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
@@ -244,6 +245,8 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var
 .tile:focus-visible .tile-cover::after { box-shadow: none; }
 .tile-title { margin-top: var(--space-2); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile-meta { display: flex; align-items: center; gap: var(--space-2); font-size: var(--small); white-space: nowrap; }
+.tile .badge { overflow: hidden; text-overflow: ellipsis; }
+.tile .installed { flex: none; }
 .badge { padding: 0 6px; border-radius: 4px; background: var(--raised); color: var(--badge-text); font-size: var(--small); line-height: 18px; white-space: nowrap; }
 .installed { display: inline-flex; align-items: center; gap: 3px; color: var(--accent); font-size: var(--small); }
 .installed .icon { width: 14px; height: 14px; }

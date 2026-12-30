@@ -8,7 +8,7 @@ export const CHANGELOG: Release[] = [
   {
     version: '0.11.1',
     changes: [
-      'New: tabs at the top. Library, Deals, Storage, Mods, Overlay and Settings each have their own, so the sidebar is only for your games. With a controller, the shoulder buttons switch tabs.',
+      'New: tabs at the top. Library, Deals, Storage, Mods, Emulators, Overlay and Settings each have their own, so the sidebar is only for your games. With a controller, the shoulder buttons switch tabs.',
       'New: Deals, in its own tab. See what is on sale in more than ten stores, with filters for store, discount and price. Games you have are hidden, and games in Game Pass are marked.',
       'Games in Game Pass show it in the list of stores. Say once that you have Game Pass, and they show as free, with an Install button.',
       'Deals also shows games that are free for now, with the day they end.',
@@ -20,6 +20,11 @@ export const CHANGELOG: Release[] = [
       'New: Mods, in its own tab, and in the details of an installed game. See which games have mods, also from the Steam Workshop, and add a mod from a .zip or .7z file. The app first shows what goes where and which files of the game it replaces.',
       'Turn a mod off, and the game is as it was: the app keeps every file that a mod replaces. If two mods have the same file, you choose which one wins. Save sets of mods to switch between them.',
       'Games with an anti-cheat, and online games that watch for changed files, get no mods from the app, so that you do not get banned.',
+      'New: Emulators, in its own tab. The app finds the emulators on this PC, and you can add any other. Choose the folders with your own games, and they show in your library with playtime, collections, HDR, Now running and Close game.',
+      'The app tidies the names of these games, puts the discs of one game together, and adds new files in your folders by itself. It only reads your files. Use your own copies.',
+      'Choose which emulator plays a system, and change it for a single game, with your own arguments and notes. Check, in the same tab, says what is missing, such as an emulator, a folder or a system file, and finds games that are there twice.',
+      'Give these games a name, a cover and details of your own, or take them from the same game in your library. You can also see which saves a game has and open them in Explorer.',
+      'To hide these games, turn off Emulators in Settings, under Stores.',
       'EA games that you bought on Epic now start through Epic, so the EA app does not keep asking for your password. They show as Epic games, and keep their hours, favourites, collections and HDR.',
       'An open game cannot be started a second time. Its Play button is now Close game. Force quit ends it at once, as Task Manager does.',
       'Now running, above Add game, shows the open game and lets you close it.',

@@ -31,7 +31,7 @@ export function readTarList(text: string): Entry[] {
   return text.split(/\r?\n/).filter(Boolean).map((line) => {
     const [, kind, bytes, name] = /^(\S)\S*\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\S+\s+\S+\s(.+)$/.exec(line) ?? []
     if (!kind || !bytes || !name) throw new BadArchive('Windows could not list what is in this archive.')
-    if (kind !== '-' && kind !== 'd') throw new BadArchive('The archive holds a link to another place, which a mod does not need.')
+    if (kind !== '-' && kind !== 'd') throw new BadArchive('The archive holds a link to another place, which the app does not unpack.')
     return { name, bytes: Number(bytes), isFolder: kind === 'd' }
   })
 }
@@ -87,7 +87,7 @@ async function examine(root: string, packed: number): Promise<UnpackedFile[]> {
     for (const name of await readdir(win32.join(root, folder))) {
       const path = win32.join(folder, name)
       const info = await lstat(win32.join(root, path))
-      if (info.isSymbolicLink() || !(info.isFile() || info.isDirectory())) throw new BadArchive('The archive holds a link to another place, which a mod does not need.')
+      if (info.isSymbolicLink() || !(info.isFile() || info.isDirectory())) throw new BadArchive('The archive holds a link to another place, which the app does not unpack.')
       if (info.isDirectory()) folders.push(path)
       else found.push({ name: path, bytes: info.size, isFolder: false })
     }

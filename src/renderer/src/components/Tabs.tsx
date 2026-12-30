@@ -2,13 +2,14 @@ import type { AppUpdate, Game } from '../../../shared/types'
 import { Icon, type IconName } from './Icon'
 
 /** Everything beside the library has a tab of its own. */
-export type Page = 'deals' | 'storage' | 'mods' | 'overlay' | 'settings'
+export type Page = 'deals' | 'storage' | 'mods' | 'emulators' | 'overlay' | 'settings'
 
 const TABS: { page?: Page; label: string; icon: IconName }[] = [
   { label: 'Library', icon: 'library' },
   { page: 'deals', label: 'Deals', icon: 'tag' },
   { page: 'storage', label: 'Storage', icon: 'drive' },
   { page: 'mods', label: 'Mods', icon: 'puzzle' },
+  { page: 'emulators', label: 'Emulators', icon: 'controller' },
   { page: 'overlay', label: 'Overlay', icon: 'gauge' }
 ]
 

@@ -14,6 +14,8 @@ export interface RunningOptions {
   /** Steam's number of the open game, or 0. */
   steamApp?(): Promise<number>
   findPrograms?(game: InstalledGame): Promise<string[]>
+  /** Games that this app started in an emulator. Their programs count for nothing else. */
+  emulated?: { openGames(list: Process[], asked: number): string[]; gameOf(pid: number): string | undefined }
 }
 
 const LOOK_EVERY_MS = 5_000
@@ -78,9 +80,11 @@ export class RunningGames {
 
   private async look(): Promise<string[]> {
     const installed = this.options.games().filter((game) => game.installed)
+    const { emulated } = this.options
+    const asked = Date.now()
     const [owners, steamApp, names] = await Promise.all([this.owners(installed), this.steamApp(), this.programs.names()])
     const familiar = new Set([...owners.keys()].map(shortName))
-    const candidates = names.filter(({ name }) => familiar.has(shortName(name)))
+    const candidates = names.filter(({ name, pid }) => familiar.has(shortName(name)) && emulated?.gameOf(pid) === undefined)
     const key = ({ pid, name }: Process): string => `${pid} ${shortName(name)}`
 
     if (candidates.some((one) => !this.recognised.has(key(one)))) {
@@ -89,6 +93,7 @@ export class RunningGames {
     }
     const open = new Set(candidates.map((one) => this.recognised.get(key(one))))
     open.add(`steam:${steamApp}`)
+    for (const id of emulated?.openGames(names, asked) ?? []) open.add(id)
     return installed.map(({ id }) => id).filter((id) => open.has(id))
   }
 

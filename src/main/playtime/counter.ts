@@ -116,7 +116,7 @@ export class PlaytimeCounter {
   }
 
   /** Call right before the launcher is opened, with what the store itself says. Never rejects, and takes at most a second. */
-  async beforeLaunch(game: LaunchGame): Promise<{ cancel(): Promise<void> }> {
+  async beforeLaunch(game: LaunchGame): Promise<{ cancel(): Promise<void>; started?(pid: number): void }> {
     const untouched = { cancel: async () => undefined }
     if (this.closed || !this.on || game.playtimeMinutes !== undefined) return untouched
     // Play only brings a running game to the front.
@@ -137,7 +137,13 @@ export class PlaytimeCounter {
       cancel: async () => {
         launch.cancelled = true
         undo?.()
-      }
+      },
+      // Only for a game that shares its program with others. By then it is followed, because that was asked for first.
+      started: (pid) =>
+        void files.then(() => {
+          this.games = this.games.map((one) => (one.id === game.id ? { ...one, files: { ...one.files, pid } } : one))
+          void this.save()
+        })
     }
   }
 

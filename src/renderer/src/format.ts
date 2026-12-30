@@ -18,14 +18,15 @@ export const STORES: Record<StoreId, StoreText> = {
   ubisoft: { name: 'Ubisoft', launcher: 'Ubisoft Connect', installs: 'Ubisoft Connect', uninstalls: 'Windows settings' },
   ea: { name: 'EA', launcher: 'the EA app', installs: 'the EA app', uninstalls: 'Windows settings' },
   battlenet: { name: 'Battle.net', launcher: 'Battle.net', installs: 'Battle.net', uninstalls: 'Windows settings' },
-  // The app offers neither for these.
-  other: { name: 'Added by you', launcher: 'the program', installs: 'the program', uninstalls: 'Windows settings' }
+  // The app offers neither for these two.
+  other: { name: 'Added by you', launcher: 'the program', installs: 'the program', uninstalls: 'Windows settings' },
+  emulator: { name: 'Emulators', launcher: 'the emulator', installs: 'the emulator', uninstalls: 'Windows settings' }
 }
 export const capitalise = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
-export const STORE_IDS: StoreId[] = ['steam', 'epic', 'xbox', 'gog', 'ubisoft', 'ea', 'battlenet', 'other']
+export const STORE_IDS: StoreId[] = ['steam', 'epic', 'xbox', 'gog', 'ubisoft', 'ea', 'battlenet', 'other', 'emulator']
 
-export const storeLabel = (game: Pick<Game, 'store' | 'access'>): string =>
-  game.access === 'gamepass' ? 'Game Pass' : STORES[game.store].name
+export const storeLabel = (game: Pick<Game, 'store' | 'access' | 'system'>): string =>
+  game.access === 'gamepass' ? 'Game Pass' : (game.system ?? STORES[game.store].name)
 
 export const PLAYERS_TEXT: Record<Players, string> = {
   single: 'Single-player',

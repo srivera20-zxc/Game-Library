@@ -99,7 +99,7 @@ describe('the categories', () => {
   it('are closed until the user opens them, and say how things stand', () => {
     const html = renderWith({ version: '1.2.3', statuses: [status({}), status({ store: 'epic', connection: 'not-required' })], settings: { ...settings, focusMode: true, hiddenStores: ['epic'] } })
     expect(open(html)).toEqual([])
-    expect(html).toMatch(/1 of 2 on.*Focus mode on · HDR not used.*Counting.*Stays in the tray.*Version 1\.2\.3/s)
+    expect(html).toMatch(/2 of 3 on.*Focus mode on · HDR not used.*Counting.*Stays in the tray.*Version 1\.2\.3/s)
   })
   it('point at a store that needs the user', () => {
     expect(render(status({ connection: 'expired' }), status({ store: 'gog', lastError: 'No.' }))).toMatch(/category-summary warn">Steam, GOG need attention</)

@@ -214,9 +214,9 @@ export class Storage {
     await (this.loaded ??= this.options.cache.load().catch(() => ({})).then((sizes) => void (this.sizes = sizes)))
     for (const [path, at] of this.failed) if (this.now() - at > RETRY_MS) this.failed.delete(path)
     const installed = this.options.games().filter((game) => game.installed)
-    const found = await Promise.all(installed.map(async (game) => ({ game, place: await placeOf(game.installPath) })))
+    const found = await Promise.all(installed.map(async (game) => ({ game, place: await placeOf(placeIn(game)) })))
     this.places = new Map(found.flatMap(({ game, place }) => (place && 'path' in place ? [[game.id, { ...place, title: game.title }]] : [])))
-    const letters = new Set(found.flatMap(({ game, place }) => (place ? ['path' in place ? letterOf(place.path) : letterOf(game.installPath!)] : [])))
+    const letters = new Set(found.flatMap(({ game, place }) => (place ? ['path' in place ? letterOf(place.path) : letterOf(placeIn(game)!)] : [])))
     for (const root of await this.steamRoots()) letters.add(letterOf(root))
     const drives = await Promise.all([...letters].sort().map((letter) => this.driveOf(letter)))
     this.state = { ...this.state, drives, games: {} }
@@ -248,7 +248,7 @@ export class Storage {
     // Outer folders first, so that a game inside another one is the one that does not count.
     const all: [string, StoredGame][] = this.options.games().filter((game) => game.installed).sort((a, b) => depth(a) - depth(b)).map((game) => {
       const place = this.places.get(game.id)
-      const letter = place ? letterOf(place.path) : isLocal(game.installPath) ? letterOf(game.installPath) : undefined
+      const letter = place ? letterOf(place.path) : letterIn(placeIn(game))
       const base = { ...(letter && { letter }) }
       if (!place) return [game.id, { ...base, ...(game.sizeBytes ? { bytes: game.sizeBytes } : { why: 'missing' as const }) }]
       const bytes = game.sizeBytes || this.sizes[place.path.toLowerCase()]?.bytes
@@ -375,6 +375,10 @@ export class Storage {
 const gigabytes = (bytes: number): string => `${(bytes / 1024 ** 3).toFixed(1)} GB`
 
 /** Follows links to where the files are. undefined: not on a drive of this PC. `missing`: the folder is not there. */
+/** A game for an emulator shares its folder with others, so it is only its file. */
+const placeIn = ({ installPath, launch }: Game): string | undefined => launch?.file ?? installPath
+const letterIn = (path: string | undefined): string | undefined => (isLocal(path) ? letterOf(path) : undefined)
+
 async function placeOf(installPath: string | undefined): Promise<{ path: string; folderAt: number } | { missing: true } | undefined> {
   if (!isLocal(installPath)) return undefined
   try {

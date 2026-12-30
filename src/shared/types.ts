@@ -4,6 +4,7 @@
  */
 
 import type { Comparison, DealLink, DealPage, DealQuery, Found, FoundGame, FreeGame, GameNumbers, WishChange, Wishlist } from './deals'
+import type { EmulatorChange, EmulatorLink, EmulatorsState, PickedChoice, PickedResult, SavesResult } from './emulators'
 import type { FocusApp } from './focus'
 import type { GameAnswer, LayoutConfig, OverlayConfig, OverlayLayout, OverlayState } from './overlay'
 import type { SourceCheck, SourceFix } from './sources'
@@ -12,8 +13,8 @@ import type { StorageState } from './storage'
 import type { CoverEffect } from './covers'
 import type { Accent, ThemeChoice } from './themes'
 
-/** `other`: added by the user from a program on this PC. */
-export type StoreId = SyncedStore | 'other'
+/** `other`: added by the user from a program on this PC. `emulator`: in a folder with games for an emulator. */
+export type StoreId = SyncedStore | 'other' | 'emulator'
 /** The stores that the app imports from. */
 export type SyncedStore = 'steam' | 'epic' | 'xbox' | 'gog' | 'ubisoft' | 'ea' | 'battlenet'
 /** Stores where the user can sign in, on the store's own page, to see games that are not installed. */
@@ -40,7 +41,7 @@ export interface GameLength {
 }
 
 export interface Game {
-  /** `${store}:${storeGameId}`, for example `steam:570`. Stable across syncs. */
+  /** `${store}:${storeGameId}`, for example `steam:570`. Stable across syncs. A game for an emulator has `other:`, which older versions can read. */
   id: string
   store: StoreId
   /**
@@ -50,6 +51,8 @@ export interface Game {
    */
   storeGameId: string
   title: string
+  /** The name of the console, for a game that an emulator plays. */
+  system?: string
   access: Access
   installed: boolean
   /** What the store calls it. `extra`: a program, tool, test version or extra content. undefined when it does not say. */
@@ -100,6 +103,8 @@ export interface Game {
     ubisoftId?: string
     /** The same game on Steam, where an added game has its details from. */
     steamAppId?: string
+    /** What an emulator plays: a file, or a folder that is the game. */
+    file?: string
   }
 }
 
@@ -209,6 +214,8 @@ export interface Settings {
   gamePassCatalogue?: boolean
   /** The user says that they have a subscription. The app cannot see it. Missing means no. */
   hasGamePass?: boolean
+  /** Show the games that emulators play. Missing means yes. */
+  emulators?: boolean
   /** Stores the user has turned off. Their data stays. Missing means none. */
   hiddenStores?: SyncedStore[]
   /** Play a short clip from the trailer above a game's details. Missing means yes. */
@@ -341,6 +348,8 @@ export interface LibrarySnapshot {
   storage?: StorageState
   /** The mods of installed games. Missing until `checkMods`. */
   mods?: ModsState
+  /** Emulators and the folders with games for them. Missing until `checkEmulators`, unless there are some. */
+  emulators?: EmulatorsState
   /** Problems with saved data that the user should know about, in plain language. */
   notices?: string[]
 }
@@ -452,6 +461,17 @@ export interface LibraryApi {
   /** Does nothing and gives the names if something else has changed files and `ifChanged` does not say what to do. */
   changeMods(gameId: string, change: ModChange, ifChanged?: IfChanged): Promise<ModAnswer>
   openModLink(gameId: string, link: ModLink): Promise<Result>
+  /** Looks for emulators and in every folder with games for them. What it finds arrives in the snapshot. Without `again`, only when that was a while ago. */
+  checkEmulators(again: boolean): Promise<Result>
+  /** Lets the user choose an emulator, a folder or a file of a game, and says what it seems to be. `token`: a folder that the app suggested. */
+  pickForEmulators(what: 'emulator' | 'folder' | 'file', token?: string): Promise<PickedResult>
+  addForEmulators(token: string, choice: PickedChoice): Promise<Result>
+  changeEmulators(change: EmulatorChange): Promise<Result>
+  openEmulatorLink(link: EmulatorLink): Promise<Result>
+  /** Files that look like saves of this game. The app only shows them. */
+  findSaves(gameId: string): Promise<SavesResult>
+  /** Starts a game with this disc instead of the first. */
+  playDisc(gameId: string, disc: number): Promise<Result>
   /** Returns an unsubscribe function. */
   onSnapshot(listener: (snapshot: LibrarySnapshot) => void): () => void
 }
