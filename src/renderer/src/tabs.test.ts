@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { DEFAULT_PREFS, parsePrefs } from './prefs'
-import { moveTab, parseTabs, placeAt, TAB_IDS, tabsToSave } from './tabs'
+import { moveTab, parseTabs, placeAt, placeOfKey, TAB_IDS, tabsToSave } from './tabs'
 
 const USUAL = [...TAB_IDS]
 
@@ -25,6 +25,16 @@ it('puts a tab that came later behind the one that it usually follows', () => {
 
 it('leaves out what is not a tab, and what is there twice', () => {
   expect(parseTabs(['overlay', 'gone', 7, 'overlay', ...USUAL])).toEqual(['overlay', ...USUAL.slice(0, -1)])
+})
+
+it('reads Ctrl and a digit from the row and the number pad', () => {
+  const press = (code: string, held = {}) => placeOfKey({ code, ctrlKey: true, altKey: false, metaKey: false, ...held })
+  expect(['Digit1', 'Digit8', 'Numpad3', 'Digit9'].map((code) => press(code))).toEqual([0, 7, 2, 8])
+  // Ctrl+0 is the size of the page.
+  expect(['Digit0', 'Numpad0', 'KeyA', 'F1', 'NumpadAdd'].map((code) => press(code))).toEqual([undefined, undefined, undefined, undefined, undefined])
+  expect(press('Digit2', { ctrlKey: false })).toBeUndefined()
+  // AltGr+2 is @ on many keyboards.
+  expect(press('Digit2', { altKey: true })).toBeUndefined()
 })
 
 it('finds the place under the pointer', () => {

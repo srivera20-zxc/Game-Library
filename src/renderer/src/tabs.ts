@@ -22,5 +22,11 @@ export const moveTab = (order: TabId[], id: TabId, to: number): TabId[] => moveI
 /** undefined: the usual order, so that tabs which come later take their usual places. */
 export const tabsToSave = (order: TabId[]): TabId[] | undefined => (isUsual(order) ? undefined : order)
 
+/** Ctrl and a digit from 1: the place of the tab that it opens, from 0. `code` is the key itself, which stays the same where the row needs Shift. AltGr counts as Ctrl and Alt. */
+export function placeOfKey({ code, ctrlKey, altKey, metaKey }: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'altKey' | 'metaKey'>): number | undefined {
+  const digit = ctrlKey && !altKey && !metaKey && /^(?:Digit|Numpad)([1-9])$/.exec(code)?.[1]
+  return digit ? Number(digit) - 1 : undefined
+}
+
 /** Where a dragged tab belongs, from the middle of each other tab. */
 export const placeAt = (x: number, middles: number[]): number => middles.filter((middle) => middle < x).length

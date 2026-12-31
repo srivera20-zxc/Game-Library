@@ -51,7 +51,7 @@ import {
 } from './library'
 import { loadPrefs, moveFilters, savePrefs, withFilters, type Prefs } from './prefs'
 import { describeRule, describeRules, freeName, suggestName } from './rules'
-import { parseTabs, tabsToSave } from './tabs'
+import { parseTabs, placeOfKey, tabsToSave } from './tabs'
 import { useLook } from './useLook'
 import { useLibrary, useRequests, type ToastAction } from './useLibrary'
 
@@ -259,7 +259,15 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     const typing = event.target instanceof Element && event.target.matches('input:not([type="checkbox"], [type="range"]), select, textarea')
     const settingsSearch = document.querySelector<HTMLInputElement>('.settings-search')
     const shortcut = event.ctrlKey || event.metaKey ? event.key.toLowerCase() : ''
-    if (shortcut === 'f') {
+    const place = placeOfKey(event)
+    if (place !== undefined) {
+      // The same tabs, in the same order, as for LB and RB.
+      const tab = document.querySelectorAll<HTMLElement>('.tabs [data-view]')[place]
+      if (!tab || document.querySelector('[role="menu"]')) return
+      event.preventDefault()
+      tab.focus()
+      tab.click()
+    } else if (shortcut === 'f') {
       event.preventDefault()
       if (settingsSearch) return settingsSearch.select()
       leave(() => {

@@ -57,8 +57,8 @@ export function Tabs({ page, onPage, order, onOrder, goodWishes, running, onShow
       ...(tabsToSave(order) ? [{ label: 'Usual order', onSelect: () => move(parseTabs(undefined), id) }] : [])
     ]
   }
-  const tab = (target: Page | undefined, label: string, icon: IconName, id?: TabId) => (
-    <button key={label} type="button" className={`tab ${id && id === held ? 'held' : ''}`} data-view data-tab={id} aria-current={under === target ? 'page' : undefined} onClick={() => (page !== target || target === 'mods' || target === 'saves') && onPage(target)}
+  const tab = (target: Page | undefined, label: string, icon: IconName, place: number, id?: TabId) => (
+    <button key={label} type="button" className={`tab ${id && id === held ? 'held' : ''}`} data-view data-tab={id} title={`${label} (Ctrl + ${place})`} aria-current={under === target ? 'page' : undefined} onClick={() => (page !== target || target === 'mods' || target === 'saves') && onPage(target)}
       onPointerDown={id && ((event) => drag(id, event))}
       onContextMenu={id && ((event) => { event.preventDefault(); setMenu({ id, anchor: event.currentTarget.getBoundingClientRect() }) })}>
       <Icon name={icon} />{label}
@@ -68,7 +68,7 @@ export function Tabs({ page, onPage, order, onOrder, goodWishes, running, onShow
   const [game] = running
   return (
     <nav ref={bar} className="tabs" aria-label="Main" data-dragging={held !== undefined || undefined}>
-      {shown.map((id) => tab(pageOf(id), TABS[id].label, TABS[id].icon, id))}
+      {shown.map((id, at) => tab(pageOf(id), TABS[id].label, TABS[id].icon, at + 1, id))}
       <span className="toolbar-gap" />
       {page && game && (
         <button type="button" className="tab-running" title={`${game.title} is running. Show it in the library`} onClick={() => onShow(game)}>
@@ -80,7 +80,7 @@ export function Tabs({ page, onPage, order, onOrder, goodWishes, running, onShow
           <Icon name="installed" />{update.progress === undefined ? <span>Update<span className="tab-more"> available</span></span> : `Updating ${Math.round(update.progress * 100)}%`}
         </button>
       )}
-      {tab('settings', 'Settings', 'settings')}
+      {tab('settings', 'Settings', 'settings', shown.length + 1)}
       {version && <button type="button" className="nav-count nav-version" aria-label={`Version ${version}, see what changed`} title="See what changed" onClick={onVersion}>v{version}</button>}
       {menu && <MenuList label={`${TABS[menu.id].label} tab`} items={menuFor(menu.id)} anchor={menu.anchor} onClose={(refocus) => { setMenu(undefined); if (refocus) button(menu.id)?.focus() }} />}
     </nav>

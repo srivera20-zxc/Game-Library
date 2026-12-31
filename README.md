@@ -475,6 +475,8 @@ When [DLSS 5 Manager](https://github.com/NODIX-TECH/DLSS-5-MANAGER) is on this P
 
 Drag a tab at the top to move it. The app keeps your order. Without a mouse, right-click a tab (or press Menu on a controller) and choose **Move left**, **Move right** or **Usual order**. Settings stays at the right. A tab that comes with a later version goes next to the tab that it usually follows.
 
+Ctrl+1, Ctrl+2 and so on open the tab in that place, in your order. Settings is the last one. The digits of the number pad work too. LB and RB on a controller follow the same order.
+
 ## Cover size
 
 Use the slider above the grid, or hold Ctrl and scroll over the games. One notch of the wheel is one step, and the game under the pointer stays in view.
