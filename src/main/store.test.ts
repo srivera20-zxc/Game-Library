@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_OVERLAY, layoutOf } from '../shared/overlay'
-import { DEFAULT_SETTINGS, emptyStoreData, openStore, type StoreData } from './store'
+import { DEFAULT_SETTINGS, emptyStoreData, openStore, removeOldFiles, type StoreData } from './store'
 
 let directory: string
 
@@ -20,6 +20,20 @@ const steamData: StoreData = {
 }
 
 describe('saved data', () => {
+  it('deletes what the old price history left, and nothing else', async () => {
+    const names = ['price-history.json', 'price-charts.json', 'sign-in-itad.bin', 'sign-in-steam.bin', 'my-price-history.json']
+    await Promise.all(names.map((name) => writeFile(join(directory, name), '{}')))
+    await removeOldFiles(directory)
+    expect((await readdir(directory)).sort()).toEqual(['my-price-history.json', 'sign-in-steam.bin'])
+    await removeOldFiles(directory)
+    await removeOldFiles(join(directory, 'missing'))
+  })
+
+  it('still loads settings of a version that kept prices', async () => {
+    await writeFile(join(directory, 'settings.json'), JSON.stringify({ ...DEFAULT_SETTINGS, deals: { market: 'SE', keepPrices: false } }))
+    expect((await openStore(directory).settings.load()).deals).toEqual({ market: 'SE' })
+  })
+
   it('starts empty when nothing has been saved', async () => {
     const store = openStore(directory)
     expect(await store.library.steam.load()).toEqual(emptyStoreData())

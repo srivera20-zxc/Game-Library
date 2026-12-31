@@ -26,7 +26,7 @@ const TABS: { id: Tab; label: string; icon: IconName; /** Missing where there is
 /** A long list helps nobody. A search finds the rest. */
 const MOST_CARDS = 240
 
-type Api = Pick<LibraryApi, 'updateSettings' | 'findCandidates' | 'setPriceKey' | 'removePriceKey' | 'clearSeenPrices' | 'findDeals' | 'findFreeGames' | 'findPrices' | 'openDealLink' | 'changeWishlist' | 'refreshWishlist' | 'importSteamWishlist'>
+type Api = Pick<LibraryApi, 'updateSettings' | 'findCandidates' | 'findDeals' | 'findFreeGames' | 'findPrices' | 'openDealLink' | 'changeWishlist' | 'refreshWishlist' | 'importSteamWishlist'>
 
 /** What the cards need. Also for the prices that open from the details of a game. */
 export function useCardActions(api: Pick<LibraryApi, 'openDealLink' | 'changeWishlist'>, snapshot: LibrarySnapshot, run: Run): Omit<CardActions, 'onPrices'> {

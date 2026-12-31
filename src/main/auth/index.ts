@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import { safeStorage, type BrowserWindow } from 'electron'
 import type { AccountStore } from '../../shared/types'
 import { ACCOUNT_STORES } from '../ids'
-import { parsePriceKey, type PriceKey } from '../deals/itad'
 import { parseNexusKey, type NexusKey } from '../nexus/key'
 import { realSystem } from '../providers/system'
 import { SecretFile, type Cipher } from './secret-file'
@@ -27,9 +26,6 @@ export function createSteamAccount(directory: string): SteamAccount {
     system: realSystem
   })
 }
-
-/** The user's own key for the price history of IsThereAnyDeal. */
-export const openPriceKey = (directory: string): SecretFile<PriceKey> => new SecretFile(join(directory, 'sign-in-itad.bin'), windowsCipher, parsePriceKey, 'IsThereAnyDeal key')
 
 /** The user's own key for Nexus Mods. */
 export const openNexusKey = (directory: string): SecretFile<NexusKey> => new SecretFile(join(directory, 'sign-in-nexus.bin'), windowsCipher, parseNexusKey, 'Nexus Mods key')

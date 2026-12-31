@@ -9,6 +9,9 @@ export function linkAddress(link: DealLink): string | undefined {
       return isPageName(link.page) ? `https://www.gamerpower.com/open/${link.page}` : undefined
     case 'steam':
       return isGameNumber(link.appId) ? `https://store.steampowered.com/app/${link.appId}/` : undefined
+    case 'history':
+      if (isGameNumber(link.appId)) return `https://isthereanydeal.com/steam/app/${link.appId}/`
+      return typeof link.title === 'string' && link.title.trim() ? `https://isthereanydeal.com/search/?${new URLSearchParams({ q: link.title.trim() })}` : undefined
     case 'cheapshark':
       return 'https://www.cheapshark.com/'
     case 'gamerpower':
@@ -17,10 +20,6 @@ export function linkAddress(link: DealLink): string | undefined {
       return 'https://www.xbox.com/xbox-game-pass/pc-game-pass'
     case 'rates':
       return 'https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html'
-    case 'itad':
-      return 'https://isthereanydeal.com/'
-    case 'itadKeys':
-      return 'https://isthereanydeal.com/apps/my/'
     default:
       return undefined
   }
