@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { NexusDownload, NexusState, NexusUpdate } from '../../../shared/nexus'
+import type { NexusDownload, NexusQueued, NexusState, NexusUpdate } from '../../../shared/nexus'
 import type { OwnMod, PickedMod } from '../../../shared/mods'
 import { formatDate, formatSize } from '../format'
 import { useFound } from '../useFound'
@@ -66,6 +66,39 @@ function Progress({ one, takesLinks, canTake, onSettings }: { one: NexusDownload
     case 'failed':
       return <span className="nexus-wrap" role="alert">{one.error}</span>
   }
+}
+
+const FEW_QUEUED = 5
+/** Mods that wait for the one before them. */
+export function NexusWaiting({ api, nexus, gameId, pending, run, onPage }: Shared & { nexus: NexusState; pending: ReadonlySet<string>; onPage: (modId: number) => void }) {
+  const [all, setAll] = useState(false)
+  const mine = nexus.queue.filter((one) => one.gameId === gameId)
+  if (mine.length === 0) return null
+  // What needs the user comes first.
+  const list = [...mine.filter(({ problem }) => problem), ...mine.filter(({ problem }) => !problem)]
+  const stuck = list.filter(({ problem }) => problem)
+  const waits = nexus.downloads.some((one) => one.gameId === gameId)
+  const change = (key: string, what: Parameters<ModsApi['changeNexus']>[0]) => void run(key, () => api.changeNexus(what))
+  const row = (one: NexusQueued) => (
+    <li key={one.id} data-step={one.problem ? 'failed' : undefined}>
+      <Icon name={one.problem ? 'warning' : 'clock'} />
+      <div className="mod-words"><span className="deal-title">{one.name}</span><span className={one.problem ? 'nexus-wrap' : 'muted'}>{one.problem ?? (one.updates ? 'Newer version, waits' : 'Waits')}</span></div>
+      {one.choose ? <button type="button" className="button" onClick={() => onPage(one.modId)}>Choose a file</button> : one.problem && <button type="button" className="button" disabled={pending.has(`queue:${one.id}`)} onClick={() => change(`queue:${one.id}`, { do: 'goOn', id: one.id })}>Try again</button>}
+      <button type="button" className="icon-button" aria-label={`Take ${one.name} off this list`} title="Take off this list" onClick={() => change(`queue:${one.id}`, { do: 'unqueue', gameId, id: one.id })}><Icon name="close" /></button>
+    </li>
+  )
+  return (
+    <section className="nexus-loads" aria-label="Next downloads">
+      <div className="mod-head">
+        <h2>Next <span className="muted">{mine.length}</span></h2>
+        {nexus.paused && <button type="button" className="button primary" disabled={pending.has('queue')} onClick={() => change('queue', { do: 'goOn' })}>Go on</button>}
+        <button type="button" className="button" disabled={pending.has('queue')} onClick={() => change('queue', { do: 'unqueue', gameId })}>Stop</button>
+      </div>
+      {nexus.paused ? <p className="old" role="alert">{nexus.paused}</p> : <p className="muted mod-hint">{waits ? 'The next one starts when the download above is added or off the list.' : stuck.length === mine.length ? 'These need you.' : 'They come one after another.'}</p>}
+      <ul>{(all ? list : list.slice(0, Math.max(FEW_QUEUED, stuck.length))).map(row)}</ul>
+      {list.length > FEW_QUEUED && <button type="button" className="link mod-more" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${list.length}`}</button>}
+    </section>
+  )
 }
 
 export const Changes = ({ lines }: { lines: string[] }) => <ul className="nexus-changes">{lines.map((text, i) => <li key={i}>{text}</li>)}</ul>

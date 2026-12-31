@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import type { NexusLink, NexusState } from '../../../shared/nexus'
+import { NEXUS_EVERY, type NexusEvery, type NexusLink, type NexusState } from '../../../shared/nexus'
 import type { LibrarySnapshot } from '../../../shared/types'
 import type { Run } from '../useLibrary'
+import type { ModLayout } from '../mods-view'
 import { Icon } from './Icon'
+import { Choice } from './ModParts'
 import type { ModsApi } from './Mods'
 
 interface Props {
@@ -15,7 +17,7 @@ interface Props {
 const time = (iso: string): string => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
 /** What concerns only this tab. */
-export function NexusSettings({ api, nexus, pending, run }: Props) {
+export function NexusSettings({ api, nexus, pending, run, layout, onLayout }: Props & { layout: ModLayout; onLayout: (layout: ModLayout) => void }) {
   const { account, adult, links, limits } = nexus
   const isIn = account === 'free' || account === 'premium'
   const used = [limits?.hour, limits?.day].find((one) => one?.left === 0)
@@ -50,6 +52,14 @@ export function NexusSettings({ api, nexus, pending, run }: Props) {
       <div className="switch-row">
         <div><label htmlFor="nexus-adult">Show adult mods</label><p id="nexus-adult-help">These can have sexual content or strong violence. They stay hidden until you turn this on.</p></div>
         <input type="checkbox" role="switch" id="nexus-adult" aria-describedby="nexus-adult-help" checked={adult} disabled={pending.has('nexusAdult')} onChange={({ target }) => void run('nexusAdult', () => api.changeNexus({ do: 'adult', on: target.checked }))} />
+      </div>
+      <div className="switch-row">
+        <div><label htmlFor="nexus-every">Look for newer versions of your mods</label><p id="nexus-every-help">The app looks when you open the mods of a game. It never adds a newer version without asking.</p></div>
+        <select id="nexus-every" aria-describedby="nexus-every-help" value={nexus.every} disabled={pending.has('nexusEvery')} onChange={({ target }) => void run('nexusEvery', () => api.changeNexus({ do: 'every', every: target.value as NexusEvery }))}>{Object.entries(NEXUS_EVERY).map(([id, text]) => <option key={id} value={id}>{text}</option>)}</select>
+      </div>
+      <div className="switch-row">
+        <div><strong>Mods on Nexus Mods show as</strong><p>You can also change this above the list.</p></div>
+        <Choice label="Layout" all={[['grid', 'Grid'], ['list', 'List']]} value={layout} onChange={onLayout} />
       </div>
     </section>
   )

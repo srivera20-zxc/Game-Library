@@ -45,12 +45,14 @@ export interface Toast {
   kind: 'error' | 'info'
   text: string
   actions?: ToastAction[]
+  /** Its Undo takes back the last request with this key, so it goes away with the next one. */
+  undoes?: string
 }
 
 export type Success = string | Pick<Toast, 'text' | 'actions'>
 
 /** Runs a request, tracks that it is in progress, and reports a failure on screen. */
-export type Run = (key: string, request: () => Promise<Result>, success?: Success) => Promise<boolean>
+export type Run = (key: string, request: () => Promise<Result & { actions?: ToastAction[] }>, success?: Success) => Promise<boolean>
 
 export function useRequests() {
   const [toasts, setToasts] = useState<Toast[]>([])
@@ -63,10 +65,11 @@ export function useRequests() {
   const run = useCallback<Run>(
     async (key, request, success) => {
       if (active.current.has(key)) return false
-      const show = (kind: Toast['kind'], text: string, actions?: ToastAction[]) => {
+      setToasts((all) => (all.some(({ undoes }) => undoes === key) ? all.filter(({ undoes }) => undoes !== key) : all))
+      const show = (kind: Toast['kind'], text: string, actions?: ToastAction[], undoes?: string) => {
         const id = nextId.current++
         // An Undo belongs to one change, so two of those stay even when they read the same.
-        setToasts((all) => [...all.filter((toast) => toast.actions || toast.text !== text), { id, kind, text, actions }].slice(-3))
+        setToasts((all) => [...all.filter((toast) => toast.actions || toast.text !== text), { id, kind, text, actions, ...(undoes && { undoes }) }].slice(-3))
         if (kind === 'info') setTimeout(() => dismiss(id), actions ? 12_000 : 5000)
       }
       active.current.add(key)
@@ -74,7 +77,7 @@ export function useRequests() {
       try {
         const result = await request()
         if (!result.ok) show('error', result.error)
-        else if (result.note) show('info', [typeof success === 'string' ? success : success?.text, result.note].filter(Boolean).join(' '))
+        else if (result.note) show('info', [typeof success === 'string' ? success : success?.text, result.note].filter(Boolean).join(' '), result.actions, result.actions && key)
         else if (typeof success === 'string') show('info', success)
         else if (success) show('info', success.text, success.actions)
         return result.ok

@@ -1,24 +1,28 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { NEXUS_LISTS, type NexusCategory, type NexusDetails, type NexusFile, type NexusGame, type NexusList, type NexusMod, type NexusPage, type NexusState, type TextBlock } from '../../../shared/nexus'
+import { useState } from 'react'
+import type { NexusCategory, NexusCollection, NexusDetails, NexusFile, NexusGame, NexusState, QueueItem, TextBlock } from '../../../shared/nexus'
 import type { OwnMod } from '../../../shared/mods'
-import { formatDate, formatSince, formatSize, modCount } from '../format'
+import { formatDate, formatSize, modCount } from '../format'
+import { clearNexus, type ModLayout, type NexusView } from '../mods-view'
 import { useFound, useSettled } from '../useFound'
 import type { Run } from '../useLibrary'
 import { Icon } from './Icon'
 import type { ModsApi } from './Mods'
+import { CollectionList, CollectionPage } from './NexusCollections'
+import { Froms, ModList, Picture } from './NexusList'
 import { Changes } from './NexusParts'
+import { useBack } from './OwnModView'
 import { State } from './States'
 
-/** Where the user is in the mods of one game, kept while another tab shows. */
+/** Where the user is among the mods of one game, kept while another tab shows. A number is a mod, and words are a collection. */
 export function useNexusPlace() {
-  const [list, setList] = useState<NexusList>('popular')
-  const [text, setText] = useState('')
-  const [path, setPath] = useState<number[]>([])
+  const [path, setPath] = useState<(number | string)[]>([])
+  const [collection, setCollection] = useState<NexusCollection>()
   return {
-    list, text, setList, setText,
-    mod: path.at(-1),
-    /** Without a mod, back to the list. */
-    open: (mod: number | undefined) => setPath((now) => (mod === undefined ? [] : now.at(-1) === mod ? now : [...now, mod])),
+    /** The one that was opened last. Its page does not say its name. */
+    collection, openCollection: (one: NexusCollection) => { setCollection(one); setPath([one.slug]) },
+    at: path.at(-1),
+    /** Without one, back to the list. */
+    open: (one: number | string | undefined) => setPath((now) => (one === undefined ? [] : now.at(-1) === one ? now : [...now, one])),
     back: () => setPath((now) => now.slice(0, -1))
   }
 }
@@ -31,27 +35,37 @@ interface Props {
   title: string
   own: OwnMod[]
   place: Place
+  view: NexusView
+  onView: (view: NexusView) => void
+  layout: ModLayout
+  onLayout: (layout: ModLayout) => void
   canAdd: boolean
   now: number
   pending: ReadonlySet<string>
   run: Run
+  onGet: (items: QueueItem[]) => void
   onSettings: () => void
 }
 
-const count = (n: number): string => n.toLocaleString('en', { notation: 'compact', maximumFractionDigits: 1 })
-
 export function NexusBrowser(props: Props) {
-  const { api, gameId, title, place } = props
+  const { api, nexus, gameId, title, place, view, onView, own, run } = props
   const [chosen, setChosen] = useState(0)
   const { found, retry } = useFound(`game:${chosen}`, () => api.matchNexusGame(gameId))
   const [picks, setPicks] = useState(false)
   if (!found) return <State title="Looking for this game on Nexus Mods" />
   if (!found.ok) return <State alert title="This did not work" text={found.error}><button type="button" className="button primary" onClick={retry}>Try again</button></State>
   const { game, others } = found.data
-  const choose = (next: NexusGame) => void props.run('nexusGame', () => api.changeNexus({ do: 'game', gameId, game: next })).then((ok) => { if (ok) { place.open(undefined); setPicks(false); setChosen(chosen + 1) } })
+  const choose = (next: NexusGame) => void run('nexusGame', () => api.changeNexus({ do: 'game', gameId, game: next })).then((ok) => { if (ok) { place.open(undefined); setPicks(false); setChosen(chosen + 1) } })
   if (!game || picks) return <ChooseGame api={api} title={title} others={others} now={game} onChoose={choose} onCancel={game && (() => setPicks(false))} />
-  if (place.mod !== undefined) return <ModPage key={place.mod} {...props} modId={place.mod} />
-  return <ModList key={game.domain} {...props} game={game} onOther={() => setPicks(true)} />
+  const { at } = place
+  if (typeof at === 'number') return <ModPage key={at} {...props} modId={at} />
+  if (typeof at === 'string' && place.collection) return <CollectionPage key={at} {...{ api, gameId, run }} one={place.collection} canAdd={props.canAdd} own={own.map(({ nexus: page }) => page?.fileId).join()} onBack={place.back} onMod={place.open} onGet={props.onGet} />
+  return (
+    <>
+      <Froms {...{ view, onView, game }} saved={nexus.saved[gameId]?.length ?? 0} onOther={() => setPicks(true)} />
+      {view.from === 'collections' ? <CollectionList {...{ api, nexus, gameId, view, onView }} now={props.now} onOpen={place.openCollection} /> : <ModList key={game.domain} {...props} game={game} onOpen={place.open} />}
+    </>
+  )
 }
 
 function ChooseGame({ api, title, others, now, onChoose, onCancel }: { api: ModsApi; title: string; others: NexusGame[]; now: NexusGame | undefined; onChoose: (game: NexusGame) => void; onCancel: (() => void) | undefined }) {
@@ -74,112 +88,25 @@ function ChooseGame({ api, title, others, now, onChoose, onCancel }: { api: Mods
   )
 }
 
-function ModList({ api, nexus, gameId, own, place, now, game, onOther, onSettings }: Props & { game: NexusGame; onOther: () => void }) {
-  const { list, text, setList, setText } = place
-  const settled = useSettled(text.trim())
-  const search = text.trim() === '' ? '' : settled
-  const isIn = nexus.account === 'free' || nexus.account === 'premium'
-  const needsKey = list === 'trending' && !search && !isIn
-  const { mods, total, error, loading, more, retry } = useMods(api, gameId, needsKey ? undefined : { list, search }, nexus.adult)
-  const box = useRef<HTMLInputElement>(null)
-  const have = useMemo(() => new Set(own.flatMap(({ nexus: from }) => (from?.domain === game.domain ? [from.modId] : []))), [own, game.domain])
-  return (
-    <>
-      <div className="deal-bar">
-        <div className="search">
-          <Icon name="search" />
-          <input ref={box} type="text" className="settings-search" aria-label="Search mods by name" placeholder="Search mods by name" maxLength={100} spellCheck={false} value={text} onChange={({ target }) => setText(target.value)}
-            onKeyDown={(event) => { if (event.key === 'Escape' && text) { event.preventDefault(); setText('') } }} />
-          {text && <button type="button" className="icon-button" aria-label="Clear search" title="Clear" onClick={() => { setText(''); box.current?.focus() }}><Icon name="close" /></button>}
-        </div>
-        {!search && <div className="segmented words" role="group" aria-label="Which mods">{(Object.entries(NEXUS_LISTS) as [NexusList, string][]).map(([id, label]) => <button key={id} type="button" aria-pressed={list === id} onClick={() => setList(id)}>{label}</button>)}</div>}
-        <p className="muted nexus-game">{search && total !== undefined && `${modCount(total)} for `}{game.name} <button type="button" className="link" onClick={onOther}>Not the right game?</button></p>
-      </div>
-      {needsKey ? <State title="Trending mods need your key" text="Nexus Mods shows this list only to apps with a key. The other lists work without one."><button type="button" className="button primary" onClick={onSettings}>Add a key in Settings</button></State>
-        : error && mods.length === 0 ? <State alert title="The mods could not be loaded" text={error}><button type="button" className="button primary" onClick={retry}>Try again</button></State>
-        : loading && mods.length === 0 ? <ul className="deal-grid" role="status" aria-label="Looking for mods">{Array.from({ length: 12 }, (_, i) => <li key={i} className="deal"><span className="art waiting" /><span className="line waiting" /><span className="line short waiting" /></li>)}</ul>
-        : mods.length === 0 ? <State title="No mods found" text={search ? 'Try other or fewer words from the name of the mod.' : 'There is nothing in this list.'} />
-        : <ul className="deal-grid nexus-grid">{mods.map((mod) => <li key={mod.modId}><ModCard mod={mod} has={have.has(mod.modId)} now={now} onOpen={() => place.open(mod.modId)} /></li>)}</ul>}
-      {mods.length > 0 && (
-        <div className="deal-end">
-          {error && <p role="alert">{error}</p>}
-          {more && <button type="button" className="button" disabled={loading} onClick={more}>{loading ? 'Loading' : 'Show more'}</button>}
-          <p>Mods from Nexus Mods, made by its members.{!nexus.adult && ' Mods for adults only are hidden.'}</p>
-        </div>
-      )}
-    </>
-  )
-}
-
-/** Page after page. Without a query it asks nothing. */
-function useMods(api: ModsApi, gameId: string, query: { list: NexusList; search: string } | undefined, adult: boolean) {
-  const key = query && JSON.stringify([query, adult])
-  const [state, setState] = useState<{ key?: string | undefined; pages: NexusPage[]; error?: string; loading: boolean }>({ pages: [], loading: true })
-  const latest = useRef(key)
-  latest.current = key
-  const load = async (page: number, before: NexusPage[]) => {
-    if (!query) return
-    setState({ key, pages: before, loading: true })
-    const found = await api.findNexusMods(gameId, { ...query, page }).catch(() => ({ ok: false as const, error: 'Something went wrong. Try again.' }))
-    if (latest.current !== key) return
-    setState(found.ok ? { key, pages: [...before, found.data], loading: false } : { key, pages: before, loading: false, error: found.error })
-  }
-  useEffect(() => void load(0, []), [key])
-  const { pages, error, loading } = state.key === key ? state : { pages: [], error: undefined, loading: true }
-  const next = pages.at(-1)?.next
-  // A list can move between two pages, so one mod could come twice.
-  const mods = [...new Map(pages.flatMap((page) => page.mods).map((mod) => [mod.modId, mod])).values()]
-  return { mods, total: pages[0]?.total, error, loading, retry: () => void load(next ?? 0, pages), ...(next !== undefined && { more: () => void load(next, pages) }) }
-}
-
-/** The page works without its pictures. */
-function Picture({ url, large }: { url: string | undefined; large?: boolean }) {
-  const [failed, setFailed] = useState<string>()
-  return <span className={`art ${large ? 'large' : ''}`}>{url && failed !== url ? <img src={url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(url)} /> : <Icon name="puzzle" />}</span>
-}
-
-function ModCard({ mod, has, now, onOpen }: { mod: NexusMod; has: boolean; now: number; onOpen: () => void }) {
-  return (
-    <button type="button" className="deal nexus-card" onClick={onOpen}>
-      <Picture url={mod.pictureUrl} />
-      {(has || mod.adult) && <span className="nexus-badges">{has && <span className="have owned"><Icon name="check" />Added</span>}{mod.adult && <span className="have">Adults only</span>}</span>}
-      <span className="deal-title" title={mod.name}>{mod.name}</span>
-      <span className="deal-meta">{[mod.author && `by ${mod.author}`, mod.version].filter(Boolean).join(', ')}</span>
-      <span className="nexus-summary">{mod.summary}</span>
-      <span className="nexus-numbers"><span title={`${mod.downloads.toLocaleString('en')} downloads`}><Icon name="installed" />{count(mod.downloads)}</span><span title={`Liked by ${mod.endorsements.toLocaleString('en')}`}><Icon name="heart" />{count(mod.endorsements)}</span><span>{formatSince(mod.updatedAt, now)}</span></span>
-    </button>
-  )
-}
-
 const CATEGORIES: [NexusCategory[], string][] = [[['main'], 'Main files'], [['update'], 'Updates'], [['optional'], 'Optional files'], [['other'], 'Other files'], [['old', 'archived'], 'Old files']]
 
 function ModPage(props: Props & { modId: number }) {
-  const { api, nexus, gameId, own, place, canAdd, pending, run, modId } = props
+  const { api, nexus, gameId, own, place, view, onView, onGet, canAdd, pending, run, modId } = props
   const { found, retry } = useFound(`${modId}:${nexus.adult}`, () => api.readNexusMod(gameId, modId))
-  const back = useRef<HTMLButtonElement>(null)
-  const goBack = useRef(place.back)
-  goBack.current = place.back
-  useEffect(() => {
-    back.current?.focus({ focusVisible: false })
-    back.current?.closest('main')?.scrollTo(0, 0)
-    // One step back, and not to the list of games.
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open], [role="menu"]')) return
-      event.preventDefault()
-      goBack.current()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [])
+  const back = useBack(place.back)
   const mod = found?.ok ? found.data : undefined
   const mine = own.filter((one) => one.nexus?.modId === modId)
   const load = (file: NexusFile) => void run('nexusDownload', () => api.downloadNexus(gameId, modId, file.fileId))
+  const isSaved = nexus.saved[gameId]?.includes(modId) ?? false
+  /** Only this filter, for the whole list. */
+  const only = (patch: Partial<NexusView>) => { onView({ ...clearNexus(view), search: '', from: 'all', ...patch }); place.open(undefined) }
   const direct = nexus.account === 'premium' || (mod?.direct === true && nexus.account === 'free')
   return (
     <article className="nexus-page">
       <div className="nexus-bar">
         <button ref={back} type="button" className="button" onClick={place.back}><Icon name="chevron" className="left" />Back</button>
         <span className="toolbar-gap" />
+        {mod && <button type="button" className="button" aria-pressed={isSaved} disabled={pending.has('nexusSave')} onClick={() => void run('nexusSave', () => api.changeNexus({ do: 'save', gameId, modId, on: !isSaved }))}><Icon name="star" />{isSaved ? 'Saved for later' : 'Save for later'}</button>}
         <button type="button" className="button" title="Opens its page in your browser" onClick={() => void run('nexusLink', () => api.openNexusLink({ to: 'mod', gameId, modId }))}>Open on Nexus Mods<Icon name="open" /></button>
       </div>
       {!found ? <State title="Loading the mod" /> : !mod ? <State alert title="This did not work" text={found.ok ? undefined : found.error}><button type="button" className="button primary" onClick={retry}>Try again</button></State> : (
@@ -188,17 +115,23 @@ function ModPage(props: Props & { modId: number }) {
             <Picture url={mod.largeUrl ?? mod.pictureUrl} large />
             <div>
               <h2>{mod.name}</h2>
-              <p className="muted">{mod.author && `by ${mod.author}`}</p>
+              <p className="muted">{mod.author && `by ${mod.author}`}{mod.uploader && `, uploaded by ${mod.uploader}`}{(mod.uploader || mod.author) && <> <button type="button" className="link" onClick={() => only({ author: mod.uploader || mod.author, sort: 'likes' })}>More from this author</button></>}</p>
               <p>{mod.summary}</p>
               <dl>
-                {([['Version', mod.version], ['Downloads', mod.downloads.toLocaleString('en')], ['Liked by', mod.endorsements.toLocaleString('en')], ['Updated', formatDate(mod.updatedAt)], ['First version', formatDate(mod.createdAt)], ['Category', mod.category]] as const).map(([name, value]) => value && <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+                {([['Version', mod.version], ['Downloads', mod.downloads.toLocaleString('en')], ['Liked by', mod.endorsements.toLocaleString('en')], ['Updated', formatDate(mod.updatedAt)], ['First version', formatDate(mod.createdAt)], ['Size', mod.bytes !== undefined && formatSize(mod.bytes)]] as const).map(([name, value]) => value && <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
               </dl>
+              {(mod.category || (mod.tags?.length ?? 0) > 0) && (
+                <div className="chip-choice" role="group" aria-label="Category and tags">
+                  {mod.category && <button type="button" className="chip nexus-chip-main" title={`All mods in ${mod.category}`} onClick={() => only({ categories: [mod.category!] })}><Icon name="tag" /><span>{mod.category}</span></button>}
+                  {mod.tags?.map((tag) => <button key={tag} type="button" className="chip" title={`All mods with ${tag}`} onClick={() => only({ tags: [tag] })}><span>{tag}</span></button>)}
+                </div>
+              )}
               {mine.length > 0 && <p className="have owned"><Icon name="check" />You have {mine.map((one) => (one.version ? `version ${one.version}` : one.name)).join(' and ')}</p>}
               {mod.adult && <p className="have">Adults only</p>}
             </div>
           </header>
           {mod.closed && <p className="old">This mod is not available any more. Its author or Nexus Mods took it down.</p>}
-          <Needs mod={mod} own={own} onOpen={place.open} />
+          <Needs mod={mod} own={own} canAdd={canAdd} queued={nexus.queue.concat(nexus.downloads.map((one) => ({ ...one, name: one.mod }))).filter((one) => one.gameId === gameId).map((one) => one.modId)} onOpen={place.open} onGet={onGet} />
           <section>
             <h2>Files</h2>
             {!canAdd ? <p className="muted">The app cannot add mods to this game now. Your mods says why.</p>
@@ -214,20 +147,23 @@ function ModPage(props: Props & { modId: number }) {
   )
 }
 
-function Needs({ mod: { needs, expansions }, own, onOpen }: { mod: NexusDetails; own: OwnMod[]; onOpen: (modId: number) => void }) {
+function Needs({ mod: { needs, expansions }, own, canAdd, queued, onOpen, onGet }: { mod: NexusDetails; own: OwnMod[]; canAdd: boolean; queued: number[]; onOpen: (modId: number) => void; onGet: (items: QueueItem[]) => void }) {
   if (needs.length + expansions.length === 0) return null
+  const missing = [...new Map(needs.flatMap(({ modId, name }) => (modId !== undefined && !queued.includes(modId) && !own.some((one) => one.nexus?.modId === modId) ? [[modId, { modId, name }] as const] : []))).values()]
   return (
     <section>
-      <h2>What it needs</h2>
+      <div className="mod-head"><h2>What it needs</h2>{missing.length > 1 && <button type="button" className="button" disabled={!canAdd} title="The app gets them one after another" onClick={() => onGet(missing)}><Icon name="plus" />Get all needed mods ({missing.length})</button>}</div>
       <ul className="nexus-needs">
         {expansions.map((name) => <li key={name}><Icon name="extras" /><span><strong>{name}</strong><span className="muted">An expansion of the game</span></span></li>)}
         {needs.map(({ name, notes, modId }, i) => {
-          const has = own.some((one) => modId !== undefined && one.nexus?.modId === modId)
+          const mine = own.find((one) => modId !== undefined && one.nexus?.modId === modId)
+          const has = mine !== undefined
           return (
             <li key={i}>
               <Icon name={has ? 'check' : 'puzzle'} />
               <span><strong>{name}</strong>{(notes || modId === undefined) && <span className="muted">{notes ?? 'Not from here. See the page of the mod.'}</span>}</span>
-              {has ? <span className="muted">Added</span> : modId !== undefined && <button type="button" className="button" aria-label={`Show ${name}`} onClick={() => onOpen(modId)}>Show</button>}
+              {mine ? <span className="have owned"><Icon name="check" />{mine.on ? 'You have it' : 'You have it, off'}</span> : modId !== undefined && queued.includes(modId) ? <span className="muted">In the list</span> : modId !== undefined && <button type="button" className="button" disabled={!canAdd} aria-label={`Get ${name}`} onClick={() => onGet([{ modId, name }])}>Get it</button>}
+              {modId !== undefined && <button type="button" className="button" aria-label={`Show ${name}`} onClick={() => onOpen(modId)}>Show</button>}
             </li>
           )
         })}
