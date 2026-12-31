@@ -37,6 +37,8 @@ async function setUp(inGame: Record<string, string> = {}, more: Partial<ModsOpti
     chooseArchive: async () => world.archive,
     chooseFolder: async () => world.folder,
     bin: async (path) => rename(path, join(root, 'bin', String(++world.binned))),
+    chooseExport: async () => world.archive,
+    chooseImport: async () => world.archive,
     openFolder: async (path) => void world.opened.push(path),
     openUri: async (address) => void world.opened.push(address),
     onChange: () => {},
@@ -74,15 +76,15 @@ it('puts a mod in, and puts the game back exactly as it was', async () => {
   // The original waits in the app's folder under its own name.
   expect(Object.values(await everything(join(root, 'app')))).toContain('game a')
 
-  expect(await change({ do: 'switch', id, on: false })).toEqual({ ok: true })
+  expect(await change({ do: 'switch', ids: [id], on: false })).toMatchObject({ ok: true })
   expect(await everything(game)).toEqual(before)
   expect(existsSync(join(game, 'data/new'))).toBe(false)
   expect(world.saved[ID]).toMatchObject({ placed: [], folders: [] })
   expect(world.saved[ID]!.work).toBeUndefined()
 
-  await change({ do: 'switch', id, on: true })
+  await change({ do: 'switch', ids: [id], on: true })
   expect(await text('data/a.txt')).toBe('mod a')
-  expect(await change({ do: 'remove', id })).toMatchObject({ ok: true, note: expect.stringContaining('Recycle Bin') })
+  expect(await change({ do: 'remove', ids: [id] })).toMatchObject({ ok: true, note: expect.stringContaining('Recycle Bin') })
   expect(await everything(game)).toEqual(before)
   expect(world.saved[ID]!.mods).toEqual([])
   expect(world.binned).toBe(1)
@@ -108,10 +110,10 @@ it('lets the later mod win, and follows a new order', async () => {
   const first = await add({ 'data/a.txt': 'first', 'data/one.txt': '1' }, 'First')
   const second = await add({ 'data/A.txt': 'second' }, 'Second')
   expect(await text('data/a.txt')).toBe('second')
-  expect((await look()).own.map(({ shares }) => shares)).toEqual([[{ name: 'Second', files: 1, wins: false, on: true }], [{ name: 'First', files: 1, wins: true, on: true }]])
+  expect((await look()).own.map(({ shares }) => shares)).toEqual([[{ id: second, name: 'Second', files: 1, same: 0, wins: false, on: true }], [{ id: first, name: 'First', files: 1, same: 0, wins: true, on: true }]])
   await change({ do: 'order', ids: [second, first] })
   expect(await text('data/a.txt')).toBe('first')
-  await change({ do: 'switch', id: first, on: false })
+  await change({ do: 'switch', ids: [first], on: false })
   expect(await text('data/a.txt')).toBe('second')
   expect(await text('data/one.txt')).toBeUndefined()
   await change({ do: 'allOff' })
@@ -125,20 +127,20 @@ it('asks before it touches a file that something else has changed', async () => 
   const id = await add({ 'data/a.txt': 'mod', 'data/b.txt': 'mod b' })
   await writeFile(join(game, 'data/a.txt'), 'updated game')
   expect((await look()).own[0]).toMatchObject({ changed: 1 })
-  const asked = await change({ do: 'switch', id, on: false })
+  const asked = await change({ do: 'switch', ids: [id], on: false })
   expect(asked).toMatchObject({ ok: false, changed: ['data\\a.txt'] })
   // Not even the files that nothing has changed.
   expect(await text('data/b.txt')).toBe('mod b')
   expect(await text('data/a.txt')).toBe('updated game')
 
-  expect(await change({ do: 'switch', id, on: false }, 'keep')).toMatchObject({ ok: true, note: expect.stringContaining('stayed') })
+  expect(await change({ do: 'switch', ids: [id], on: false }, 'keep')).toMatchObject({ ok: true, note: expect.stringContaining('stayed') })
   expect(await text('data/a.txt')).toBe('updated game')
   expect(await text('data/b.txt')).toBeUndefined()
   expect(Object.values(await everything(join(root, 'app')))).toContain('game a')
 
   // From now on, the updated file is the one to put back.
-  await change({ do: 'switch', id, on: true })
-  await change({ do: 'switch', id, on: false })
+  await change({ do: 'switch', ids: [id], on: true })
+  await change({ do: 'switch', ids: [id], on: false })
   expect(await text('data/a.txt')).toBe('updated game')
 })
 
@@ -146,7 +148,7 @@ it('puts the old file back over a changed one only if the user says so, and keep
   const { game, text, add, change, root } = await setUp()
   const id = await add({ 'data/a.txt': 'mod' })
   await writeFile(join(game, 'data/a.txt'), 'something else')
-  expect(await change({ do: 'switch', id, on: false }, 'replace')).toMatchObject({ ok: true, note: expect.stringContaining('copy') })
+  expect(await change({ do: 'switch', ids: [id], on: false }, 'replace')).toMatchObject({ ok: true, note: expect.stringContaining('copy') })
   expect(await text('data/a.txt')).toBe('game a')
   expect(Object.values(await everything(join(root, 'app')))).toContain('something else')
 })
@@ -160,7 +162,7 @@ it('puts mods back after an update, and then gives back the updated file', async
   expect(await text('data/a.txt')).toBe('mod')
   expect(await text('data/b.txt')).toBe('b')
   expect((await look()).own[0]!.changed).toBeUndefined()
-  await change({ do: 'switch', id, on: false })
+  await change({ do: 'switch', ids: [id], on: false })
   expect(await text('data/a.txt')).toBe('updated game')
 })
 
@@ -171,14 +173,14 @@ it('takes everything back when a change fails in the middle', async () => {
   const real = files.apply
   let count = 0
   const spy = vi.spyOn(files, 'apply').mockImplementation(async (...args) => { if (++count === 3) throw new files.CannotChange('No.'); return real(...args) })
-  expect(await change({ do: 'switch', id, on: true })).toEqual({ ok: false, error: 'No. Everything is as it was before.' })
+  expect(await change({ do: 'switch', ids: [id], on: true })).toEqual({ ok: false, error: 'No. Everything is as it was before.' })
   spy.mockRestore()
   expect(count).toBe(6)
   expect(await everything(game)).toEqual(before)
   expect(existsSync(join(game, 'data/m'))).toBe(false)
   expect(world.saved[ID]!.mods[0]!.on).toBe(false)
-  expect(await change({ do: 'switch', id, on: true })).toMatchObject({ ok: true })
-  await change({ do: 'switch', id, on: false })
+  expect(await change({ do: 'switch', ids: [id], on: true })).toMatchObject({ ok: true })
+  await change({ do: 'switch', ids: [id], on: false })
   expect(await everything(game)).toEqual(before)
   expect(world.saved[ID]!.work).toBeUndefined()
 })
@@ -195,7 +197,7 @@ it('recovers after the app stopped in the middle, wherever that was', async () =
     // The last one stops when every file is there, before the app has noted that.
     let ended = false
     const first = await Mods.open({ ...options, file: { ...options.file, save: async (mods) => { if (mods[ID]!.work) return options.file.save(mods); ended = true; return new Promise(() => {}) } } })
-    void first.change(ID, { do: 'switch', id, on: true })
+    void first.change(ID, { do: 'switch', ids: [id], on: true })
     await vi.waitFor(() => expect(ended || done === stopAt + 1).toBe(true))
     spy.mockRestore()
     if (stopAt < 3) await writeFile(join(game, `data/${['a.txt', 'm/m.txt', 'z.txt'][stopAt]!}${files.PART}`), 'half').catch(() => undefined)
@@ -211,7 +213,7 @@ it('recovers after the app stopped in the middle, wherever that was', async () =
     expect(world.saved[ID]!.work).toBeUndefined()
     expect(await everything(game), `${stopAt}`).toEqual(before)
     expect(existsSync(join(game, 'data/m'))).toBe(false)
-    expect(await second.change(ID, { do: 'switch', id, on: true })).toMatchObject({ ok: true })
+    expect(await second.change(ID, { do: 'switch', ids: [id], on: true })).toMatchObject({ ok: true })
     expect(await readFile(join(game, 'data/z.txt'), 'utf8')).toBe('mod z')
     await rm(root, { recursive: true })
   }
@@ -236,9 +238,9 @@ it('finds an anti-cheat beside the folder, and one that came with an update', as
   expect(await change({ do: 'order', ids: [second, id] })).toMatchObject({ ok: false, error: expect.stringContaining('Turn all off') })
   expect(await text('data/a.txt')).toBe('other')
   // Taking mods out is always possible.
-  expect(await change({ do: 'allOff' })).toEqual({ ok: true })
+  expect(await change({ do: 'allOff' })).toMatchObject({ ok: true })
   expect(await text('data/a.txt')).toBe('game a')
-  expect(await change({ do: 'switch', id, on: true })).toMatchObject({ ok: false, error: expect.stringContaining('Easy Anti-Cheat') })
+  expect(await change({ do: 'switch', ids: [id], on: true })).toMatchObject({ ok: false, error: expect.stringContaining('Easy Anti-Cheat') })
   await rm(join(game, 'EasyAntiCheat'), { recursive: true })
   await mkdir(join(root, 'BattlEye'))
   expect(await mods.pick(ID)).toMatchObject({ ok: false, error: expect.stringContaining('BattlEye') })
@@ -253,7 +255,7 @@ it('knows online games by number, name and folder', () => {
 it('changes nothing while a game is open, or where the app may not', async () => {
   const { world, mods, add, change, text } = await setUp()
   const id = await add({ 'data/a.txt': 'mod' })
-  const off = { do: 'switch', id, on: false } as const
+  const off: ModChange = { do: 'switch', ids: [id], on: false }
   world.open = true
   expect(await change(off)).toMatchObject({ ok: false, error: expect.stringContaining('open') })
   world.open = false
@@ -299,7 +301,7 @@ it('lets the user choose another folder, but only inside the game', async () => 
     expect(await mods.plan(token, 'other', true)).toMatchObject({ ok: false, error: expect.stringContaining('inside') })
   }
   world.folder = undefined
-  expect(await mods.plan(token, 'other', true)).toEqual({ ok: true })
+  expect(await mods.plan(token, 'other', true)).toMatchObject({ ok: true })
   world.folder = join(game, 'data/deep')
   const next = await mods.plan(token, 'other', false)
   if (!next.ok) throw new Error(next.error)
@@ -322,8 +324,8 @@ it('goes through sets of mods', async () => {
   await change({ do: 'useSet', id: sets[1]!.id })
   expect(await text('data/a.txt')).toBe('second')
   // A set can name a mod that is gone.
-  await change({ do: 'remove', id: first })
-  expect(await change({ do: 'useSet', id: sets[0]!.id })).toEqual({ ok: true })
+  await change({ do: 'remove', ids: [first] })
+  expect(await change({ do: 'useSet', id: sets[0]!.id })).toMatchObject({ ok: true })
   expect(await text('data/a.txt')).toBe('game a')
   await change({ do: 'deleteSet', id: sets[0]!.id })
   expect((await look()).sets).toHaveLength(1)
@@ -338,8 +340,8 @@ it('keeps mods of a game that was uninstalled until the user lets them go', asyn
   expect(mods.modsIn(game)).toBe(1)
   expect(await change({ do: 'forget' })).toMatchObject({ ok: false, error: expect.stringContaining('off first') })
   expect(world.binned).toBe(0)
-  expect(await change({ do: 'allOff' })).toEqual({ ok: true })
-  expect(await change({ do: 'switch', id: world.saved[ID]!.mods[0]!.id, on: true })).toMatchObject({ ok: false, error: expect.stringContaining('not installed') })
+  expect(await change({ do: 'allOff' })).toMatchObject({ ok: true })
+  expect(await change({ do: 'switch', ids: [world.saved[ID]!.mods[0]!.id], on: true })).toMatchObject({ ok: false, error: expect.stringContaining('not installed') })
   // The store took its own files with it, and only the mod is left.
   await rm(join(game, 'Boat.exe'))
   await rm(game, { recursive: true })
@@ -409,7 +411,7 @@ it('uses no saved list with a path that leads out of the game', async () => {
 it('does one change at a time', async () => {
   const { add, change } = await setUp()
   const id = await add({ 'data/a.txt': 'mod' })
-  const answers: ModAnswer[] = await Promise.all([change({ do: 'switch', id, on: false }), change({ do: 'allOff' })])
+  const answers: ModAnswer[] = await Promise.all([change({ do: 'switch', ids: [id], on: false }), change({ do: 'allOff' })])
   expect(answers.map(({ ok }) => ok)).toEqual([true, false])
 })
 
@@ -453,7 +455,7 @@ it('updates a mod in its place, goes back, and leaves no trace when it is off', 
   await change({ do: 'goBack', id })
   await update('v3', '3.0')
   expect(world.binned).toBe(1)
-  await change({ do: 'remove', id })
+  await change({ do: 'remove', ids: [id] })
   await change({ do: 'allOff' })
   expect(await everything(game)).toEqual(before)
 })

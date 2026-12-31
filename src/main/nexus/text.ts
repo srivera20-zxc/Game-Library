@@ -47,3 +47,7 @@ export function toBlocks(raw: unknown): TextBlock[] {
   }
   return blocks
 }
+
+/** Pictures come only from the site's own places. */
+const PICTURES = /^https:\/\/(?:staticdelivery|images|media)\.nexusmods\.com\//
+export const isPicture = (value: unknown): value is string => typeof value === 'string' && value.length < 1000 && PICTURES.test(value) && URL.canParse(value)

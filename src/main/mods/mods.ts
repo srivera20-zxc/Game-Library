@@ -1,9 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { copyFile, lstat, mkdir, readFile, realpath, rename, rm, statfs } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, readdir, readFile, realpath, rename, rm, statfs, writeFile } from 'node:fs/promises'
 import { win32 } from 'node:path'
 import { chosenFiles, filesAsked, settleAll, type FileState, type FileStates, type Fomod, type Picks } from '../../shared/fomod'
-import { blockText, isRefusal, MOST_SETS, OTHER_PLACE, type Block, type FoundMod, type GameMods, type IfChanged, type ModAnswer, type ModChange, type ModLink, type ModPickResult, type ModPlan, type ModPlanResult, type ModsState, type OpenMods, type OwnMod, type PickedMod } from '../../shared/mods'
+import type { Found } from '../../shared/deals'
+import { blockText, CATEGORY_COLOURS, isRefusal, MOST_CATEGORIES, MOST_SETS, OTHER_PLACE, type Block, type CategoryColour, type FoundMod, type GameMods, type IfChanged, type ImportedSet, type ModAnswer, type ModChange, type ModConflict, type ModHealth, type ModLink, type ModNeed, type ModPickResult, type ModPlan, type ModPlanResult, type ModResult, type ModShare, type ModsState, type OpenMods, type OwnMod, type OwnModDetails, type OwnModFile, type PickedMod } from '../../shared/mods'
+import type { PluginList, PluginsChange } from '../../shared/plugins'
 import type { Game, Result } from '../../shared/types'
 import { isShared } from '../added/folder'
 import { describeError } from '../errors'
@@ -11,12 +13,18 @@ import { isMissing } from '../providers/system'
 import { isInside, samePath } from '../storage/steam-leftovers'
 import { isOnline, lookForAntiCheat, type Look } from './anti-cheat'
 import { unpackArchive, type UnpackedFile } from './archive'
+import { conflictsOf, letWin, sharesOf, unusedOf } from './conflicts'
+import { copyFound, filesOf } from './foreign'
+import { olderThan, versionOfGame } from './game-version'
+import { checkHealth, emptyIn, needsOf } from './health'
 import { apply, CannotChange, ChangedMeanwhile, checkWay, keepCopy, lookAt, missingFolders, PART, removeEmpty, type Content, type Step } from './files'
 import { findInstaller, MOST_PICTURE, parseFomod, pictureType, resolveFiles } from './fomod'
 import { BadArchive } from './limits'
-import { checkPath, folderName, isProgram, keyOf } from './names'
-import { findMods, idOf, modName, outerOf, readFolders, suggest, withoutOuter, type Folders, type Suggestion } from './places'
-import { contentOf, sharesOf, winners, type NexusSource, type Placed, type SavedGame, type SavedMod, type SavedMods, type SavedVersion } from './record'
+import { hasPlugins, readPlugins, savePlugins, undoPlugins } from './load-order'
+import { checkPath, folderName, foldersOf, isProgram, keyOf } from './names'
+import { findMods, idOf, modFolders, modName, outerOf, readFolders, suggest, withoutOuter, type FoundEntry, type Folders, type Suggestion } from './places'
+import { contentOf, logged, versionOf, winners, withVersion, type Learned, type NexusSource, type Placed, type SavedGame, type SavedMod, type SavedMods, type SavedVersion } from './record'
+import { compareSet, fillSets, MOST_SET_BYTES, readSet, toSaved, writeSet, type SetFile } from './sets'
 import { isItem, type Workshop } from './workshop'
 
 export interface ModsOptions {
@@ -32,6 +40,11 @@ export interface ModsOptions {
   /** Both ask the user, with a window of Windows. */
   chooseArchive(): Promise<string | undefined>
   chooseFolder(from: string): Promise<string | undefined>
+  /** Ask where to save a set, and which file to read. */
+  chooseExport(name: string): Promise<string | undefined>
+  chooseImport(): Promise<string | undefined>
+  /** Where games from Bethesda keep the list of their plugins. */
+  localAppData?: string
   /** Moves something to the Recycle Bin. */
   bin(path: string): Promise<void>
   openFolder(path: string): Promise<void>
@@ -46,6 +59,8 @@ interface Seen extends Look {
   path: string | undefined
   found: number
   workshop: number
+  /** Mods whose files in the game are not as the app put them. */
+  changed: ReadonlySet<string>
 }
 
 interface Picked {
@@ -74,6 +89,20 @@ export interface Origin {
   nexus: NexusSource
   /** How Nexus Mods calls the mod. */
   name: string
+  learned?: Learned
+}
+
+/** Files of a mod that are not as the app put them there. */
+type Changed = Map<string, { path: string; gone: boolean }[]>
+
+/** What follows from the saved mods of a game. Worked out once for each change, because the page asks often. */
+interface Derived {
+  own: SavedMod[]
+  shares: Map<string, ModShare[]>
+  unused: Set<string>
+  needs: Map<string, ModNeed[]>
+  /** Mods that are on and lack something, or are on for nothing. */
+  wrong: Set<string>
 }
 
 interface Chosen extends UnpackedFile {
@@ -93,6 +122,7 @@ const TELL_EVERY_MS = 200
 const fail = (error: string): { ok: false; error: string } => ({ ok: false, error })
 const newId = (): string => randomBytes(6).toString('hex')
 const files = (count: number): string => (count === 1 ? '1 file' : `${count.toLocaleString('en')} files`)
+const modsText = (count: number): string => (count === 1 ? '1 mod' : `${count.toLocaleString('en')} mods`)
 
 class Stopped extends Error {}
 /** The user has to say first what to do with these. */
@@ -117,7 +147,11 @@ interface Next {
 /** Finds mods that are there, and adds mods to games so that every change can be taken back. */
 export class Mods {
   private readonly seen = new Map<string, Seen>()
-  private open?: { gameId: string; folder?: string; looking: boolean; block?: Block; found: FoundMod[]; manager?: string; changed: Map<string, number>; stuck?: string }
+  private open?: { gameId: string; folder?: string; looking: boolean; block?: Block; found: FoundMod[]; manager?: string; changed: Changed; stuck?: string; version?: string; plugins?: boolean }
+  private readonly derived = new WeakMap<SavedGame, Derived>()
+  /** What was on and in which order before the last change of that. */
+  private last?: { gameId: string; words: string; mods: { id: string; on: boolean }[] }
+  private imported?: { token: string; gameId: string; file: SetFile }
   private left?: { left: number; waiting?: true }
   private work?: { gameId: string; done: number; total: number }
   private picked?: Picked
@@ -166,9 +200,11 @@ export class Mods {
     for (const id of installed) {
       const [seen, own] = [this.seen.get(id), this.saved[id]]
       if (!seen && !own) continue
-      games[id] = { own: own?.mods.length ?? 0, on: countOn(own), workshop: seen?.workshop ?? 0, found: seen?.found ?? 0, ...(seen?.block && { block: seen.block }), ...(own?.work && { stuck: true }) }
+      const foreign = own?.mods.filter((mod) => mod.foreign && !mod.on).length ?? 0
+      const problems = own ? new Set([...this.derive(own).wrong, ...(seen?.changed ?? [])]).size + (own.work ? 1 : 0) : 0
+      games[id] = { own: ownOf(own).length, on: countOn(own), workshop: seen?.workshop ?? 0, found: (seen?.found ?? 0) + foreign, ...(seen?.block && { block: seen.block }), ...(own?.work && { stuck: true }), ...(problems > 0 && { problems }) }
     }
-    const gone = Object.entries(this.saved).filter(([id]) => !installed.has(id)).map(([gameId, game]) => ({ gameId, title: game.title, own: game.mods.length, on: countOn(game) }))
+    const gone = Object.entries(this.saved).filter(([id, game]) => !installed.has(id) && (game.mods.length > 0 || game.work)).map(([gameId, game]) => ({ gameId, title: game.title, own: game.mods.length, on: countOn(game) }))
     const open = this.openState()
     return { games, gone, ...(this.left && { looking: this.left }), ...(open && { open }), ...(this.work && { work: this.work }) }
   }
@@ -337,7 +373,7 @@ export class Mods {
       }
       if (updates) {
         try {
-          const note = await this.update(game.id, root, updates, version, on)
+          const note = await this.update(game.id, root, updates, version, on, picked.from?.learned)
           await this.dropPicked()
           return { ok: true, note }
         } catch (error) {
@@ -347,9 +383,9 @@ export class Mods {
           throw error
         }
       }
-      const mod: SavedMod = { ...version, id, on: false }
+      const mod: SavedMod = logged({ ...version, id, on: false, ...(picked.from?.learned && { learned: picked.from.learned }) }, this.now(), 'added')
       await this.dropPicked()
-      await this.save(game.id, { ...saved, mods: [...saved.mods, mod] })
+      await this.save(game.id, { ...saved, mods: [...saved.mods, mod], sets: fillSets(saved.sets, mod) })
       if (!on) return { ok: true, note: `${name} was added and is off.` }
       try {
         const { note } = await this.converge(game.id, root, this.saved[game.id]!.mods.map((one) => (one.id === id ? { ...one, on: true } : one)))
@@ -363,19 +399,28 @@ export class Mods {
   }
 
   /** The new version takes the place of the old one, in the order and in sets. The old one stays in the app. */
-  private async update(gameId: string, root: string, id: string, version: SavedVersion, on: boolean): Promise<string> {
+  private async update(gameId: string, root: string, id: string, version: SavedVersion, on: boolean, learned: Learned | undefined): Promise<string> {
     const saved = this.saved[gameId]
     const old = saved?.mods.find((mod) => mod.id === id)
     if (!saved || !old) throw new CannotChange('The mod that this updates is no longer in the app.')
-    const { before, id: _, on: wasOn, ...last } = old
-    const { note } = await this.converge(gameId, root, saved.mods.map((mod) => (mod === old ? { ...version, id, on, before: last } : mod)))
+    const { before } = old
+    const { note } = await this.converge(gameId, root, saved.mods.map((mod) => (mod === old ? logged({ ...withVersion(old, version), on, ...(learned && { learned }) }, this.now(), 'updated') : mod)))
     if (before) await this.options.bin(win32.join(this.vaultOf(saved), before.folder)).catch(() => undefined)
     return [`${version.name} was updated${on ? '' : ' and is off'}.`, 'The version from before is kept, so you can go back to it.', note].filter(Boolean).join(' ')
   }
 
   /** The mods of a game with what says where they come from. */
-  modsOf(gameId: string): Pick<SavedMod, 'id' | 'name' | 'file' | 'md5' | 'nexus'>[] {
-    return (this.saved[gameId]?.mods ?? []).map(({ id, name, file, md5, nexus }) => ({ id, name, file, ...(md5 && { md5 }), ...(nexus && { nexus }) }))
+  modsOf(gameId: string): Pick<SavedMod, 'id' | 'name' | 'file' | 'md5' | 'nexus' | 'skip' | 'quiet'>[] {
+    return ownOf(this.saved[gameId]).map(({ id, name, file, md5, nexus, skip, quiet }) => ({ id, name, file, ...(md5 && { md5 }), ...(nexus && { nexus }), ...(skip && { skip }), ...(quiet && { quiet }) }))
+  }
+
+  /** Keeps what the pages of mods say about them, by the id of the mod. Not while something else changes, because it can wait. */
+  async learn(gameId: string, known: Map<string, Learned>): Promise<void> {
+    if (this.busy || known.size === 0) return
+    await this.alone(async () => {
+      const saved = this.saved[gameId]
+      if (saved) await this.save(gameId, { ...saved, mods: saved.mods.map((mod) => (known.has(mod.id) ? { ...mod, learned: known.get(mod.id)! } : mod)) })
+    }).catch(() => undefined)
   }
 
   /** Remembers the page of a mod, or forgets it. */
@@ -385,7 +430,7 @@ export class Mods {
       if (!saved?.mods.some((mod) => mod.id === id)) throw new CannotChange('This list is not up to date. Try again.')
       await this.save(gameId, { ...saved, mods: saved.mods.map((mod) => {
         if (mod.id !== id) return mod
-        const { nexus: _, ...rest } = mod
+        const { nexus: _, learned: __, skip: ___, ...rest } = mod
         return { ...rest, ...(nexus && { nexus }) }
       }) })
       return { ok: true }
@@ -398,19 +443,202 @@ export class Mods {
   }
 
   change(gameId: string, change: ModChange, ifChanged?: IfChanged): Promise<ModAnswer> {
-    return this.guarded(async () => {
+    return this.guarded(async (): Promise<ModAnswer> => {
+      if (change.do === 'found') return this.changeFound(gameId, change.id, change.how)
+      if (change.do === 'tidy') return this.removeEmpties(gameId)
       const saved = this.saved[gameId]
       if (!saved) throw new CannotChange('This game has no mods from Game Library.')
-      if (change.do === 'saveSet' || change.do === 'deleteSet') return this.changeSets(gameId, saved, change)
-      if (change.do === 'forget') return this.forget(gameId, saved)
-      const mods = nextMods(saved, change)
-      const removed = change.do === 'remove' ? saved.mods.find(({ id }) => id === change.id) : undefined
+      switch (change.do) {
+        case 'forget':
+          return this.forget(gameId, saved)
+        case 'switch':
+        case 'remove':
+          return this.several(gameId, saved, change, ifChanged)
+        case 'order':
+        case 'win':
+        case 'useSet':
+        case 'allOff':
+        case 'undo':
+        case 'goBack':
+        case 'repair':
+          break
+        default:
+          return this.changeWords(gameId, saved, change)
+      }
+      const { mods, words, note: also } = nextMods(saved, change, this.last?.gameId === gameId ? this.last.mods : undefined, this.now())
       const { root, gone } = await this.ready(gameId, false)
-      const { note } = await this.converge(gameId, root, mods, { ...(ifChanged && { ifChanged }), repair: change.do === 'repair', gone })
-      if (!removed) return { ok: true, ...(note && { note }) }
-      const isBinned = await this.options.bin(win32.join(this.vaultOf(saved), removed.folder)).then(() => true, () => false)
-      if (removed.before) await this.options.bin(win32.join(this.vaultOf(saved), removed.before.folder)).catch(() => undefined)
-      return { ok: true, note: [`${removed.name} was removed.`, note, isBinned ? 'The app’s copy of it is in the Recycle Bin.' : 'The app’s copy of it could not go to the Recycle Bin, so it is still in the app’s folder.'].filter(Boolean).join(' ') }
+      const { note } = await this.converge(gameId, root, mods, { ...(ifChanged && { ifChanged }), repair: change.do === 'repair', gone, ...(words && { words }) })
+      const all = [also, note].filter(Boolean).join(' ')
+      return { ok: true, ...(all && { note: all }), ...(words && { undo: true as const }) }
+    })
+  }
+
+  /** All of them at once. If that does not work, one after another, so that one with a problem does not hold up the rest. */
+  private async several(gameId: string, saved: SavedGame, change: { do: 'switch'; ids: string[]; on: boolean } | { do: 'remove'; ids: string[] }, ifChanged: IfChanged | undefined): Promise<ModAnswer> {
+    const ids = new Set(change.ids)
+    const chosen = ownOf(saved).filter(({ id }) => ids.has(id))
+    if (chosen.length !== ids.size || ids.size === 0) throw lost()
+    const { root, gone } = await this.ready(gameId, false)
+    const how = { ...(ifChanged && { ifChanged }), gone }
+    const isOn = change.do === 'switch' && change.on
+    const run = async (some: SavedMod[]): Promise<string | undefined> => {
+      const wanted = new Set(some.map(({ id }) => id))
+      const now = this.saved[gameId]!.mods
+      const mods = change.do === 'remove' ? now.filter(({ id }) => !wanted.has(id)) : now.map((mod) => (wanted.has(mod.id) ? { ...mod, on: change.on } : mod))
+      // What was there before the first of them is what Undo goes back to.
+      const words = change.do === 'switch' ? `${some.length === 1 ? some[0]!.name : modsText(some.length)} ${isOn ? 'on' : 'off'}` : undefined
+      return (await this.converge(gameId, root, mods, { ...how, ...(words && { words }) })).note
+    }
+    const bin = async (mods: SavedMod[]): Promise<boolean> => {
+      let isBinned = true
+      for (const { folder, before } of mods) {
+        await this.options.bin(win32.join(this.vaultOf(saved), folder)).catch(() => { isBinned = false })
+        if (before) await this.options.bin(win32.join(this.vaultOf(saved), before.folder)).catch(() => undefined)
+      }
+      return isBinned
+    }
+    const [one] = chosen
+    const undo = change.do === 'switch' ? { undo: true as const } : {}
+    try {
+      const note = await run(chosen)
+      if (change.do === 'switch') return { ok: true, ...(chosen.length > 1 ? { note: [`${modsText(chosen.length)} ${isOn ? 'are on' : 'are off'}.`, note].filter(Boolean).join(' ') } : note && { note }), ...undo }
+      const isBinned = await bin(chosen)
+      const [who, copies] = chosen.length === 1 ? [`${one!.name} was`, 'The app’s copy of it'] : [`${modsText(chosen.length)} were`, 'The app’s copies of them']
+      const [are, go, still] = chosen.length === 1 ? ['is', 'could not go', 'it is'] : ['are', 'could not all go', 'some are']
+      return { ok: true, note: [`${who} removed.`, note, isBinned ? `${copies} ${are} in the Recycle Bin.` : `${copies} ${go} to the Recycle Bin, so ${still} still in the app’s folder.`].filter(Boolean).join(' ') }
+    } catch (error) {
+      if (chosen.length === 1 || !(error instanceof CannotChange) || this.saved[gameId]!.work) throw error
+    }
+    const results: ModResult[] = []
+    const start = this.saved[gameId]!.mods.map(({ id, on }) => ({ id, on }))
+    for (const mod of chosen) {
+      if (this.saved[gameId]!.work) {
+        results.push({ name: mod.name, ok: false, text: 'Not tried, because the change before it is not finished.' })
+        continue
+      }
+      try {
+        const note = await run([mod])
+        if (change.do === 'remove') await bin([mod])
+        results.push({ name: mod.name, ok: true, text: [change.do === 'remove' ? 'Removed.' : isOn ? 'On.' : 'Off.', note].filter(Boolean).join(' ') })
+      } catch (error) {
+        const text = error instanceof Ask ? 'Something else has changed its files. Change this one alone, and choose what happens to them.' : error instanceof CannotChange ? error.message : wordsOf(error)
+        results.push({ name: mod.name, ok: false, text })
+      }
+    }
+    const good = results.filter(({ ok }) => ok).length
+    if (change.do === 'switch') this.last = good > 0 ? { gameId, words: `${modsText(good)} ${isOn ? 'on' : 'off'}`, mods: start } : undefined
+    return { ok: true, results, note: `${good} of ${modsText(results.length)} ${change.do === 'remove' ? 'removed' : isOn ? 'turned on' : 'turned off'}.`, ...(good > 0 && undo) }
+  }
+
+  // More about mods
+
+  private async asked<T>(ask: () => Promise<T>): Promise<Found<T>> {
+    try {
+      return { ok: true, data: await ask(), at: this.now() }
+    } catch (error) {
+      if (error instanceof CannotChange) return fail(error.message)
+      console.error(`Reading about mods failed: ${describeError(error)}`)
+      return fail(`That did not work. ${describeError(error)}`)
+    }
+  }
+
+  details(gameId: string, id: string): Promise<Found<OwnModDetails>> {
+    return this.asked(async () => {
+      const saved = this.saved[gameId]
+      const mod = saved?.mods.find((one) => one.id === id)
+      if (!saved || !mod) throw lost()
+      const { root } = await this.rootOf(gameId)
+      const changed = root ? await this.changedIn(gameId, root) : new Map()
+      const broken = new Map(([...changed.values()].flat() as { path: string; gone: boolean }[]).map(({ path, gone }) => [keyOf(path), gone]))
+      const wanted = winners(saved.mods)
+      const placed = new Map(saved.placed.map((one) => [keyOf(one.path), one]))
+      const names = new Map(saved.mods.map((one) => [one.id, one.name]))
+      const list = mod.files.map(({ path, bytes, hash }): OwnModFile => {
+        const winner = wanted.get(keyOf(path))
+        const there = placed.get(keyOf(path))
+        const isMine = winner?.mod === id
+        const state = !mod.on ? 'off' : !isMine ? (winner!.content.hash === hash ? 'same' : 'covered') : broken.has(keyOf(path)) ? (broken.get(keyOf(path)) ? 'missing' : 'changed') : 'used'
+        return { path, bytes, state, ...(mod.on && !isMine && { by: names.get(winner!.mod)! }), ...(mod.on && there?.original && { replaces: true as const }) }
+      })
+      return { notes: mod.notes ?? '', log: (mod.log ?? []).map((one) => ({ ...one, at: new Date(one.at).toISOString() })), files: list.slice(0, MOST_IN_TREE), total: list.length, made: mod.learned?.made ?? [] }
+    })
+  }
+
+  conflicts(gameId: string): Promise<Found<ModConflict[]>> {
+    return this.asked(async () => conflictsOf(ownOf(this.saved[gameId])))
+  }
+
+  health(gameId: string): Promise<Found<ModHealth>> {
+    return this.asked(async () => {
+      const saved = this.saved[gameId]
+      const { root, block, manager } = await this.judge(gameId)
+      const own = ownOf(saved)
+      const version = root ? await versionOfGame(root, this.game(gameId)?.title ?? '') : undefined
+      return checkHealth({
+        saved, own, block, changed: root ? await this.changedIn(gameId, root) : new Map(), vault: saved && this.vaultOf(saved), older: new Map(own.flatMap((mod) => { const made = olderThan(version, mod.learned ?? {}); return made ? [[mod.id, { made, now: version! }] as const] : [] })),
+        empty: root && !block && !manager ? await emptyIn(root, modFolders(await readFolders(root))) : [], plugins: root ? await this.readList(gameId, root).catch(() => undefined) : undefined, stuck: this.openState()?.stuck
+      })
+    })
+  }
+
+  private readList(gameId: string, root: string): Promise<PluginList | undefined> {
+    const saved = this.saved[gameId]
+    const names = new Map(saved?.mods.map(({ id, name }) => [id, name]))
+    const mods = new Map(saved?.placed.map(({ path, mod }) => [keyOf(path), names.get(mod)]))
+    return readPlugins(root, this.options.localAppData, this.listsOf(gameId, root), (path) => mods.get(keyOf(path)))
+  }
+  /** Where lists of plugins from before are. */
+  private listsOf(gameId: string, root: string): string {
+    return win32.join(this.vaultOf(this.savedOf(this.game(gameId) ?? ({ id: gameId, title: 'Game' } as Game), root)), 'plugins')
+  }
+
+  plugins(gameId: string): Promise<Found<PluginList>> {
+    return this.asked(async () => {
+      const { root } = await this.rootOf(gameId)
+      const list = root ? await this.readList(gameId, root) : undefined
+      if (!list) throw new CannotChange('This game has no list of plugins that the app knows.')
+      return list
+    })
+  }
+
+  changePlugins(gameId: string, change: PluginsChange): Promise<ModAnswer> {
+    return this.guarded(async () => {
+      const { root } = await this.ready(gameId, true)
+      const kept = this.listsOf(gameId, root)
+      if (change.do === 'undo') await undoPlugins(root, this.options.localAppData, kept)
+      else await savePlugins(root, this.options.localAppData, kept, change, this.now())
+      return { ok: true, note: change.do === 'undo' ? 'The list from before is back.' : 'The list of plugins is saved. The app kept the one from before.' }
+    })
+  }
+
+  /** Saves a set, or the mods as they are now, as a file. */
+  async exportSet(gameId: string, setId: string | undefined): Promise<ModAnswer> {
+    const saved = this.saved[gameId]
+    const set = saved?.sets.find(({ id }) => id === setId)
+    if (!saved || (setId !== undefined && !set)) return fail(lost().message)
+    try {
+      const text = writeSet(saved, set, ownOf(saved))
+      const path = await this.options.chooseExport(folderName(`${saved.title} ${set?.name ?? 'mods'}`, '').trim() || 'Mods')
+      if (!path) return { ok: true }
+      await writeFile(path, text)
+      return { ok: true, note: 'The set is saved. The file has names, versions, notes and the order, and nothing else about this PC.' }
+    } catch (error) {
+      return fail(`The file could not be saved. ${describeError(error)}`)
+    }
+  }
+
+  /** Reads a set from a file and says what of it is here. Changes nothing. */
+  importSet(gameId: string): Promise<Found<ImportedSet | null>> {
+    return this.asked(async () => {
+      const path = await this.options.chooseImport()
+      if (!path) return null
+      const size = await lstat(path).then((info) => (info.isFile() ? info.size : undefined), () => undefined)
+      if (size === undefined || size > MOST_SET_BYTES) throw new CannotChange('This file is not a set of mods from Game Library.')
+      const file = readSet(await readFile(path, 'utf8'))
+      if (!file) throw new CannotChange('This file is not a set of mods from Game Library.')
+      const token = newId()
+      this.imported = { token, gameId, file }
+      return { token, ...compareSet(file, ownOf(this.saved[gameId]), this.game(gameId)?.title ?? '') }
     })
   }
 
@@ -476,12 +704,15 @@ export class Mods {
 
   private async lookAtOpen(gameId: string): Promise<void> {
     const look = await this.judge(gameId)
-    const { found, workshop } = await this.findIn(gameId, look.root)
-    const changed = look.root ? await this.changedIn(gameId, look.root) : new Map<string, number>()
+    const { found: entries, workshop } = await this.findIn(gameId, look)
+    const found = entries.map(({ mod }) => mod)
+    const changed: Changed = look.root ? await this.changedIn(gameId, look.root) : new Map()
+    const version = look.root && this.saved[gameId]?.mods.some(({ learned }) => learned?.made || learned?.broken) ? await versionOfGame(look.root, this.game(gameId)?.title ?? '') : undefined
+    const plugins = look.root ? await hasPlugins(look.root, this.options.localAppData) : false
     const { open } = this
     if (open?.gameId !== gameId) return
-    this.note(gameId, look, found.length, workshop.length)
-    this.open = { gameId, looking: false, found: [...workshop, ...found], changed, ...(look.root && { folder: look.root }), ...(look.block && { block: look.block }), ...(look.manager && { manager: look.manager }), ...(open.stuck && { stuck: open.stuck }) }
+    this.note(gameId, look, found.length, workshop.length, changed)
+    this.open = { gameId, looking: false, found: [...workshop, ...found], changed, ...(look.root && { folder: look.root }), ...(look.block && { block: look.block }), ...(look.manager && { manager: look.manager }), ...(open.stuck && { stuck: open.stuck }), ...(version && { version }), ...(plugins && { plugins }) }
     this.options.onChange()
     if (workshop.length > 0 && (await this.options.workshop.learnNames(workshop.flatMap(({ item }) => item ?? [])))) {
       const named = await this.workshopOf(gameId)
@@ -497,16 +728,20 @@ export class Mods {
     return this.options.workshop.items(game.storeGameId, libraries ?? (await this.options.workshop.libraries()))
   }
 
-  private async findIn(gameId: string, root: string | undefined, libraries?: string[]): Promise<{ found: FoundMod[]; workshop: FoundMod[] }> {
+  private async findIn(gameId: string, { root, manager }: Look & { root?: string }, libraries?: string[]): Promise<{ found: FoundEntry[]; workshop: FoundMod[] }> {
     const workshop = await this.workshopOf(gameId, libraries)
     if (!root) return { found: [], workshop }
-    const placed = [...(this.saved[gameId]?.placed ?? [])].map(({ path }) => keyOf(path))
-    const ours = (path: string): boolean => placed.some((one) => one === keyOf(path) || one.startsWith(`${keyOf(path)}\\`))
-    return { found: await findMods(root, await readFolders(root), ours), workshop }
+    // Each file, and every folder that has one.
+    const placed = new Set((this.saved[gameId]?.placed ?? []).flatMap(({ path }) => [path, ...foldersOf(path)]).map(keyOf))
+    const found = await findMods(root, await readFolders(root), (path) => placed.has(keyOf(path)), manager)
+    const kept = new Set((this.saved[gameId]?.mods ?? []).filter(({ foreign, on }) => foreign && !on).map(({ into, file }) => keyOf(win32.join(into, file))))
+    const isLeft = async ({ paths, isFolder }: FoundEntry): Promise<boolean> => isFolder && kept.has(keyOf(paths[0]!)) && !(await readdir(win32.join(root, paths[0]!), { recursive: true, withFileTypes: true }).catch(() => [])).some((entry) => !entry.isDirectory())
+    const left = await Promise.all(found.map(isLeft))
+    return { found: found.filter((_, i) => !left[i]), workshop }
   }
 
-  private note(gameId: string, { block, manager }: Look, found: number, workshop: number): void {
-    this.seen.set(gameId, { at: this.now(), path: this.game(gameId)?.installPath, found, workshop, ...(block && { block }), ...(manager && { manager }) })
+  private note(gameId: string, { block, manager }: Look, found: number, workshop: number, changed: Changed): void {
+    this.seen.set(gameId, { at: this.now(), path: this.game(gameId)?.installPath, found, workshop, changed: new Set(changed.keys()), ...(block && { block }), ...(manager && { manager }) })
   }
 
   private async lookAtAll(): Promise<void> {
@@ -523,8 +758,8 @@ export class Mods {
         this.tell()
         await this.rest()
         const look = await this.judge(game.id, () => this.rest())
-        const { found, workshop } = await this.findIn(game.id, look.root, libraries)
-        this.note(game.id, look, found.length, workshop.length)
+        const { found, workshop } = await this.findIn(game.id, look, libraries)
+        this.note(game.id, look, found.length, workshop.length, look.root ? await this.changedIn(game.id, look.root) : new Map())
       }
     } catch (error) {
       if (!(error instanceof Stopped)) console.error(`Looking for mods failed: ${describeError(error)}`)
@@ -552,32 +787,59 @@ export class Mods {
   }
 
   /** Files that are not as the app put them there, by mod. Reads only those whose size or time says so. */
-  private async changedIn(gameId: string, root: string): Promise<Map<string, number>> {
-    const changed = new Map<string, number>()
+  private async changedIn(gameId: string, root: string): Promise<Changed> {
+    const changed: Changed = new Map()
     for (const { path, mod, content, mtime } of this.saved[gameId]?.placed ?? []) {
       const info = await lstat(win32.join(root, path)).catch(() => undefined)
       if (info?.size === content.bytes && Math.abs(info.mtimeMs - mtime) < 2) continue
       if (info?.size === content.bytes && (await lookAt(root, path).catch(() => undefined))?.hash === content.hash) continue
-      changed.set(mod, (changed.get(mod) ?? 0) + 1)
+      changed.set(mod, [...(changed.get(mod) ?? []), { path, gone: !info }])
     }
     return changed
+  }
+
+  private derive(game: SavedGame): Derived {
+    const known = this.derived.get(game)
+    if (known) return known
+    const own = ownOf(game)
+    const [shares, unused, needs] = [sharesOf(own), unusedOf(own), needsOf(own)]
+    const wrong = new Set(own.filter(({ id, on }) => on && (unused.has(id) || needs.get(id)!.some(({ state }) => state !== 'on'))).map(({ id }) => id))
+    const derived = { own, shares, unused, needs, wrong }
+    this.derived.set(game, derived)
+    return derived
   }
 
   private openState(): OpenMods | undefined {
     const { open } = this
     if (!open) return undefined
     const saved = this.saved[open.gameId]
-    const shares = sharesOf(saved?.mods ?? [])
-    const own = (saved?.mods ?? []).map(({ id, name, file, addedAt, on, files, into, nexus, before }): OwnMod => ({
-      id, name, file, addedAt: new Date(addedAt).toISOString(), on, into, files: files.length, bytes: files.reduce((sum, { bytes }) => sum + bytes, 0), shares: shares.get(id)!, ...(on && open.changed.get(id) && { changed: open.changed.get(id)! }),
-      ...(nexus && { nexus: { domain: nexus.domain, modId: nexus.modId, fileId: nexus.fileId }, ...(nexus.version && { version: nexus.version }) }), ...(before && { before: { ...(before.nexus?.version && { version: before.nexus.version }) } })
-    }))
-    const now = (saved?.mods ?? []).filter(({ on }) => on).map(({ id }) => id).join()
-    const sets = (saved?.sets ?? []).map(({ id, name, mods }) => ({ id, name, on: mods.filter(({ on }) => on).length, current: mods.filter(({ on }) => on).map((one) => one.id).join() === now }))
-    const { gameId, folder, looking, block, found, manager, stuck } = open
+    const derived = saved && this.derive(saved)
+    const categories = saved?.categories ?? []
+    const own = (derived?.own ?? []).map((mod): OwnMod => {
+      const { id, name, file, addedAt, on, files, into, nexus, before, learned, notes, quiet, skip } = mod
+      const category = categories.find((one) => one.id === mod.category)?.name ?? learned?.category
+      const needs = derived!.needs.get(id)!
+      const made = open.version && learned && olderThan(open.version, learned)
+      const changed = open.changed.get(id)?.length
+      return {
+        id, name, file, addedAt: new Date(addedAt).toISOString(), on, into, files: files.length, bytes: sizeOf(mod), shares: derived!.shares.get(id)!, ...(on && changed && { changed }), ...(derived!.unused.has(id) && { unused: true as const }),
+        ...(nexus && { nexus: { domain: nexus.domain, modId: nexus.modId, fileId: nexus.fileId }, ...(nexus.version && { version: nexus.version }) }), ...(before && { before: { ...(before.nexus?.version && { version: before.nexus.version }) } }),
+        ...(category && { category }), ...(needs.length > 0 && { needs }), ...(made && { older: { made, now: open.version! } }), ...(notes && { noted: true as const }), ...(quiet && { quiet }), ...(skip && { skip })
+      }
+    })
+    const here = new Set(own.map(({ id }) => id))
+    const now = own.filter(({ on }) => on).map(({ id }) => id).join()
+    const sets = (saved?.sets ?? []).map(({ id, name, mods, wants = [] }) => {
+      const on = mods.filter((one) => one.on && here.has(one.id)).map((one) => one.id)
+      return { id, name, on: on.length, current: on.join() === now, mods: on, wants: wants.map(({ name: title, modId, fileId }) => ({ name: title, modId, fileId })) }
+    })
+    const { gameId, folder, looking, block, found, manager, stuck, plugins } = open
+    const kept = (saved?.mods ?? []).filter(({ foreign, on }) => foreign && !on).map((mod): FoundMod => ({ id: mod.id, name: mod.name, from: mod.into, bytes: sizeOf(mod), off: true, kept: true }))
     return {
-      gameId, title: this.game(gameId)?.title ?? saved?.title ?? '', looking, own, found, sets,
-      ...(folder && { folder }), ...(block && { block }), ...(manager && { manager }), ...(saved?.work && { stuck: stuck ?? 'The last change was cut short, and the app has not put everything back yet.' })
+      gameId, title: this.game(gameId)?.title ?? saved?.title ?? '', looking, own, found: [...found, ...kept], sets, categories,
+      keptBytes: (saved?.placed ?? []).reduce((sum, { original }) => sum + (original?.bytes ?? 0), 0) + (saved?.mods ?? []).reduce((sum, { before }) => sum + (before ? sizeOf(before) : 0), 0),
+      ...(folder && { folder }), ...(block && { block }), ...(manager && { manager }), ...(plugins && { plugins }), ...(this.last?.gameId === gameId && { undo: this.last.words }),
+      ...(saved?.work && { stuck: stuck ?? 'The last change was cut short, and the app has not put everything back yet.' })
     }
   }
 
@@ -655,7 +917,7 @@ export class Mods {
   }
 
   /** Makes the game have exactly the files of these mods. Either all of it happens or nothing. */
-  private async converge(gameId: string, root: string, mods: SavedMod[], how: { ifChanged?: IfChanged; repair?: boolean; gone?: boolean } = {}): Promise<{ note?: string }> {
+  private async converge(gameId: string, root: string, mods: SavedMod[], how: { ifChanged?: IfChanged; repair?: boolean; gone?: boolean; /** What it was, for the button that takes it back. */ words?: string } = {}): Promise<{ note?: string }> {
     const saved = this.saved[gameId]!
     const vault = this.vaultOf(saved)
     const next = await this.prepare(saved, root, vault, mods, how)
@@ -678,7 +940,10 @@ export class Mods {
       const folders = await this.tidy(root, [...saved.folders, ...next.folders], next.placed)
       const placed = await Promise.all(next.placed.map(async (one) => ({ ...one, mtime: await lstat(win32.join(root, one.path)).then(({ mtimeMs }) => mtimeMs, () => 0) })))
       const { work: _, ...clean } = this.saved[gameId]!
-      await this.save(gameId, { ...clean, mods, placed, folders })
+      const was = new Map(saved.mods.map((mod) => [mod.id, mod.on]))
+      const at = this.now()
+      await this.save(gameId, { ...clean, mods: mods.map((mod) => (was.has(mod.id) && was.get(mod.id) !== mod.on && !isNew(mod, at) ? logged(mod, at, mod.on ? 'on' : 'off') : mod)), placed, folders })
+      this.last = how.words ? { gameId, words: how.words, mods: saved.mods.map(({ id, on }) => ({ id, on })) } : undefined
     } catch (error) {
       const problem = await this.recover(gameId).then(() => undefined, (again: unknown) => again)
       if (problem) throw new CannotChange(`${wordsOf(error)} Not everything could be put back yet. The app has copies of all files, and tries again when you open this page or start the app.`)
@@ -788,15 +1053,182 @@ export class Mods {
     }
   }
 
-  private async changeSets(gameId: string, saved: SavedGame, change: { do: 'saveSet'; name: string } | { do: 'deleteSet'; id: string }): Promise<Result> {
-    if (change.do === 'deleteSet') await this.save(gameId, { ...saved, sets: saved.sets.filter(({ id }) => id !== change.id) })
-    else {
-      const mods = saved.mods.map(({ id, on }) => ({ id, on }))
-      const same = saved.sets.find(({ name }) => name.toLowerCase() === change.name.toLowerCase())
-      if (!same && saved.sets.length >= MOST_SETS) return fail(`A game can have up to ${MOST_SETS} sets.`)
-      await this.save(gameId, { ...saved, sets: same ? saved.sets.map((set) => (set === same ? { ...set, mods } : set)) : [...saved.sets, { id: newId(), name: change.name, mods }] })
+  /** What the app only notes down. No file of the game changes, so this works while it is open too. */
+  private async changeWords(gameId: string, saved: SavedGame, change: WordChange): Promise<ModAnswer> {
+    const put = async (patch: Partial<SavedGame>, note?: string): Promise<ModAnswer> => {
+      await this.save(gameId, { ...saved, ...patch })
+      return { ok: true, ...(note && { note }) }
     }
-    return { ok: true }
+    const mod = (id: string, edit: (mod: SavedMod) => SavedMod): Promise<ModAnswer> => {
+      if (!saved.mods.some((one) => one.id === id)) throw lost()
+      return put({ mods: saved.mods.map((one) => (one.id === id ? edit(one) : one)) })
+    }
+    const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
+    const { sets, categories = [] } = saved
+    const setOf = (id: string): SavedGame['sets'][number] => {
+      const set = sets.find((one) => one.id === id)
+      if (!set) throw lost()
+      return set
+    }
+    const tooMany = `A game can have up to ${MOST_SETS} sets.`
+    switch (change.do) {
+      case 'deleteSet':
+        return put({ sets: sets.filter(({ id }) => id !== change.id) })
+      case 'saveSet': {
+        const mods = ownOf(saved).map(({ id, on }) => ({ id, on }))
+        const known = sets.find(({ name }) => same(name, change.name))
+        if (!known && sets.length >= MOST_SETS) return fail(tooMany)
+        return put({ sets: known ? sets.map((set) => (set === known ? { id: set.id, name: set.name, mods } : set)) : [...sets, { id: newId(), name: change.name, mods }] })
+      }
+      case 'renameSet':
+      case 'copySet': {
+        const set = setOf(change.id)
+        if (sets.some((one) => one !== (change.do === 'renameSet' ? set : undefined) && same(one.name, change.name))) return fail('Another set has this name already.')
+        if (change.do === 'renameSet') return put({ sets: sets.map((one) => (one === set ? { ...one, name: change.name } : one)) })
+        return sets.length >= MOST_SETS ? fail(tooMany) : put({ sets: [...sets, { ...set, id: newId(), name: change.name }] })
+      }
+      case 'inSet': {
+        const set = setOf(change.id)
+        const ids = new Set(change.ids)
+        const known = new Set(set.mods.map(({ id }) => id))
+        // New ones come after those that the set has, as in the list.
+        const more = ownOf(saved).filter(({ id }) => ids.has(id) && !known.has(id)).map(({ id }) => ({ id, on: change.on }))
+        return put({ sets: sets.map((one) => (one === set ? { ...set, mods: [...set.mods.map((mod) => (ids.has(mod.id) ? { ...mod, on: change.on } : mod)), ...(change.on ? more : [])] } : one)) }, `${modsText(ids.size)} ${ids.size === 1 ? 'is' : 'are'} ${change.on ? 'in' : 'no longer in'} ${set.name}.`)
+      }
+      case 'importSet': {
+        const { imported } = this
+        if (imported?.token !== change.token || imported.gameId !== gameId) throw lost()
+        if (sets.some(({ name }) => same(name, change.name))) return fail('Another set has this name already.')
+        if (sets.length >= MOST_SETS) return fail(tooMany)
+        this.imported = undefined
+        const set = toSaved(newId(), change.name, compareSet(imported.file, ownOf(saved), saved.title))
+        return put({ sets: [...sets, set] }, set.wants ? `${change.name} is in your sets. ${set.wants.length === 1 ? 'The mod' : `The ${set.wants.length} mods`} that you do not have yet will take ${set.wants.length === 1 ? 'its place' : 'their places'} in it when you add ${set.wants.length === 1 ? 'it' : 'them'}.` : `${change.name} is in your sets.`)
+      }
+      case 'category': {
+        const ids = new Set(change.ids)
+        const { name } = change
+        const known = name === undefined ? undefined : categories.find((one) => same(one.name, name))
+        if (name !== undefined && !known && categories.length >= MOST_CATEGORIES) return fail(`A game can have up to ${MOST_CATEGORIES} categories of your own.`)
+        const category = name === undefined ? undefined : known ?? { id: newId(), name, colour: colourFor(name) }
+        return put({
+          ...(category && !known && { categories: [...categories, category] }),
+          mods: saved.mods.map((one) => { if (!ids.has(one.id)) return one; const { category: _, ...rest } = one; return { ...rest, ...(category && { category: category.id }) } })
+        })
+      }
+      case 'editCategory': {
+        if (categories.some(({ id, name }) => id !== change.id && same(name, change.name))) return fail('Another category has this name already.')
+        const { name, colour } = change
+        if (change.id === undefined) return categories.length >= MOST_CATEGORIES ? fail(`A game can have up to ${MOST_CATEGORIES} categories of your own.`) : put({ categories: [...categories, { id: newId(), name, colour }] })
+        if (!categories.some(({ id }) => id === change.id)) throw lost()
+        return put({ categories: categories.map((one) => (one.id === change.id ? { id: one.id, name, colour } : one)) })
+      }
+      case 'deleteCategory':
+        return put({ categories: categories.filter(({ id }) => id !== change.id), mods: saved.mods.map((one) => { if (one.category !== change.id) return one; const { category: _, ...rest } = one; return rest }) })
+      case 'notes':
+        return mod(change.id, ({ notes: _, ...rest }) => ({ ...rest, ...(change.text && { notes: change.text }) }))
+      case 'skip':
+        return mod(change.id, ({ skip: _, ...rest }) => ({ ...rest, ...(change.fileId && { skip: change.fileId }) }))
+      case 'quiet': {
+        const ids = new Set(change.ids)
+        return put({ mods: saved.mods.map((one) => { if (!ids.has(one.id)) return one; const { quiet: _, ...rest } = one; return { ...rest, ...(change.on && { quiet: true as const }) } }) })
+      }
+    }
+  }
+
+  // Mods that something else put there
+
+  /** Takes them out and puts them back in the same way as own ones. Nothing changes in the game before the app has a copy of every file. */
+  private async changeFound(gameId: string, id: string, how: 'off' | 'on' | 'delete' | 'takeOver'): Promise<ModAnswer> {
+    const known = this.saved[gameId]?.mods.find((mod) => mod.id === id && mod.foreign)
+    // What cannot come back does not go out, so this needs all that adding needs.
+    const { game, root } = await this.ready(gameId, true)
+    if (known) return this.changeKept(gameId, root, known, how)
+    if (how === 'on') throw lost()
+    const look = await this.judge(gameId)
+    const entry = (await this.findIn(gameId, look)).found.find(({ mod }) => mod.id === id)
+    if (!entry) throw lost()
+    const list = await filesOf(root, entry)
+    const total = list.reduce((sum, { info }) => sum + info.size, 0)
+    await this.needSpace(this.options.folder, total)
+    const before = this.saved[gameId]
+    const saved = this.savedOf(game, root)
+    const vault = this.vaultOf(saved)
+    const { mod, placed, folders } = await copyFound(root, vault, entry, list, newId(), this.now(), (done) => {
+      this.work = { gameId, done, total: list.length }
+      this.tell()
+    })
+    const undo = async (): Promise<void> => {
+      if (this.saved[gameId]?.work) return
+      await this.save(gameId, before)
+      await rm(win32.join(vault, mod.folder), { recursive: true, force: true }).catch(() => undefined)
+    }
+    const taken: SavedGame = { ...saved, placed: [...saved.placed, ...placed], folders: [...saved.folders, ...folders] }
+    if (how === 'takeOver') {
+      await this.save(gameId, { ...taken, mods: [...saved.mods, logged(mod, this.now(), 'takenOver')] })
+      return { ok: true, note: `${mod.name} is now one of your mods. No file in the game has changed.` }
+    }
+    // It wins over nothing, so own mods come after it.
+    await this.save(gameId, { ...taken, mods: [{ ...mod, foreign: true }, ...saved.mods] })
+    try {
+      const { mods } = this.saved[gameId]!
+      await this.converge(gameId, root, how === 'delete' ? mods.filter((one) => one.id !== mod.id) : mods.map((one) => (one.id === mod.id ? { ...one, on: false } : one)))
+    } catch (error) {
+      await undo()
+      if (error instanceof Ask) throw new CannotChange('Something is changing the files of this mod right now. Try again.')
+      throw error
+    }
+    if (how === 'off') return { ok: true, note: `${mod.name} is off. The app keeps its files until you turn it on again.` }
+    return this.binKept(vault, mod)
+  }
+
+  /** One whose files the app has now. */
+  private async changeKept(gameId: string, root: string, mod: SavedMod, how: 'off' | 'on' | 'delete' | 'takeOver'): Promise<ModAnswer> {
+    const saved = this.saved[gameId]!
+    const vault = this.vaultOf(saved)
+    const others = saved.mods.filter((one) => one !== mod)
+    if (how === 'takeOver') {
+      const { foreign: _, ...rest } = mod
+      await this.save(gameId, { ...saved, mods: [...others, logged(rest, this.now(), 'takenOver')] })
+      return { ok: true, note: `${mod.name} is now one of your mods, and is off.` }
+    }
+    if (how === 'delete') {
+      await this.converge(gameId, root, others)
+      return this.binKept(vault, mod)
+    }
+    if (how === 'off') {
+      if (mod.on) await this.converge(gameId, root, saved.mods.map((one) => (one === mod ? { ...mod, on: false } : one)))
+      return { ok: true, note: `${mod.name} is off.` }
+    }
+    const taken = winners(others)
+    const winner = mod.files.map(({ path }) => taken.get(keyOf(path))).find(Boolean)
+    if (winner) throw new CannotChange(`${others.find(({ id }) => id === winner.mod)!.name} has some of the same files and is on. Turn it off first, or take this mod over, so that you can choose which one wins.`)
+    for (const { path } of mod.files) {
+      await checkWay(root, path)
+      if (await lstat(win32.join(root, path)).then(() => true, () => false)) throw new CannotChange(`“${path}” is in the game again, so this mod was put there once more. Delete the copy that is off here.`)
+    }
+    await this.converge(gameId, root, saved.mods.map((one) => (one === mod ? { ...mod, on: true } : one)))
+    // Its files are back where they were, and the app has nothing more to do with them.
+    const now = this.saved[gameId]!
+    const mine = new Set(now.placed.filter((one) => one.mod !== mod.id).flatMap(({ path }) => foldersOf(path)).map(keyOf))
+    await this.save(gameId, { ...now, mods: now.mods.filter(({ id }) => id !== mod.id), placed: now.placed.filter((one) => one.mod !== mod.id), folders: now.folders.filter((folder) => mine.has(keyOf(folder))) })
+    await rm(win32.join(vault, mod.folder), { recursive: true, force: true }).catch(() => undefined)
+    return { ok: true, note: `${mod.name} is on again.` }
+  }
+
+  private async binKept(vault: string, mod: SavedMod): Promise<ModAnswer> {
+    const isBinned = await this.options.bin(win32.join(vault, mod.folder)).then(() => true, () => false)
+    return { ok: true, note: `${mod.name} is out of the game. ${isBinned ? 'Its files are in the Recycle Bin.' : 'Its files could not go to the Recycle Bin, so they are still in the app’s folder, under Kept files.'}` }
+  }
+
+  private async removeEmpties(gameId: string): Promise<ModAnswer> {
+    const { root } = await this.ready(gameId, true)
+    if ((await this.judge(gameId)).manager) throw new CannotChange('Another mod manager looks after the folders of this game.')
+    const places = modFolders(await readFolders(root))
+    const empty = await emptyIn(root, places)
+    // Windows removes a folder in this way only while there is nothing in it.
+    await removeEmpty(root, empty)
+    const left = (await emptyIn(root, places)).length
+    return { ok: true, note: left === 0 ? 'The empty folders are gone.' : `${empty.length - left} of ${empty.length} empty folders are gone. Windows did not let the app remove the rest.` }
   }
 
   /** The game is gone, and so are its files. Its mods and the kept files go to the Recycle Bin. */
@@ -914,7 +1346,19 @@ export class Mods {
   }
 }
 
-const countOn = (game: SavedGame | undefined): number => game?.mods.filter(({ on }) => on).length ?? 0
+/** Those that the user added, without the ones that the app only keeps for somebody else. */
+const ownOf = (game: SavedGame | undefined): SavedMod[] => game?.mods.filter(({ foreign }) => !foreign) ?? []
+const countOn = (game: SavedGame | undefined): number => ownOf(game).filter(({ on }) => on).length
+const sizeOf = ({ files }: SavedVersion): number => files.reduce((sum, { bytes }) => sum + bytes, 0)
+/** Adding turns a mod on right away, which is no news of its own. */
+const isNew = ({ log }: SavedMod, at: number): boolean => log?.at(-1)?.what === 'added' && at - log.at(-1)!.at < 60_000
+const lost = (): CannotChange => new CannotChange('This list is not up to date. Try again.')
+const MOST_IN_TREE = 10_000
+/** Always the same for a name, so that a new category has one at once. */
+const colourFor = (name: string): CategoryColour => CATEGORY_COLOURS[1 + (parseInt(idOf(name).slice(0, 6), 16) % (CATEGORY_COLOURS.length - 1))]!
+
+type FileChange = Extract<ModChange, { do: 'order' | 'win' | 'useSet' | 'allOff' | 'undo' | 'goBack' | 'repair' }>
+type WordChange = Exclude<ModChange, FileChange | { do: 'forget' | 'found' | 'tidy' | 'switch' | 'remove' }>
 
 /** Suggests the folder that the mod is in already. */
 function placeAs(suggestion: Suggestion, into: string): void {
@@ -932,38 +1376,46 @@ async function md5Of(path: string): Promise<string> {
 
 const wordsOf = (error: unknown): string => (error instanceof CannotChange ? error.message : `That did not work. ${describeError(error)}`)
 
-/** What the user wants to have, from what there is. */
-function nextMods({ mods, sets }: SavedGame, change: Exclude<ModChange, { do: 'saveSet' | 'deleteSet' | 'forget' }>): SavedMod[] {
-  const lost = new CannotChange('This list is not up to date. Try again.')
+/** What the user wants to have, from what there is. `words`: what it was, for changes that can be taken back. `before`: what was on and in which order. */
+function nextMods(saved: SavedGame, change: FileChange, before: { id: string; on: boolean }[] | undefined, now: number): { mods: SavedMod[]; words?: string; note?: string } {
+  const own = ownOf(saved)
+  const foreign = saved.mods.filter((mod) => mod.foreign)
+  const all = (mods: SavedMod[], words?: string, note?: string) => ({ mods: [...foreign, ...mods], ...(words && { words }), ...(note && { note }) })
+  /** In the order of a list. Those that it does not have stay at the end. */
+  const inOrder = (list: { id: string }[], mods: SavedMod[]): SavedMod[] => {
+    const places = new Map(list.map(({ id }, at) => [id, at]))
+    return mods.toSorted((a, b) => (places.get(a.id) ?? Infinity) - (places.get(b.id) ?? Infinity) || 0)
+  }
   switch (change.do) {
-    case 'switch':
-    case 'remove': {
-      if (!mods.some(({ id }) => id === change.id)) throw lost
-      return change.do === 'remove' ? mods.filter(({ id }) => id !== change.id) : mods.map((mod) => (mod.id === change.id ? { ...mod, on: change.on } : mod))
-    }
     case 'goBack': {
-      if (!mods.some(({ id, before }) => id === change.id && before)) throw lost
-      return mods.map((mod) => {
-        if (mod.id !== change.id || !mod.before) return mod
-        const { id, on, before, ...now } = mod
-        return { ...before, id, on, before: now }
-      })
+      if (!own.some(({ id, before: last }) => id === change.id && last)) throw lost()
+      return all(own.map((mod) => (mod.id === change.id ? logged(withVersion(mod, versionOf(mod.before!)), now, 'wentBack') : mod)))
     }
     case 'order': {
-      const next = change.ids.map((id) => mods.find((mod) => mod.id === id))
-      if (next.length !== mods.length || new Set(change.ids).size !== mods.length || !next.every((mod) => mod !== undefined)) throw lost
-      return next
+      const next = change.ids.map((id) => own.find((mod) => mod.id === id))
+      if (next.length !== own.length || new Set(change.ids).size !== own.length || !next.every((mod) => mod !== undefined)) throw lost()
+      return all(next, 'the new order')
+    }
+    case 'win': {
+      const next = letWin(own, change.winner, change.loser)
+      if (!next) throw lost()
+      const [first, ...rest] = next.also
+      return all(next.mods, 'the new order', first && `Because of that, ${first}${rest.length > 0 ? `, and ${rest.length} more changed` : ''}.`)
     }
     case 'allOff':
-      return mods.map((mod) => ({ ...mod, on: false }))
+      return all(own.map((mod) => ({ ...mod, on: false })), 'all off')
     case 'repair':
-      return mods
+      return all(own)
+    case 'undo': {
+      if (!before) throw new CannotChange('There is nothing to take back any more.')
+      const was = new Map(before.map(({ id, on }) => [id, on]))
+      return all(inOrder(before, own.map((mod) => ({ ...mod, on: was.get(mod.id) ?? mod.on }))), 'Undo')
+    }
     case 'useSet': {
-      const set = sets.find(({ id }) => id === change.id)
-      if (!set) throw lost
-      const at = (id: string): number => set.mods.findIndex((one) => one.id === id)
-      // Mods that came later are off, and stay at the end.
-      return mods.map((mod) => ({ ...mod, on: set.mods[at(mod.id)]?.on ?? false })).sort((a, b) => (at(a.id) < 0 ? Infinity : at(a.id)) - (at(b.id) < 0 ? Infinity : at(b.id)) || 0)
+      const set = saved.sets.find(({ id }) => id === change.id)
+      if (!set) throw lost()
+      const on = new Map(set.mods.map((one) => [one.id, one.on]))
+      return all(inOrder(set.mods, own.map((mod) => ({ ...mod, on: on.get(mod.id) ?? false }))), `the set ${set.name}`)
     }
   }
 }

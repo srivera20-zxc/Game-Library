@@ -11,8 +11,9 @@ import type { GameAnswer, LayoutConfig, OverlayConfig, OverlayLayout, OverlaySta
 import type { SourceCheck, SourceFix } from './sources'
 import type { Extras, InsideResult, PlaceChoice, RestorePlanResult, SavesChange, SavesLink, SavesState } from './saves'
 import type { Picks } from './fomod'
-import type { NexusChange, NexusDetails, NexusGame, NexusLink, NexusMatch, NexusOrigin, NexusPage, NexusQuery, NexusState } from './nexus'
-import type { IfChanged, ModAnswer, ModChange, ModLink, ModPickResult, ModPlanResult, ModsState } from './mods'
+import type { CollectionDetails, CollectionQuery, NexusChange, NexusCollections, NexusDetails, NexusGame, NexusLink, NexusMatch, NexusOrigin, NexusPage, NexusQuery, NexusState } from './nexus'
+import type { PluginList, PluginsChange } from './plugins'
+import type { IfChanged, ImportedSet, ModAnswer, ModChange, ModConflict, ModHealth, ModLink, OwnModDetails, ModPickResult, ModPlanResult, ModsState } from './mods'
 import type { StorageState } from './storage'
 import type { CoverEffect } from './covers'
 import type { Accent, ThemeChoice } from './themes'
@@ -483,6 +484,20 @@ export interface LibraryApi extends AutomationsApi {
   /** Does nothing and gives the names if something else has changed files and `ifChanged` does not say what to do. */
   changeMods(gameId: string, change: ModChange, ifChanged?: IfChanged): Promise<ModAnswer>
   openModLink(gameId: string, link: ModLink): Promise<Result>
+  /** Notes, history and files of a mod in the app. */
+  readOwnMod(gameId: string, id: string): Promise<Found<OwnModDetails>>
+  readModConflicts(gameId: string): Promise<Found<ModConflict[]>>
+  /** Looks for what is wrong, and changes nothing. */
+  checkModHealth(gameId: string): Promise<Found<ModHealth>>
+  /** The plugins of a game from Bethesda, in the order that it loads them. */
+  readPlugins(gameId: string): Promise<Found<PluginList>>
+  changePlugins(gameId: string, change: PluginsChange): Promise<ModAnswer>
+  /** Saves a set as a file where the user wants it. Without one, the mods as they are now. */
+  exportModSet(gameId: string, set?: string): Promise<ModAnswer>
+  /** Reads a file with a set and says what of it is here. Null if the user chose none. */
+  importModSet(gameId: string): Promise<Found<ImportedSet | null>>
+  findNexusCollections(gameId: string, query: CollectionQuery): Promise<Found<NexusCollections>>
+  readNexusCollection(gameId: string, slug: string): Promise<Found<CollectionDetails>>
   /** Answers the questions of the installer in the chosen archive. */
   answerMod(token: string, picks: Picks): Promise<ModPickResult>
   /** A picture from that installer, as a data address. */
@@ -502,7 +517,7 @@ export interface LibraryApi extends AutomationsApi {
   retryNexus(id: string): Promise<Result>
   /** Says what is in a file that was loaded. `choose`: the user has the file already and says where it is. */
   pickNexus(id: string, choose: boolean): Promise<ModPickResult>
-  /** Without `now`, only when the last time was a day ago. What it finds arrives in the snapshot. */
+  /** Without `now`, only as often as the user wants. What it finds arrives in the snapshot. */
   checkNexusUpdates(gameId: string, now: boolean): Promise<ModAnswer>
   /** Where a mod in the app could come from. */
   findNexusOrigins(gameId: string, id: string): Promise<Found<NexusOrigin[]>>
