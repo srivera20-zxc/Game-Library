@@ -5,13 +5,18 @@ import type { Game } from './types'
 
 /** Where a deal, a giveaway or a mention leads. The main process builds the address itself. */
 export type DealLink =
-  /** CheapShark sends the user on to the store. Its rules ask for that. */
-  | { to: 'deal'; id: string }
+  /** CheapShark sends the user on to the store. Its rules ask for that. `appId`: Steam's number, for a deal on Steam. With Steam on this PC, the game opens there instead. */
+  | { to: 'deal'; id: string; appId?: string }
+  /** What CheapShark knows about the game of this deal. */
+  | { to: 'game'; id: string }
   | { to: 'giveaway'; page: string }
+  /** In the Steam app when it is on this PC. */
   | { to: 'steam'; appId: string }
+  /** The page of a game on IsThereAnyDeal, or a search for its title. */
+  | { to: 'history'; title: string; appId?: string }
   | { to: (typeof FIXED_PAGES)[number] }
 
-export const FIXED_PAGES = ['cheapshark', 'gamerpower', 'gamepass', 'rates', 'itad', 'itadKeys'] as const
+export const FIXED_PAGES = ['cheapshark', 'gamerpower', 'gamepass', 'rates'] as const
 
 /** What the user chose in the settings of the Deals tab. */
 export interface DealSettings {
@@ -19,16 +24,13 @@ export interface DealSettings {
   market?: string
   /** Prices in US dollars are also worked out in this currency. Missing: they stay as the stores give them. */
   currency?: string
-  /** Keep the prices that the app comes across, for the price history. Missing means yes. */
-  keepPrices?: false
 }
 
 export function parseDealSettings(value: unknown): DealSettings {
-  const { market, currency, keepPrices } = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
+  const { market, currency } = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
   return {
     ...(typeof market === 'string' && /^[A-Z]{2}$/.test(market) && { market }),
-    ...(typeof currency === 'string' && CURRENCIES.includes(currency) && { currency }),
-    ...(keepPrices === false && { keepPrices })
+    ...(typeof currency === 'string' && CURRENCIES.includes(currency) && { currency })
   }
 }
 
@@ -47,10 +49,6 @@ export interface DealsState {
   rates?: Rates
   /** Why there are none. */
   ratesProblem?: string
-  /** Whether there is a key for IsThereAnyDeal. The key itself never leaves the main process. */
-  priceKey?: 'none' | 'connected' | 'expired'
-  /** How many games have prices that the app saw itself. */
-  seenGames?: number
 }
 
 export interface Shop {
@@ -113,6 +111,8 @@ export type Candidate = Deal & Pick<Game, 'genres' | 'modes' | 'vr' | 'indie' | 
 export interface FoundGame extends PricedGame {
   /** Lowest price now, in US cents. */
   cents: number
+  /** The deal with that price. The search does not say at which store. */
+  dealId?: string
 }
 
 export interface FoundGames {

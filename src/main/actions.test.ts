@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Game, GameAction } from '../shared/types'
-import { buildTarget, runAction, type ActionSystem } from './actions'
+import { buildTarget, openInStoreApp, runAction, type ActionSystem } from './actions'
 import { HdrController, NOTES } from './hdr/controller'
 import type { Helper } from './hdr/helper'
 
@@ -116,6 +116,18 @@ describe('running an action', () => {
     expect(await runAction(steam, 'openStorePage', system)).toEqual({ ok: true })
     expect(await runAction(epic, 'openStorePage', system)).toEqual({ ok: true })
     expect(opened).toEqual(['https://store.steampowered.com/app/570', 'https://store.epicgames.com/p/ratchet'])
+  })
+
+  it('opens a page in the app of its store, or leaves it to the caller', async () => {
+    const { system, opened } = fakeSystem()
+    expect(await openInStoreApp(steam, system)).toBe(true)
+    expect(opened).toEqual(['steam://store/570'])
+    const others = [[steam, { isLauncherInstalled: async () => false }], [steam, { isLauncherInstalled: async () => Promise.reject(new Error('no')) }], [steam, { openUri: async () => Promise.reject(new Error('no')) }], [xbox, {}], [epic, {}], [{ ...steam, storeGameId: '1/../2' }, {}]] as const
+    for (const [game, patch] of others) {
+      const { system, opened } = fakeSystem(patch)
+      expect(await openInStoreApp(game, system)).toBe(false)
+      expect(opened).toEqual([])
+    }
   })
 
   it("searches the website when Epic's launcher does not know the page", async () => {

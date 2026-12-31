@@ -74,10 +74,7 @@ Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm st
 | `wishlist.json` | Your wishlist, the prices you would pay, the last prices seen, and the games that you do not want recommended |
 | `overlay-games.json` | Games that may not show the overlay, and what was changed for them |
 | `sign-in-steam.bin` | Your Steam key, encrypted for your Windows account |
-| `sign-in-itad.bin` | Your key for the price history of IsThereAnyDeal, encrypted the same way |
-| `price-history.json` | Prices that the app saw, for games on your wishlist and games whose prices you opened |
 | `sign-in-nexus.bin` | Your key for Nexus Mods and whether the account has Premium, encrypted the same way |
-| `price-charts.json` | Answers of IsThereAnyDeal about games whose prices you opened |
 | `sign-in-gog.bin`, `sign-in-ubisoft.bin`, `sign-in-ea.bin`, `sign-in-battlenet.bin` | Your sign-in at that store, if you connected it, encrypted the same way |
 | `library-*.json`, `gamepass-catalogue.json`, `steam-lookups.json`, `steam-lengths.json`, `xbox-sizes.json` | Copies of the last sync |
 | `deals.json` | Answers about prices from the last week, with what you searched for |
@@ -167,13 +164,12 @@ No store says how long a game takes, so the app works it out from what players r
 
 ### Deals, free games and prices
 
-The **Deals** tab shows what is on sale, games that are free for now, the price of a game in each store, and a wishlist. The app asks these services without an account, and without a key except for the full price history. None of them gets your library, your name or an account, except for the Steam wishlist below. Each sees your internet address, as with any request.
+The **Deals** tab shows what is on sale, games that are free for now, the price of a game in each store, and a wishlist. The app asks these services without an account and without a key. None of them gets your library, your name or an account, except for the Steam wishlist below. Each sees your internet address, as with any request.
 
 | Service | What it is for | What it gets |
 | --- | --- | --- |
 | `www.cheapshark.com` ([CheapShark](https://www.cheapshark.com/)) | Deals, prices in each store, the lowest price ever | What you type in the search box, the filters, and its numbers of the games that you look at or that are on your wishlist |
 | `www.gamerpower.com` ([GamerPower](https://www.gamerpower.com/)) | Free games | Nothing but the question |
-| `api.isthereanydeal.com` ([IsThereAnyDeal](https://isthereanydeal.com/)) | The price history of a game, only with your own key | Your key, the name or Steam number of the game that you open, and your two-letter region |
 | `api.nexusmods.com` ([Nexus Mods](https://www.nexusmods.com/)) | Games, mods, files, newer versions and links for downloads, when you use **Nexus Mods** in the Mods tab | The names of the games you open there, what you search for, the numbers of mods and files, and checksums of archives. Your key goes along only for what needs it: checking the key, trending mods, changes, and links for downloads |
 | `*.nexusmods.com` and the servers that Nexus Mods names | Pictures of mods, and the files you download | Which picture or file, never your key |
 | `www.ecb.europa.eu` (European Central Bank) | Exchange rates, only if you chose another currency | Nothing but the question |
@@ -181,11 +177,9 @@ The **Deals** tab shows what is on sale, games that are free for now, the price 
 
 - **Region.** Under **Settings** in the Deals tab, you choose the region for prices. Until then it is the one for Game Pass. Only Steam gives a real price for it. CheapShark knows only what stores ask in the US, in US dollars.
 - **Currency.** Choose another one there, and amounts in US dollars show in it with ≈, because they are worked out and not what the store asks. The price in dollars stays next to it. The rates are the euro foreign exchange reference rates of the [European Central Bank](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html), which are free without a key and have to name the bank as their source. They are new on working days, and the app keeps them for 12 hours. Without another currency, the bank is not asked.
-- **Open** goes through CheapShark or GamerPower to the store, in your browser. CheapShark asks apps to link that way. The app adds nothing of its own to a link and earns nothing. It opens only addresses that it builds itself, for these two sites and Steam.
+- **Open** on a deal at Steam shows the game in the Steam app, if Steam is on this PC. The other stores open in your browser: CheapShark does not say which number a game has there, so the app cannot name a page to their launchers. That way goes through CheapShark or GamerPower to the store. CheapShark asks for links of that kind as the only condition for its prices, so it gets nothing from a visit in the Steam app. **On CheapShark**, next to each deal, opens the page of the game there. The app adds nothing of its own to a link and earns nothing. It opens only addresses that it builds itself, for these two sites, IsThereAnyDeal and Steam.
 - **For you** recommends games that are on sale. The app asks CheapShark for up to three pages each of the best and the most popular deals, which are the same for everybody, and Steam for the genres of those games. Which of them fit you is worked out on this PC, from the genres, ways to play, hours, last played dates, favourites, finished and hidden games in your library, and your wishlist. None of that is sent. **Not interested** takes a game out for good, and you can undo it there or under **Settings** in the Deals tab.
-- **Price history.** The prices of a game have a chart, with the lowest price, the average of a year and how today compares. There are two sources, and the chart says which one it shows:
-  - **What the app saw itself.** It keeps the prices that it asks for anyway, for the games on your wishlist and the ones that you open, for up to 400 games. It asks for nothing extra. You can turn this off or delete them under **Settings** in the Deals tab.
-  - **[IsThereAnyDeal](https://isthereanydeal.com/)**, only if you add your own free key there. Sign in, register an app on [their page](https://isthereanydeal.com/apps/my/) and copy the API key. In December 2026, IsThereAnyDeal gives out no new keys, and [expects to start again in early 2027](https://docs.isthereanydeal.com/). Its prices are for your region and are shown as they come, never converted. When you open the prices of a game, it gets your key, that game's name or number on Steam, and your region. The app keeps the answer for 12 hours. Game Library has no connection to IsThereAnyDeal.
+- **Price history on IsThereAnyDeal**, in the prices of a game, opens the page of that game on [IsThereAnyDeal](https://isthereanydeal.com/) in your browser, with what each store asked over the years. For a game without a number on Steam, it opens a search for the title there. The app itself asks that site for nothing, and has no connection to it.
 - **Compare prices** forgives typing errors, missing words, another order and short forms such as gta 5. The app puts the name right with a list of well-known games in the app, the Game Pass catalogue, your wishlist and games it has shown prices for, never with your library. If the name as typed finds nothing good, it asks CheapShark up to two more times, with the corrected name and with one word of it.
 - **Hide games I have** compares titles and Steam numbers on this PC. Your library is not sent.
 - **Wishlist.** It stays on this PC. The app looks at its prices when you open it, and twice a day while the app runs. **Set my price** marks a game once it costs that or less, and the tab counts the games that are on sale or at your price.
@@ -209,6 +203,8 @@ These can change or stop without notice. If a sync fails, the app keeps the last
 ## Storage
 
 The **Storage** tab shows each drive that holds games: how full it is, and how much the games of each store take. A drive counts as nearly full with less than 10% and less than 100 GB free. Below are all installed games, by size, drive, store or last played.
+
+Click a drive to go into it. The list, the total, the share of each store and **Make room** are then only of that drive. Click it again, or press Escape or B on a controller, to see all drives.
 
 Steam, Epic, EA and Xbox games have a size already. The app measures the folders of the others itself, one at a time, only while no game is open, and keeps the result for a week. **Stop** ends it.
 
@@ -474,6 +470,16 @@ Closing the window leaves the app running in the tray, the icons near the clock.
 ## DLSS 5 Manager
 
 When [DLSS 5 Manager](https://github.com/NODIX-TECH/DLSS-5-MANAGER) is on this PC, a button at the bottom of the sidebar opens it, or brings its window to the front. It is a separate app by another developer with its own updates. Game Library does not read or change its files.
+
+## Sidebar
+
+Game Pass, Collections and Put away in the sidebar fold with one click on their heading. A closed section still shows the view that you are in.
+
+## Tabs
+
+Drag a tab at the top to move it. The app keeps your order. Without a mouse, right-click a tab (or press Menu on a controller) and choose **Move left**, **Move right** or **Usual order**. Settings stays at the right. A tab that comes with a later version goes next to the tab that it usually follows.
+
+Ctrl+1, Ctrl+2 and so on open the tab in that place, in your order. Settings is the last one. The digits of the number pad work too. LB and RB on a controller follow the same order.
 
 ## Cover size
 

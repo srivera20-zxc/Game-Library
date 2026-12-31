@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { StorageState } from '../../../shared/storage'
 import type { Game, LibraryApi, LibrarySnapshot, StoreId, SyncedStore } from '../../../shared/types'
 import { formatLastPlayed, formatSize, gameCount, STORE_IDS, storeLabel, STORES } from '../format'
-import { driveUses, findRows, firstSort, formatSpace, moveHelp, NO_SIZE, sortRows, storedRows, type DriveUse, type Row, type RowSort, type SortBy } from '../storage'
+import { driveUses, findRows, firstSort, formatPart, formatSpace, moveHelp, NO_SIZE, sortRows, storedRows, storeShares, type DriveUse, type Row, type RowSort, type SortBy } from '../storage'
 import type { Run } from '../useLibrary'
 import { Cover } from './Cover'
 import { Dialog } from './Dialog'
@@ -37,7 +37,7 @@ export function Storage({ api, snapshot, now, pending, run, ...own }: Props) {
   const { games, userData, storage } = snapshot
   const [tab, setTab] = useState<Tab>('drives')
   const [search, setSearch] = useState('')
-  const [letter, setLetter] = useState<string>()
+  const [picked, setLetter] = useState<string>()
   const [moving, setMoving] = useState<Game>()
   const [failed, setFailed] = useState<string>()
   const box = useRef<HTMLInputElement>(null)
@@ -54,11 +54,27 @@ export function Storage({ api, snapshot, now, pending, run, ...own }: Props) {
   }, [installed])
   const rows = useMemo(() => (storage ? storedRows(storage, games) : []), [storage, games])
   const uses = useMemo(() => (storage ? driveUses(storage, rows) : []), [storage, rows])
+  /** The drive that the user is in. Missing: all of them. */
+  const letter = uses.some(({ drive }) => drive.letter === picked) ? picked : undefined
   const actions: GameActions = { ...own, onMove: setMoving }
   const show = (next: Tab) => {
     setTab(next)
     page.current?.scrollTo(0, 0)
   }
+
+  // One step back: to the drive, then to all drives, and only then out of the page.
+  const stepBack = letter && tab === 'room' ? () => show('drives') : letter && tab === 'drives' ? () => setLetter(undefined) : undefined
+  const latestBack = useRef(stepBack)
+  latestBack.current = stepBack
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || !latestBack.current || document.querySelector('dialog[open], [role="menu"]')) return
+      event.preventDefault()
+      latestBack.current()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
 
   return (
     <main ref={page} className="settings deals storage">
@@ -121,8 +137,9 @@ export function DriveBar({ use: { drive: { total }, stores, rest = 0 }, soon = 0
 
 function DriveCard({ use, chosen, onChoose, onRoom }: { use: DriveUse; chosen: boolean; onChoose: () => void; onRoom: () => void }) {
   const { drive: { letter, total, free }, games, stores, rest, unknown, full } = use
+  const pick = chosen ? 'Show all drives' : games > 0 ? `Show ${gameCount(games)}` : 'Show this drive'
   return (
-    <section className="drive" data-chosen={chosen || undefined} aria-label={`Drive ${letter}`}>
+    <section className="drive" data-chosen={chosen || undefined} aria-label={`Drive ${letter}`} title={chosen ? 'Back to all drives' : `Show only drive ${letter}`}>
       <header>
         <Icon name="drive" />
         <h2>{letter}:</h2>
@@ -138,8 +155,9 @@ function DriveCard({ use, chosen, onChoose, onRoom }: { use: DriveUse; chosen: b
       </ul>
       {unknown > 0 && total !== undefined && <p className="muted drive-note">{gameCount(unknown)} without a size {unknown === 1 ? 'is' : 'are'} in Other files.</p>}
       <footer>
-        {games > 0 ? <button type="button" className="button" aria-pressed={chosen} onClick={onChoose}>{chosen ? 'Show all games' : `Show ${gameCount(games)}`}</button> : <span className="muted">No games here</span>}
-        {games > 0 && total !== undefined && <button type="button" className={`button ${full ? 'primary' : ''}`} onClick={onRoom}>Make room</button>}
+        {/* Covers the whole card. */}
+        <button type="button" className="button drive-pick" aria-label={`Drive ${letter}: ${pick}`} aria-current={chosen || undefined} onClick={onChoose}>{pick}</button>
+        {games > 0 && total !== undefined && <button type="button" className={`button ${full ? 'primary' : ''}`} title={`Find games to uninstall on ${letter}:`} onClick={onRoom}>Make room</button>}
       </footer>
     </section>
   )
@@ -159,9 +177,13 @@ interface DrivesProps {
 }
 
 function DrivesAndGames({ rows, uses, userData, now, search, letter, onLetter, onRoom, onClear, actions }: DrivesProps) {
-  const [store, setStore] = useState<StoreId>()
+  const [wanted, setStore] = useState<StoreId>()
   const [sort, setSort] = useState<RowSort>(firstSort('size'))
   const [showHidden, setShowHidden] = useState(false)
+  const here = useMemo(() => storeShares(rows, letter), [rows, letter])
+  const stores = STORE_IDS.filter((id) => rows.some(({ game, stored }) => game.store === id && (!letter || stored.letter === letter)))
+  // Another drive may have nothing from this store.
+  const store = wanted && stores.includes(wanted) ? wanted : undefined
   const found = useMemo(() => sortRows(findRows(rows, { search, ...(letter && { letter }), ...(store && { store }) }), sort), [rows, search, letter, store, sort])
   // The user put these out of sight, so only their number shows.
   const hidden = found.filter(({ game }) => userData[game.id]?.hidden).length
@@ -176,9 +198,11 @@ function DrivesAndGames({ rows, uses, userData, now, search, letter, onLetter, o
   if (rows.length === 0 && uses.length === 0) return <State title="No installed games" text="Install a game, and it shows here with the space it takes." />
   return (
     <>
-      <div className="drives">{uses.map((use) => <DriveCard key={use.drive.letter} use={use} chosen={letter === use.drive.letter} onChoose={() => onLetter(letter === use.drive.letter ? undefined : use.drive.letter)} onRoom={() => onRoom(use.drive.letter)} />)}</div>
+      <div className="drives" data-picked={letter !== undefined || undefined}>{uses.map((use) => <DriveCard key={use.drive.letter} use={use} chosen={letter === use.drive.letter} onChoose={() => onLetter(letter === use.drive.letter ? undefined : use.drive.letter)} onRoom={() => onRoom(use.drive.letter)} />)}</div>
       <div className="deal-bar">
-        <p><strong>{gameCount(shown.length)}</strong> <span className="muted">{formatSpace(total)}</span></p>
+        {letter && <button type="button" className="button" onClick={() => onLetter(undefined)}><Icon name="chevron" className="left" />All drives</button>}
+        <h2>{letter ? `Drive ${letter}:` : 'All drives'}</h2>
+        <p role="status"><strong>{gameCount(shown.length)}</strong> <span className="muted">{formatSpace(total)}</span></p>
         <span className="toolbar-gap" />
         <select aria-label="Drive" data-chosen={letter !== undefined} value={letter ?? ''} onChange={({ target }) => onLetter(target.value || undefined)}>
           <option value="">Every drive</option>
@@ -186,11 +210,16 @@ function DrivesAndGames({ rows, uses, userData, now, search, letter, onLetter, o
         </select>
         <select aria-label="Store" data-chosen={store !== undefined} value={store ?? ''} onChange={({ target }) => setStore((target.value || undefined) as StoreId | undefined)}>
           <option value="">Every store</option>
-          {STORE_IDS.filter((id) => rows.some(({ game }) => game.store === id)).map((id) => <option key={id} value={id}>{STORES[id].name}</option>)}
+          {stores.map((id) => <option key={id} value={id}>{STORES[id].name}</option>)}
         </select>
       </div>
+      {here.length > 0 && (
+        <ul className="legend shares" aria-label={letter ? `Space for games on drive ${letter}, by store` : 'Space for games, by store'}>
+          {here.map(({ store, bytes, part }) => <li key={store}><i data-store={store} />{STORES[store].name}<strong>{formatPart(part)}</strong><span>{formatSpace(bytes)}</span></li>)}
+        </ul>
+      )}
       {shown.length === 0
-        ? <State title="No games found" text={hidden > 0 ? 'Only games that you hid fit this.' : 'No installed game fits this.'}><button type="button" className="button" onClick={() => { setStore(undefined); onClear() }}>Show all games</button></State>
+        ? <State title={letter && !search && !store && hidden === 0 ? `No games on ${letter}:` : 'No games found'} text={hidden > 0 ? 'Only games that you hid fit this.' : 'No installed game fits this.'}><button type="button" className="button" onClick={() => { setStore(undefined); onClear() }}>Show all games</button></State>
         : (
           <table className="space">
             <thead><tr>{head('title', 'Game')}{head('store', 'Store')}{head('drive', 'Drive')}{head('played', 'Last played')}{head('size', 'Size')}<th scope="col"><span className="sr-only">Actions</span></th></tr></thead>

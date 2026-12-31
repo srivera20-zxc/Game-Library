@@ -134,8 +134,9 @@ describe('syncing', () => {
   const openUri = vi.fn(async (_uri: string): Promise<void> => undefined)
   const nothing = async (): Promise<void> => undefined
 
-  const open = (lookup?: AppLibraryOptions['lookup'], hdr?: AppLibraryOptions['hdr'], lengths?: AppLibraryOptions['lengths'], playtime?: AppLibraryOptions['playtime']): Promise<AppLibrary> =>
+  const open = (lookup?: AppLibraryOptions['lookup'], hdr?: AppLibraryOptions['hdr'], lengths?: AppLibraryOptions['lengths'], playtime?: AppLibraryOptions['playtime'], deals?: AppLibraryOptions['deals']): Promise<AppLibrary> =>
     AppLibrary.open({
+      deals,
       hdr,
       playtime,
       lookup,
@@ -192,6 +193,20 @@ describe('syncing', () => {
     const snapshot = await app.getSnapshot()
     expect(snapshot.games).toMatchObject([{ id: 'xbox:1', installed: true }])
     expect(status(snapshot, 'xbox').lastError).toBeUndefined()
+  })
+
+  it('opens a deal on Steam in the Steam app, and in the browser without it', async () => {
+    const openLink = vi.fn(async () => ({ ok: true as const }))
+    const app = await open(undefined, undefined, undefined, undefined, { openLink } as unknown as AppLibraryOptions['deals'])
+    const link = { to: 'deal', id: 'x', appId: '570' } as const
+    expect(await app.openDealLink(link)).toEqual({ ok: true })
+    expect(openUri.mock.calls).toEqual([['steam://store/570']])
+    expect(openLink).not.toHaveBeenCalled()
+    steam.isLauncherInstalled.mockResolvedValue(false)
+    await app.openDealLink(link)
+    await app.openDealLink({ to: 'deal', id: 'y' })
+    expect(openLink.mock.calls).toEqual([[link], [{ to: 'deal', id: 'y' }]])
+    expect(openUri).toHaveBeenCalledOnce()
   })
 
   it('hides a store that is turned off, asks it nothing, and brings it back', async () => {

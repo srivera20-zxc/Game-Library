@@ -51,6 +51,7 @@ import {
 } from './library'
 import { loadPrefs, moveFilters, savePrefs, withFilters, type Prefs } from './prefs'
 import { describeRule, describeRules, freeName, suggestName } from './rules'
+import { parseTabs, placeOfKey, tabsToSave } from './tabs'
 import { useLook } from './useLook'
 import { useLibrary, useRequests, type ToastAction } from './useLibrary'
 
@@ -169,6 +170,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
 
   const patchPrefs = (patch: Partial<Prefs>) => setPrefs((old) => ({ ...old, ...patch }))
   useEffect(() => savePrefs(prefs), [prefs])
+  const tabs = useMemo(() => parseTabs(prefs.tabs), [prefs.tabs])
   const readNews = () => patchPrefs({ seenNews: newsKey(CHANGELOG[0]!) })
   // A new copy has no news, only what comes after it.
   useEffect(() => { if (prefs.seenNews === undefined) readNews() }, [])
@@ -257,7 +259,15 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     const typing = event.target instanceof Element && event.target.matches('input:not([type="checkbox"], [type="range"]), select, textarea')
     const settingsSearch = document.querySelector<HTMLInputElement>('.settings-search')
     const shortcut = event.ctrlKey || event.metaKey ? event.key.toLowerCase() : ''
-    if (shortcut === 'f') {
+    const place = placeOfKey(event)
+    if (place !== undefined) {
+      // The same tabs, in the same order, as for LB and RB.
+      const tab = document.querySelectorAll<HTMLElement>('.tabs [data-view]')[place]
+      if (!tab || document.querySelector('[role="menu"]')) return
+      event.preventDefault()
+      tab.focus()
+      tab.click()
+    } else if (shortcut === 'f') {
       event.preventDefault()
       if (settingsSearch) return settingsSearch.select()
       leave(() => {
@@ -628,6 +638,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     <div className="app" data-page={page}>
       <Tabs
         page={page}
+        order={tabs}
+        onOrder={(order) => patchPrefs({ tabs: tabsToSave(order) })}
         onPage={(next) => leave(() => { setModsOf(undefined); setSavesOf(undefined); setPage(next) })}
         goodWishes={snapshot.wishlist ? goodWishes(snapshot.wishlist, dealMarket(snapshot.settings)) : 0}
         running={games.filter(isOpen)}
@@ -862,7 +874,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
       {dialog?.kind === 'changelog' && <Changelog version={snapshot.version} onClose={closeDialog} />}
       {dialog?.kind === 'update' && snapshot.update && <UpdateDialog update={snapshot.update} version={snapshot.version} playing={(snapshot.running?.length ?? 0) > 0} onUpdate={() => void run('installUpdate', () => api.installUpdate())} onClose={closeDialog} />}
       {dialog?.kind === 'prices' && (
-        <Prices subject={dialog.subject} api={api} connected={snapshot.deals?.priceKey === 'connected'} actions={cards} onClose={closeDialog} gamePass={{
+        <Prices subject={dialog.subject} api={api} actions={cards} onClose={closeDialog} gamePass={{
           find: findInGamePass,
           has: snapshot.settings.hasGamePass === true,
           onHave: () => void run('hasGamePass', () => api.updateSettings({ hasGamePass: true })),

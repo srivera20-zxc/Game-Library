@@ -166,24 +166,6 @@ it('keeps the wishlist with its prices, and asks again only when they are old', 
   expect(await deals.changeWishlist({ target: null, of: 'steam:20' })).toMatchObject({ ok: false })
 })
 
-it('keeps the prices that it sees for wishes and opened games, without asking for more', async () => {
-  const { deals, world } = await setUp({ '/stores': SHOPS, '/games?ids': prices('5.00'), GetItems: { response: { store_items: [onSteam(20, 'Quiet Harbour')] } } })
-  await deals.compare({ gameId: '1', steamAppId: '20' })
-  const asked = world.asked.length
-  const history = async () => { const found = await deals.findHistory(HARBOUR); return found.ok && found.data.seen.map(({ id, points }) => [id, points.map(([, cents]) => cents)]) }
-  expect(await history()).toEqual([['shop:7', [500]], ['steam:SE', [450]]])
-  expect(world.asked).toHaveLength(asked)
-  await deals.changeWishlist({ add: HARBOUR })
-  await deals.refresh(1)
-  world.now += 2 * HOUR
-  world.answers['/games?ids'] = prices('4.00')
-  await deals.refresh(1)
-  expect(await history()).toEqual(expect.arrayContaining([['shop:7', [500, 400]], ['steam:SE', [450]]]))
-  expect(deals.state.seenGames).toBe(1)
-  await deals.clearSeenPrices()
-  expect(await history()).toEqual([])
-})
-
 it('keeps the last prices and says why there are no new ones', async () => {
   const wish: Wish = { id: 'steam:20', title: 'Quiet Harbour', gameId: '1', steamAppId: '20', addedAt: '2026-12-01T00:00:00.000Z' }
   const { deals } = await setUp({ '/stores': SHOPS }, { wishes: [wish], prices: { 'steam:20': { at: START - 5 * HOUR, lowest: 299 } } })

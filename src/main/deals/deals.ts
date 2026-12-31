@@ -2,15 +2,12 @@ import { normalise } from '../../shared/collections'
 import { dealMarket, FIRST_QUERY, findWish, isGameNumber, MOST_WISHES, wishId, type Candidate, type Comparison, type DealLink, type DealPage, type DealQuery, type DealsState, type Found, type FoundGame, type FoundGames, type FreeGame, type GameNumbers, type PricedGame, type Shop, type SteamPrice, type Wish, type WishChange, type Wishlist, type WishPrice } from '../../shared/deals'
 import { correct, GOOD_FIT, rankTitles, spellOut, tellingWord } from '../../shared/find'
 import { KNOWN_TITLES } from '../../shared/known-titles'
-import type { PriceHistory } from '../../shared/price-history'
 import { plainTitle, titleKey } from '../../shared/titles'
 import type { Result, Settings } from '../../shared/types'
 import { detailsOf, mapSteamStoreItems, readTagNames, TAG_LIST, type SteamStoreItem } from '../providers/steam'
 import { asArray, asObject, chunk } from '../providers/system'
 import { dealsOnSteamUrl, dealsUrl, GAMES_AT_ONCE, gamesUrl, groupDeals, PAGE_SIZE, readDeals, readGames, readSearch, readShops, searchUrl, shopNames, SHOPS_URL, type GamePrices, type ShopName } from './cheapshark'
 import { GIVEAWAYS_URL, readGiveaways } from './free-games'
-import { noPrices, see, seenId, type Look, type SeenPrices } from './history'
-import type { PriceSource } from './itad'
 import { linkAddress } from './links'
 import { RATES_URL, readRates } from './rates'
 import { ServiceError, type Answer, type Services } from './service'
@@ -40,9 +37,6 @@ const LOOK_EVERY_MS = 12 * HOUR_MS
 export interface DealsOptions {
   services: Pick<Services, 'get' | 'ask'>
   file: { load(): Promise<SavedWishlist>; save(list: SavedWishlist): Promise<void> }
-  /** Where the prices are kept that the app comes across. */
-  seenFile?: { load(): Promise<SeenPrices>; save(seen: SeenPrices): Promise<void> }
-  source?: Pick<PriceSource, 'open' | 'state' | 'setKey' | 'removeKey' | 'history'>
   settings(): Pick<Settings, 'market' | 'deals'>
   /** Titles from public lists, to put typing errors right. Never the user's own games, because a title from here can go to CheapShark. */
   publicTitles?(): string[]
@@ -75,13 +69,11 @@ export class Deals {
 
   private constructor(
     private readonly options: DealsOptions,
-    private list: SavedWishlist,
-    private seen: SeenPrices
+    private list: SavedWishlist
   ) {}
 
   static async open(options: DealsOptions): Promise<Deals> {
-    const [list, seen] = await Promise.all([options.file.load(), options.seenFile?.load() ?? noPrices(), options.source?.open()])
-    return new Deals(options, list, seen)
+    return new Deals(options, await options.file.load())
   }
 
   /** Looks at the prices of the wishlist twice a day, so that the sidebar can say when one is good. */
@@ -102,7 +94,7 @@ export class Deals {
   }
 
   get state(): DealsState {
-    return { ...this.rates, ...(this.options.source && { priceKey: this.options.source.state }), seenGames: Object.keys(this.seen.games).length }
+    return this.rates
   }
 
   /** After another region, all prices on Steam are old. */
@@ -236,9 +228,7 @@ export class Deals {
 
   /** Every shop that has the game. */
   compare({ gameId, steamAppId }: GameNumbers): Promise<Found<Comparison>> {
-    return this.found(async (heard) => {
-      let at = this.now()
-      const noted = (answer: Answer): Answer => { at = Math.min(at, answer.at); return heard(answer) }
+    return this.found(async (noted) => {
       const shop = shopNames(await this.shops())
       const id = gameId ?? (steamAppId && (await this.gamesFor([{ steamAppId, title: '' }], shop)).get(steamAppId))
       if (!id) throw new ServiceError('CheapShark has no prices for this game.')
@@ -247,48 +237,8 @@ export class Deals {
       const prices = await this.pricesOf(id, shop, noted)
       const known = await early
       const items = prices.steamAppId && !known?.has(prices.steamAppId) ? await this.itemsOf([prices.steamAppId], noted) : (known ?? new Map())
-      const game = this.dressed(prices, items)
-      this.note([{ game, at, offers: prices.offers, ...(game.steam && { steam: game.steam }) }])
-      return game
+      return this.dressed(prices, items)
     })
-  }
-
-  /** What the app saw itself is always there. Without a key, nobody is asked. */
-  findHistory(game: GameNumbers & { title: string }): Promise<Found<PriceHistory>> {
-    return this.found(async () => {
-      const seen = this.seen.games[seenId(game)]?.lines ?? (game.steamAppId ? this.seen.games[seenId({ steamAppId: game.steamAppId })]?.lines : undefined) ?? []
-      try {
-        const { chart, old } = (await this.options.source?.history(game, this.market())) ?? {}
-        return { seen, ...(chart && { itad: chart }), ...(old && { problem: old }) }
-      } catch (error) {
-        return { seen, problem: messageOf(error) }
-      }
-    })
-  }
-
-  async setPriceKey(key: string): Promise<Result> {
-    return this.options.source?.setKey(key) ?? { ok: false, error: 'This is not available here.' }
-  }
-
-  async removePriceKey(): Promise<Result> {
-    return this.options.source?.removeKey() ?? { ok: true }
-  }
-
-  async clearSeenPrices(): Promise<Result> {
-    return this.saveSeen(noPrices())
-  }
-
-  private async saveSeen(seen: SeenPrices): Promise<Result> {
-    this.seen = seen
-    this.options.onChange()
-    return (this.options.seenFile?.save(seen) ?? Promise.resolve()).then((): Result => ({ ok: true }), () => ({ ok: false, error: 'The prices could not be saved.' }))
-  }
-
-  /** Keeps what was asked for anyway. */
-  private note(looks: (Look & { game: GameNumbers; at: number })[]): void {
-    if (this.options.settings().deals?.keepPrices === false || looks.length === 0) return
-    const keep = new Set(this.list.wishes.map(seenId))
-    void this.saveSeen(looks.reduce((seen, { game, at, ...look }) => see(seen, game, look, at, keep), this.seen))
   }
 
   private async pricesOf(gameId: string, shop: ShopName, noted: (answer: Answer) => Answer): Promise<GamePrices> {
@@ -403,24 +353,21 @@ export class Deals {
     this.problem = undefined
     this.options.onChange()
     // Steam and CheapShark each do their part, so that one can fail alone.
-    const looks = new Map<string, Look>(due.map(({ id }) => [id, {}]))
-    await Promise.all([this.refreshSteam(due, looks), this.refreshShops(due, looks)].map((part) => part.catch((error: unknown) => void (this.problem = messageOf(error)))))
+    await Promise.all([this.refreshSteam(due), this.refreshShops(due)].map((part) => part.catch((error: unknown) => void (this.problem = messageOf(error)))))
     this.refreshing--
-    this.note(this.list.wishes.flatMap((wish) => { const look = looks.get(wish.id); return look && (look.offers || look.steam) ? [{ ...look, game: wish, at: this.now() }] : [] }))
     await this.keep()
   }
 
-  private async refreshSteam(due: Wish[], looks: Map<string, Look>): Promise<void> {
+  private async refreshSteam(due: Wish[]): Promise<void> {
     const items = await this.steamItems(due.flatMap(({ steamAppId }) => steamAppId ?? []))
     for (const { id, steamAppId } of due) {
       const steam = steamAppId && this.steamPrice(items.get(steamAppId))
       if (steam) this.price(id, { steam })
-      if (steam) looks.set(id, { ...looks.get(id), steam })
     }
     this.options.onChange()
   }
 
-  private async refreshShops(due: Wish[], looks: Map<string, Look>): Promise<void> {
+  private async refreshShops(due: Wish[]): Promise<void> {
     const shop = shopNames(await this.shops())
     const unknown = due.flatMap(({ gameId, steamAppId, title }) => (gameId === undefined && steamAppId ? [{ steamAppId, title }] : []))
     const found = await this.gamesFor(unknown, shop)
@@ -432,7 +379,6 @@ export class Deals {
       for (const [id, gameId] of part) {
         const { offers, lowest } = games.get(gameId) ?? {}
         const [best] = offers ?? []
-        if (offers) looks.set(id, { ...looks.get(id), offers })
         this.price(id, { at: this.now(), best, lowest: lowest?.cents })
       }
       this.options.onChange()

@@ -23,10 +23,9 @@ import type {
 } from '../shared/types'
 import type { Automations } from './automations/automations'
 import type { AddedGames } from './added/added-games'
-import { runAction, type ActionSystem } from './actions'
+import { openInStoreApp, runAction, type ActionSystem } from './actions'
 import { MARKETS, PRICE_REGIONS } from '../shared/markets'
 import type { AuthStatus, SteamKeyController, StoreAccountController } from './auth-contract'
-import type { PriceHistory } from '../shared/price-history'
 import { dealMarket } from '../shared/deals'
 import type { Candidate, Comparison, DealLink, DealPage, DealQuery, Found, FoundGames, FreeGame, GameNumbers, WishChange } from '../shared/deals'
 import type { Deals } from './deals/deals'
@@ -85,7 +84,7 @@ export interface AppLibraryOptions {
   overlay?: Pick<Overlay, 'state' | 'show' | 'preview' | 'changePreview' | 'close'>
   overlayGames?: Pick<OverlayGames, 'answer'>
   focus?: { readonly problem?: string }
-  deals?: Pick<Deals, 'findCandidates' | 'findHistory' | 'setPriceKey' | 'removePriceKey' | 'clearSeenPrices' | 'state' | 'settingsChanged' | 'wishlist' | 'findDeals' | 'findFreeGames' | 'findGames' | 'compare' | 'openLink' | 'changeWishlist' | 'refresh' | 'importFromSteam' | 'close'>
+  deals?: Pick<Deals, 'findCandidates' | 'state' | 'settingsChanged' | 'wishlist' | 'findDeals' | 'findFreeGames' | 'findGames' | 'compare' | 'openLink' | 'changeWishlist' | 'refresh' | 'importFromSteam' | 'close'>
   storage?: Pick<Storage, 'state' | 'check' | 'measure' | 'findLeftovers' | 'openLeftover' | 'removeLeftovers' | 'close'>
   mods?: Pick<Mods, 'state' | 'check' | 'pick' | 'plan' | 'add' | 'drop' | 'change' | 'openLink' | 'answer' | 'picture' | 'close'>
   nexus?: Pick<Nexus, 'state' | 'setKey' | 'removeKey' | 'change' | 'match' | 'findGames' | 'findMods' | 'details' | 'download' | 'again' | 'pick' | 'added' | 'checkUpdates' | 'origins' | 'openLink' | 'close'>
@@ -340,14 +339,14 @@ export class AppLibrary implements LibraryApi {
       beforePlay: (played) => this.beforePlay(played),
       epicPage: async (namespace) => this.options.providers.find(({ store }) => store === 'epic')?.pageName?.(namespace),
       launcherPath: async (store) => this.options.providers.find((candidate) => candidate.store === store)?.launcherPath?.(),
-      isLauncherInstalled: async (store) => {
-        const provider = this.options.providers.find((candidate) => candidate.store === store)
-        return provider ? provider.isLauncherInstalled() : false
-      }
+      isLauncherInstalled: this.isLauncherInstalled
     })
     if (action === 'play' && result.ok) this.options.automations?.opened(gameId)
     return result
   }
+
+  private readonly isLauncherInstalled: ActionSystem['isLauncherInstalled'] = async (store) =>
+    this.options.providers.find((provider) => provider.store === store)?.isLauncherInstalled() ?? false
 
   async closeGame(gameId: string, force: boolean): Promise<Result> {
     const game = this.games.find(({ id }) => id === gameId)
@@ -433,23 +432,11 @@ export class AppLibrary implements LibraryApi {
     return this.options.deals?.compare(game) ?? NO_DEALS
   }
 
-  async findHistory(game: GameNumbers & { title: string }): Promise<Found<PriceHistory>> {
-    return this.options.deals?.findHistory(game) ?? NO_DEALS
-  }
-
-  async setPriceKey(key: string): Promise<Result> {
-    return this.options.deals?.setPriceKey(key) ?? NO_DEALS
-  }
-
-  async removePriceKey(): Promise<Result> {
-    return this.options.deals?.removePriceKey() ?? NO_DEALS
-  }
-
-  async clearSeenPrices(): Promise<Result> {
-    return this.options.deals?.clearSeenPrices() ?? NO_DEALS
-  }
-
   async openDealLink(link: DealLink): Promise<Result> {
+    if ((link.to === 'deal' || link.to === 'steam') && link.appId) {
+      const game: Game = { id: `steam:${link.appId}`, store: 'steam', storeGameId: link.appId, title: '', access: 'owned', installed: false }
+      if (await openInStoreApp(game, { openUri: this.options.system.openUri, isLauncherInstalled: this.isLauncherInstalled })) return OK
+    }
     return this.options.deals?.openLink(link) ?? NO_DEALS
   }
 

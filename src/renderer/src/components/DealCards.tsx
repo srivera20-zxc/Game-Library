@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { findWish, type Deal, type DealLink, type FreeGame, type FoundGame, type PricedGame, type Wish } from '../../../shared/deals'
-import { endOf, HAVING_TEXT, priceOf, steamBeside, type Having, type Money, type ShownPrice } from '../deals'
+import { endOf, HAVING_TEXT, opens, priceOf, steamBeside, type Having, type Money, type ShownPrice } from '../deals'
 import { hueFor } from '../format'
 import { useImage } from './Cover'
 import { Icon } from './Icon'
@@ -34,7 +34,18 @@ export interface CardActions {
   onPrices: (game: PricedGame) => void
   onOpen: (link: DealLink) => void
   money: Money
+  /** Steam is on this PC, so its pages open there. */
+  steamApp: boolean
 }
+
+export function OpenButton({ title, link, where, onOpen }: { title: string; link: DealLink; where: string } & Pick<CardActions, 'onOpen'>) {
+  return <button type="button" className="button square" aria-label={`${where}: ${title}`} title={where} onClick={() => onOpen(link)}><Icon name="open" /></button>
+}
+
+/** Less loud than the way to the store. */
+export const OnCheapShark = ({ title, dealId, onOpen }: { title: string; dealId: string } & Pick<CardActions, 'onOpen'>) => (
+  <button type="button" className="link quiet" aria-label={`${title} on CheapShark`} title="The page of this game on CheapShark, in your browser" onClick={() => onOpen({ to: 'game', id: dealId })}>On CheapShark</button>
+)
 
 export function WishButton({ game, wishes, onWish }: { game: PricedGame } & Pick<CardActions, 'wishes' | 'onWish'>) {
   const wished = findWish(wishes, game) !== undefined
@@ -63,8 +74,9 @@ export function DealCard({ deal, first, actions, why, onPass }: { deal: Deal; fi
         <span className="deal-price"><Price price={price} />{beside && <small title="Steam's price in your region">Steam {beside}</small>}</span>
         <WishButton game={deal} wishes={actions.wishes} onWish={actions.onWish} />
         {onPass && <button type="button" className="button square not-this" aria-label={`Not interested in ${deal.title}`} title="Not interested" onClick={onPass}><Icon name="close" /></button>}
-        <button type="button" className="button square" aria-label={`Open ${deal.title} at ${offer.shop.name}`} title={`Open at ${offer.shop.name}`} onClick={() => actions.onOpen({ to: 'deal', id: offer.dealId })}><Icon name="open" /></button>
+        <OpenButton title={deal.title} {...opens(offer, deal.steamAppId, actions.steamApp)} onOpen={actions.onOpen} />
       </div>
+      <OnCheapShark title={deal.title} dealId={offer.dealId} onOpen={actions.onOpen} />
     </li>
   )
 }
@@ -92,6 +104,8 @@ export const FoundRow = ({ game, actions }: { game: FoundGame; actions: CardActi
       <span className="deal-words"><span className="deal-title">{game.title}</span><HaveMark have={actions.have(game)} /></span>
       <span className="deal-price"><small>from</small><strong title={actions.money.asked(game.cents)}>{actions.money.text(game.cents)}</strong></span>
     </button>
+    {game.dealId && <OnCheapShark title={game.title} dealId={game.dealId} onOpen={actions.onOpen} />}
     <WishButton game={game} wishes={actions.wishes} onWish={actions.onWish} />
+    {game.dealId && <OpenButton title={game.title} link={{ to: 'deal', id: game.dealId }} where="Open the cheapest store in your browser" onOpen={actions.onOpen} />}
   </li>
 )

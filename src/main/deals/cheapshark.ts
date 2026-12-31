@@ -104,7 +104,8 @@ export const readSearch = (body: unknown): FoundGame[] =>
     const found = asObject(raw)
     const game = readGame(found.gameID, found.external, found.steamAppID, found.thumb)
     const lowest = cents(found.cheapest)
-    return game && lowest !== undefined ? [{ ...game, cents: lowest }] : []
+    const deal = dealId(found.cheapestDealID)
+    return game && lowest !== undefined ? [{ ...game, cents: lowest, ...(deal && { dealId: deal }) }] : []
   })
 
 export interface GamePrices extends PricedGame {

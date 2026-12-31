@@ -17,11 +17,15 @@ export interface Row {
 export const storedRows = (state: StorageState, games: Game[]): Row[] =>
   games.flatMap((game) => (game.installed && state.games[game.id] ? [{ game, stored: state.games[game.id]! }] : []))
 
+export interface StoreUse {
+  store: StoreId
+  bytes: number
+  games: number
+}
 export interface DriveUse {
   drive: Drive
   games: number
-  /** In the fixed order of the stores, so a store keeps its place on every drive. */
-  stores: { store: StoreId; bytes: number; games: number }[]
+  stores: StoreUse[]
   /** Everything that is not a game with a known size. Missing when the drive did not answer. */
   rest?: number
   /** Games whose size is not known, so they are part of `rest`. */
@@ -32,14 +36,26 @@ export interface DriveUse {
 /** Windows and stores need room to unpack updates. On a very large drive a tenth is still a lot. */
 export const isNearlyFull = ({ total, free }: Drive): boolean => total !== undefined && free !== undefined && free < total * 0.1 && free < 100 * GB
 
+/** In the fixed order of the stores, so a store keeps its place on every drive. */
+const storesOf = (rows: Row[]): StoreUse[] => STORE_IDS.flatMap((store) => {
+  const own = rows.filter(({ game }) => game.store === store)
+  const bytes = own.reduce((sum, { stored }) => sum + (stored.shared ? 0 : (stored.bytes ?? 0)), 0)
+  return own.length > 0 ? [{ store, bytes, games: own.length }] : []
+})
+
+/** What part of the space for games each store takes, on one drive or on all. `part`: from 0 to 1. */
+export function storeShares(rows: Row[], letter?: string): (StoreUse & { part: number })[] {
+  const stores = storesOf(findRows(rows, { search: '', ...(letter && { letter }) }))
+  const all = stores.reduce((sum, { bytes }) => sum + bytes, 0)
+  return stores.filter(({ bytes }) => bytes > 0).map((one) => ({ ...one, part: one.bytes / all }))
+}
+/** A store with little does not read as nothing. */
+export const formatPart = (part: number): string => (part < 0.01 ? '<1%' : `${Math.round(part * 100)}%`)
+
 export function driveUses({ drives }: Pick<StorageState, 'drives'>, rows: Row[]): DriveUse[] {
   return drives.map((drive) => {
     const here = rows.filter(({ stored }) => stored.letter === drive.letter)
-    const stores = STORE_IDS.flatMap((store) => {
-      const own = here.filter(({ game }) => game.store === store)
-      const bytes = own.reduce((sum, { stored }) => sum + (stored.shared ? 0 : (stored.bytes ?? 0)), 0)
-      return own.length > 0 ? [{ store, bytes, games: own.length }] : []
-    })
+    const stores = storesOf(here)
     const used = drive.total === undefined || drive.free === undefined ? undefined : drive.total - drive.free
     const known = stores.reduce((sum, { bytes }) => sum + bytes, 0)
     return { drive, games: here.length, stores, unknown: here.filter(({ stored }) => stored.bytes === undefined).length, full: isNearlyFull(drive), ...(used !== undefined && { rest: Math.max(0, used - known) }) }

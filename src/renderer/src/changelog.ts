@@ -12,7 +12,14 @@ export const CHANGELOG: Release[] = [
       'Add your own key for Nexus Mods under Settings in the Mods tab, and download mods in the app. With a free account, you still click once on the site. The key is stored encrypted on your PC.',
       'See when a mod has a newer version, update it, and go back if you do not like it.',
       'Mods that ask what you want to install (FOMOD) show their choices in the app.',
-      'Mods in .rar files work too.'
+      'Mods in .rar files work too.',
+      'The prices of a game now have a button for its price history on IsThereAnyDeal, in your browser. It takes the place of the chart in the app. The prices that the app kept for the chart, and a key for IsThereAnyDeal, are deleted.',
+      'Deals on Steam open in the Steam app, if you have it, and no longer in your browser. The other stores still open in your browser.',
+      'The wishlist and Compare prices have a button to the store too, and each deal has a link to its game on CheapShark.',
+      'Storage: click a drive to go into it. The list, the total, the share of each store and Make room are then only of that drive. Click it again or press Escape for all drives.',
+      'Drag a tab at the top to put the tabs in your own order. Or right-click a tab and choose Move left, Move right or Usual order.',
+      'Ctrl+1, Ctrl+2 and so on open the tab in that place, in your order. Settings is the last one.',
+      'Fixed: closing Game Pass in the sidebar closes all of it, also the catalogue.'
     ]
   },
   {

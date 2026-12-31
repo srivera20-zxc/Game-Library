@@ -3,6 +3,7 @@ import { FIRST_FILTERS, parseDealFilters, type DealFilters } from './deals'
 import { STORE_IDS } from './format'
 import { FIXED_VIEWS, naturalSort, NO_FILTERS, PLAYTIMES, SORT_KEYS, type Filters, type SavedFilters, type Sort, type View } from './library'
 import { FIRST_SORTS, parseSaveSorts, type SaveSorts } from './saves'
+import { parseTabs, tabsToSave, type TabId } from './tabs'
 import { TILE_SCALES, USUAL_SCALE } from './windowing'
 
 export interface Prefs {
@@ -17,6 +18,8 @@ export interface Prefs {
   filters: Record<string, SavedFilters>
   /** Parts of the sidebar and of Settings that the user opened or closed. The rest are as they come. */
   folds: Record<string, boolean>
+  /** The order of the tabs. Missing: the usual one. */
+  tabs?: TabId[]
   /** On the Deals page. */
   deals: DealFilters
   /** On the Saves page. */
@@ -111,6 +114,7 @@ function parseJson(text: string | null): unknown {
 export function parsePrefs(text: string | null): Prefs {
   const saved = parseJson(text)
   if (!isRecord(saved)) return DEFAULT_PREFS
+  const tabs = tabsToSave(parseTabs(saved.tabs))
   return {
     layout: saved.layout === 'list' ? 'list' : 'grid',
     coverSize: typeof saved.coverSize === 'number' && saved.coverSize in TILE_SCALES ? saved.coverSize : DEFAULT_PREFS.coverSize,
@@ -119,6 +123,7 @@ export function parsePrefs(text: string | null): Prefs {
     view: parseView(saved.view),
     filters: parseFilters(saved.filters),
     folds: isRecord(saved.folds) ? Object.fromEntries(Object.entries(saved.folds).filter((one): one is [string, boolean] => /^(side|settings|store|overlay):[a-z]+$/.test(one[0]) && typeof one[1] === 'boolean')) : {},
+    ...(tabs && { tabs }),
     deals: parseDealFilters(saved.deals),
     saveSorts: parseSaveSorts(saved.saveSorts),
     steamHintDismissed: saved.steamHintDismissed === true,

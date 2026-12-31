@@ -37,7 +37,7 @@ describe('deals from CheapShark', () => {
   })
 
   it('reads the games of a search and all prices of one', () => {
-    expect(readSearch([{ gameID: '10', external: 'Quiet Harbour', cheapest: '7.49', steamAppID: '20' }, { gameID: '11' }])).toEqual([{ gameId: '10', title: 'Quiet Harbour', steamAppId: '20', cents: 749 }])
+    expect(readSearch([{ gameID: '10', external: 'Quiet Harbour', cheapest: '7.49', cheapestDealID: ID, steamAppID: '20' }, { gameID: '11' }])).toEqual([{ gameId: '10', title: 'Quiet Harbour', steamAppId: '20', cents: 749, dealId: PLAIN_ID }])
     const offers = [{ storeID: '1', dealID: ID, price: '14.99', retailPrice: '14.99' }, { storeID: '7', dealID: ID, price: '7.49', retailPrice: '14.99' }, { storeID: '7', dealID: ID, price: null }]
     const games = readGames({ 10: { info: { title: 'Quiet Harbour' }, cheapestPriceEver: { price: '2.99', date: 1712840581 }, deals: offers }, 11: null, 12: { info: { title: 'Bare' }, cheapestPriceEver: { price: '1.00', date: 'x' }, deals: null } }, shop)
     expect([...games.keys()]).toEqual(['10', '12'])
@@ -68,9 +68,12 @@ describe('free games', () => {
 
 it('opens known pages only', () => {
   expect(linkAddress({ to: 'deal', id: PLAIN_ID })).toBe(`https://www.cheapshark.com/redirect?dealID=${ID}`)
+  expect(linkAddress({ to: 'game', id: PLAIN_ID })).toBe(`https://www.cheapshark.com/#deal:${ID}`)
   expect(linkAddress({ to: 'gamepass' })).toBe('https://www.xbox.com/xbox-game-pass/pc-game-pass')
   expect(linkAddress({ to: 'giveaway', page: 'quiet-harbour' })).toBe('https://www.gamerpower.com/open/quiet-harbour')
   expect(linkAddress({ to: 'steam', appId: '570' })).toBe('https://store.steampowered.com/app/570/')
-  const bad = [{ to: 'deal', id: '../x' }, { to: 'deal', id: `${PLAIN_ID}&url=https://evil.example` }, { to: 'giveaway', page: '../../x' }, { to: 'steam', appId: '1/../2' }, { to: 'https://evil.example' }]
+  expect(linkAddress({ to: 'history', title: 'DOOM', appId: '379720' })).toBe('https://isthereanydeal.com/steam/app/379720/')
+  expect(linkAddress({ to: 'history', title: ' Tom & Jerry #2 ' })).toBe('https://isthereanydeal.com/search/?q=Tom+%26+Jerry+%232')
+  const bad = [{ to: 'game', id: 'x' }, { to: 'history', title: ' ' }, { to: 'deal', id: '../x' }, { to: 'deal', id: `${PLAIN_ID}&url=https://evil.example` }, { to: 'giveaway', page: '../../x' }, { to: 'steam', appId: '1/../2' }, { to: 'https://evil.example' }]
   expect(bad.map((link) => linkAddress(link as never))).toEqual(bad.map(() => undefined))
 })

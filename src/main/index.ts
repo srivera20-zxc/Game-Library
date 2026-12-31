@@ -7,10 +7,9 @@ import { AppLibrary } from './app-library'
 import { Automations } from './automations/automations'
 import { createHosts } from './automations/command'
 import { createFinder, createStarter } from './automations/start'
-import { openNexusKey, openPriceKey, createSteamAccount, createStoreAccounts } from './auth'
+import { openNexusKey, createSteamAccount, createStoreAccounts } from './auth'
 import { steamIdFromActiveUser } from './auth/steam'
 import { Deals } from './deals/deals'
-import { PriceSource } from './deals/itad'
 import { Services } from './deals/service'
 import { DlssManager } from './dlss-manager'
 import { Emulators } from './emulators/emulators'
@@ -54,7 +53,7 @@ import { Saves } from './saves/saves'
 import { findUbisoftConnect } from './providers/ubisoft'
 import { FILE_KINDS } from '../shared/automations'
 import { USUAL_FOLDER } from '../shared/saves'
-import { openStore, type AppStore } from './store'
+import { openStore, removeOldFiles, type AppStore } from './store'
 import { windowsRegion, windowsSystem } from './system'
 import { dressPage, WindowTheme } from './theme'
 import { RunningGames } from './running'
@@ -186,6 +185,7 @@ async function start(): Promise<void> {
 
   const directory = app.getPath('userData')
   const store = openStore(directory)
+  void removeOldFiles(directory)
   const steamKey = createSteamAccount(directory)
   const accounts = createStoreAccounts(directory, mainWindow)
   const savedWindow = await store.window.load()
@@ -273,8 +273,6 @@ async function start(): Promise<void> {
   const deals = await Deals.open({
     services,
     file: store.wishlist,
-    seenFile: store.seenPrices,
-    source: new PriceSource({ services, file: openPriceKey(directory), cache: store.priceCharts, now: Date.now, onChange: () => library.refresh() }),
     settings: () => library.currentSettings,
     publicTitles: () => library.games.filter(({ access }) => access === 'gamepass').map(({ title }) => title),
     steamId: () => readRegistry(realSystem.run, 'HKCU\\Software\\Valve\\Steam\\ActiveProcess', 'ActiveUser').then(steamIdFromActiveUser, () => undefined),
