@@ -7,7 +7,7 @@ import { AppLibrary } from './app-library'
 import { Automations } from './automations/automations'
 import { createHosts } from './automations/command'
 import { createFinder, createStarter } from './automations/start'
-import { openPriceKey, createSteamAccount, createStoreAccounts } from './auth'
+import { openNexusKey, openPriceKey, createSteamAccount, createStoreAccounts } from './auth'
 import { steamIdFromActiveUser } from './auth/steam'
 import { Deals } from './deals/deals'
 import { PriceSource } from './deals/itad'
@@ -45,6 +45,9 @@ import { Storage } from './storage/storage'
 import { ARCHIVES } from './mods/archive'
 import { runsFrom } from './mods/files'
 import { Mods } from './mods/mods'
+import { NxmLinks, windowsLinks } from './nexus/links'
+import { Nexus } from './nexus/nexus'
+import { nxmIn } from './nexus/nxm'
 import { Workshop } from './mods/workshop'
 import { findHomes } from './saves/homes'
 import { Saves } from './saves/saves'
@@ -300,6 +303,7 @@ async function start(): Promise<void> {
     showFile: (path) => shell.showItemInFolder(path),
     onChange: () => library?.refresh()
   })
+  const chooseArchive = (): Promise<string | undefined> => choose({ title: 'Choose a mod', buttonLabel: 'Choose', properties: ['openFile', 'dontAddToRecent'], filters: [{ name: 'Mods in an archive', extensions: ARCHIVES }] })
   const mods = await Mods.open({
     // The folder of an emulated game holds other games too.
     games: () => library.games.filter(({ store }) => store !== 'emulator'),
@@ -308,13 +312,34 @@ async function start(): Promise<void> {
     gameOpen,
     runsFrom,
     workshop: new Workshop({ steamRoot: () => findSteamRoot(), system: realSystem }),
-    chooseArchive: () => choose({ title: 'Choose a mod', buttonLabel: 'Choose', properties: ['openFile', 'dontAddToRecent'], filters: [{ name: 'Mods in an archive', extensions: ARCHIVES }] }),
+    chooseArchive,
     chooseFolder: (from) => choose({ title: 'Choose a folder in the game', buttonLabel: 'Choose', defaultPath: from, properties: ['openDirectory', 'dontAddToRecent'] }),
     bin: (path) => shell.trashItem(path),
     openFolder: windowsSystem.openFolder,
     openUri: windowsSystem.openUri,
     onChange: () => library.refresh()
   })
+  const nexus = await Nexus.open({
+    system: realSystem,
+    version: app.getVersion(),
+    online: () => net.isOnline(),
+    now: Date.now,
+    file: openNexusKey(directory),
+    saved: store.nexus,
+    folder: join(directory, 'downloads'),
+    games: () => library.games.filter(({ store }) => store !== 'emulator'),
+    mods,
+    // Windows would start a development copy without its page.
+    ...(app.isPackaged && { links: new NxmLinks(windowsLinks(realSystem.run), process.execPath) }),
+    chooseArchive,
+    gameOpen,
+    openUri: windowsSystem.openUri,
+    onChange: () => library?.refresh()
+  })
+  takeLink = (argv) => {
+    const link = nxmIn(argv)
+    if (link) void nexus.receive(link)
+  }
   const bin = createRecycleBin(realSystem.run, (path) => shell.trashItem(path))
   const windows = process.env.SystemRoot ?? 'C:\\Windows'
   const programs = [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter((path) => path !== undefined)
@@ -387,6 +412,7 @@ async function start(): Promise<void> {
     deals,
     storage,
     mods,
+    nexus,
     saves,
     emulators,
     automations,
@@ -472,8 +498,12 @@ async function start(): Promise<void> {
   created.once('ready-to-show', () => opened.ready(process.argv))
   showTray(library, overlay, toggleFocus, () => opened.reveal())
   await created.loadURL(PAGE_URL)
+  takeLink(process.argv)
   void library.sync()
 }
+
+/** Looks for a link of Nexus Mods in the words that Windows started the app with. */
+let takeLink = (_argv: string[]): void => undefined
 
 app.setAppUserModelId(APP_ID)
 registerScheme()
@@ -481,6 +511,7 @@ if (app.requestSingleInstanceLock() && !process.argv.includes(QUIT_FLAG)) {
   app.on('second-instance', (_event, argv) => {
     if (argv.includes(QUIT_FLAG)) app.quit()
     else if (!argv.includes(STARTUP_FLAG)) window?.reveal()
+    takeLink(argv)
   })
   app.on('window-all-closed', () => app.quit())
   start().catch((error: unknown) => {

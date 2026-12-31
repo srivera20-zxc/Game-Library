@@ -160,6 +160,9 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
   const [dismissed, setDismissed] = useState<string[]>([])
   const searchRef = useRef<HTMLInputElement>(null)
   const now = useNow()
+  // A click in the browser brought the user here, so that is what they want to see.
+  const fromBrowser = snapshot.nexus?.offer?.id ?? snapshot.nexus?.note
+  useEffect(() => { if (fromBrowser) leave(() => setPage('mods')) }, [fromBrowser])
   const { theme } = useLook(snapshot.settings)
   // Views and rules count whole days, so they are worked out again at midnight, not every minute.
   const today = startOfDay(now)

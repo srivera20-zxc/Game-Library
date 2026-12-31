@@ -6,6 +6,10 @@ import { MAX_FOCUS_APPS, parseFocusApps } from '../shared/focus'
 import { GAME_ANSWERS, isLayoutId, isProgram, isShortcut, parseLayoutConfig, parseLayouts, parseOverlay, type GameAnswer, type LayoutConfig } from '../shared/overlay'
 import { isCoverEffect } from '../shared/covers'
 import { isModId, OTHER_PLACE, type IfChanged, type ModChange, type ModLink } from '../shared/mods'
+import { arePicks, type Picks } from '../shared/fomod'
+import { NEXUS_LISTS, type NexusChange, type NexusGame, type NexusLink, type NexusList, type NexusQuery } from '../shared/nexus'
+import { isDomain, isNumber } from './mods/record'
+import { isNexusKey } from './nexus/key'
 import { isAutomationId, MOST_AUTOMATIONS } from '../shared/automations'
 import { isLeftoverId } from '../shared/storage'
 import { isAccent, isThemeChoice } from '../shared/themes'
@@ -263,6 +267,7 @@ export function readModChange(value: unknown): ModChange {
     case 'switch':
       return { do: what, id: readModId(id), on: readBoolean(on) }
     case 'remove':
+    case 'goBack':
     case 'useSet':
     case 'deleteSet':
       return { do: what, id: readModId(id) }
@@ -287,7 +292,74 @@ export function readIfChanged(value: unknown): IfChanged | undefined {
 export function readModLink(value: unknown): ModLink {
   const { to, item } = readFields(value, ['to', 'item'])
   if (to === 'item' && typeof item === 'string' && /^[1-9]\d{0,19}$/.test(item)) return { to, item }
-  if (to === 'nexus' || to === 'workshop' || to === 'folder' || to === 'kept') return { to }
+  if (to === 'workshop' || to === 'folder' || to === 'kept') return { to }
+  throw new InvalidInput('That page cannot be opened.')
+}
+
+export function readModPicks(value: unknown): Picks {
+  if (!arePicks(value)) throw new InvalidInput('These choices are not valid.')
+  return value
+}
+export function readPicturePath(value: unknown): string {
+  if (typeof value !== 'string' || value.length > 1000) throw new InvalidInput('That picture is not known.')
+  return value
+}
+
+export function readNexusKey(value: unknown): string {
+  const key = typeof value === 'string' ? value.trim() : ''
+  if (!isNexusKey(key)) throw new InvalidInput('That does not look like a key of Nexus Mods. Copy the whole Personal API Key from the page with your keys there.')
+  return key
+}
+export function readNexusNumber(value: unknown): number {
+  if (!isNumber(value)) throw new InvalidInput('That is not on Nexus Mods.')
+  return value
+}
+export function readNexusQuery(value: unknown): NexusQuery {
+  const { list, search, page } = readFields(value, ['list', 'search', 'page'])
+  if (typeof list !== 'string' || !Object.hasOwn(NEXUS_LISTS, list) || typeof search !== 'string' || search.length > 100 || typeof page !== 'number' || !Number.isInteger(page) || page < 0 || page > 400) throw new InvalidInput('That search is not valid.')
+  return { list: list as NexusList, search: search.replace(/[\x00-\x1f]+|\s+/g, ' ').trim(), page }
+}
+function readNexusGame(value: unknown): NexusGame {
+  const { id, domain, name, mods } = readFields(value, ['id', 'domain', 'name', 'mods'])
+  if (!isDomain(domain) || typeof name !== 'string' || !name || name.length > 200 || !Number.isSafeInteger(mods)) throw new InvalidInput('That game is not on Nexus Mods.')
+  return { id: readNexusNumber(id), domain, name, mods: mods as number }
+}
+export function readNexusChange(value: unknown): NexusChange {
+  const { do: what, on, gameId, game, id, mod, to } = readFields(value, ['do', 'on', 'gameId', 'game', 'id', 'mod', 'to'])
+  switch (what) {
+    case 'adult':
+    case 'links':
+      return { do: what, on: readBoolean(on) }
+    case 'game':
+      return { do: what, gameId: readGameId(gameId), ...(game !== undefined && { game: readNexusGame(game) }) }
+    case 'cancel':
+      return { do: what, id: readModId(id) }
+    case 'offer':
+      return { do: what, id: readModId(id), ...(gameId !== undefined && { gameId: readGameId(gameId) }) }
+    case 'link': {
+      const base = { do: what, gameId: readGameId(gameId), mod: readModId(mod) } as const
+      if (to === undefined) return base
+      const { modId, fileId } = readFields(to, ['modId', 'fileId'])
+      return { ...base, to: { modId: readNexusNumber(modId), fileId: readNexusNumber(fileId) } }
+    }
+  }
+  throw new InvalidInput('That change is not valid.')
+}
+export function readNexusLink(value: unknown): NexusLink {
+  const { to, gameId, modId, fileId } = readFields(value, ['to', 'gameId', 'modId', 'fileId'])
+  switch (to) {
+    case 'keys':
+    case 'account':
+    case 'home':
+    case 'defaults':
+      return { to }
+    case 'game':
+      return { to, gameId: readGameId(gameId) }
+    case 'mod':
+      return { to, gameId: readGameId(gameId), modId: readNexusNumber(modId) }
+    case 'file':
+      return { to, gameId: readGameId(gameId), modId: readNexusNumber(modId), fileId: readNexusNumber(fileId) }
+  }
   throw new InvalidInput('That page cannot be opened.')
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isRefusal, type GameMods, type ModsState } from '../../../shared/mods'
 import { isSetAside } from '../../../shared/extras'
 import type { Game, LibraryApi, LibrarySnapshot } from '../../../shared/types'
@@ -7,10 +7,11 @@ import { compareNames, filterGames, NO_FILTERS } from '../library'
 import type { Run } from '../useLibrary'
 import { Cover } from './Cover'
 import { Icon } from './Icon'
-import { ModsOfGame } from './ModsOfGame'
+import { ModsOfGame, type GameTab } from './ModsOfGame'
+import { NexusOffer, NexusSettings } from './NexusSettings'
 import { State } from './States'
 
-export type ModsApi = Pick<LibraryApi, 'checkMods' | 'pickMod' | 'planMod' | 'addMod' | 'dropMod' | 'changeMods' | 'openModLink' | 'checkSaves' | 'backUpSaves'>
+export type ModsApi = Pick<LibraryApi, 'checkMods' | 'pickMod' | 'planMod' | 'addMod' | 'dropMod' | 'changeMods' | 'openModLink' | 'checkSaves' | 'backUpSaves' | 'answerMod' | 'findModPicture' | 'setNexusKey' | 'removeNexusKey' | 'changeNexus' | 'matchNexusGame' | 'findNexusGames' | 'findNexusMods' | 'readNexusMod' | 'downloadNexus' | 'retryNexus' | 'pickNexus' | 'checkNexusUpdates' | 'findNexusOrigins' | 'openNexusLink'>
 
 interface Props {
   api: ModsApi
@@ -26,11 +27,28 @@ interface Props {
 
 export function Mods({ api, snapshot, gameId, onGame, onShow, now, pending, run }: Props) {
   const [search, setSearch] = useState('')
+  const [tab, setTab] = useState<'games' | 'settings'>('games')
+  const [start, setStart] = useState<GameTab>('own')
   const last = useRef<string>(undefined)
   if (gameId) last.current = gameId
-  if (gameId) return <ModsOfGame key={gameId} api={api} snapshot={snapshot} gameId={gameId} onBack={() => onGame(undefined)} onShow={onShow} pending={pending} run={run} />
-  return <GameList api={api} snapshot={snapshot} now={now} search={search} onSearch={setSearch} came={last.current} onGame={onGame} />
+  const open = (id: string | undefined, on: GameTab = 'own') => { setStart(on); onGame(id) }
+  const offer = snapshot.nexus && <NexusOffer {...{ api, snapshot, pending, run }} onGame={(id) => open(id, 'own')} />
+  if (gameId) return <ModsOfGame key={gameId} {...{ api, snapshot, gameId, onShow, pending, run, now, offer, start }} onBack={() => open(undefined)} onSettings={() => { setTab('settings'); open(undefined) }} />
+  if (tab === 'settings' && snapshot.nexus) return (
+    <main className="settings deals mods">
+      <div className="deals-head"><div className="settings-head"><h1>Mods</h1></div><ListTabs tab={tab} onTab={setTab} /></div>
+      <div className="deals-body">{offer}<NexusSettings {...{ api, pending, run }} nexus={snapshot.nexus} /></div>
+    </main>
+  )
+  return <GameList api={api} snapshot={snapshot} now={now} search={search} onSearch={setSearch} came={last.current} onGame={open} top={offer} tabs={snapshot.nexus && <ListTabs tab={tab} onTab={setTab} />} />
 }
+
+const ListTabs = ({ tab, onTab }: { tab: 'games' | 'settings'; onTab: (tab: 'games' | 'settings') => void }) => (
+  <div className="deal-tabs" role="group" aria-label="What to show">
+    <button type="button" aria-pressed={tab === 'games'} onClick={() => onTab('games')}><Icon name="library" />Games</button>
+    <button type="button" aria-pressed={tab === 'settings'} onClick={() => onTab('settings')}><Icon name="settings" />Settings</button>
+  </div>
+)
 
 interface ListProps extends Pick<Props, 'api' | 'snapshot' | 'now'> {
   search: string
@@ -38,9 +56,11 @@ interface ListProps extends Pick<Props, 'api' | 'snapshot' | 'now'> {
   /** The game that the user comes back from. */
   came: string | undefined
   onGame: (id: string) => void
+  top: ReactNode
+  tabs: ReactNode
 }
 
-function GameList({ api, snapshot: { games, userData, mods }, now, search, onSearch, came, onGame }: ListProps) {
+function GameList({ api, snapshot: { games, userData, mods }, now, search, onSearch, came, onGame, top, tabs }: ListProps) {
   const [failed, setFailed] = useState<string>()
   const box = useRef<HTMLInputElement>(null)
   const page = useRef<HTMLElement>(null)
@@ -70,9 +90,10 @@ function GameList({ api, snapshot: { games, userData, mods }, now, search, onSea
             {search && <button type="button" className="icon-button" aria-label="Clear search" title="Clear" onClick={() => { onSearch(''); box.current?.focus() }}><Icon name="close" /></button>}
           </div>
         </div>
-        <p className="muted">Choose a game to see its mods, add one from a file, or turn mods on and off.</p>
+        {tabs ?? <p className="muted">Choose a game to see its mods, add one from a file, or turn mods on and off.</p>}
       </div>
       <div className="deals-body">
+        {top}
         {!mods ? (failed ? <State alert title="Your games could not be searched" text={failed}><button type="button" className="button primary" onClick={() => { setFailed(undefined); look.current() }}>Try again</button></State> : <State title="Looking for mods" />)
           : <>
             <Looking looking={mods.looking} />

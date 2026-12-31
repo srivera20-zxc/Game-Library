@@ -7,6 +7,7 @@ import type { Wish } from '../../shared/deals'
 import { mockDeals, mockWishlist, SAMPLE_RATES } from './mock-deals'
 import { mockEmulators } from './mock-emulators'
 import { mockMods } from './mock-mods'
+import { mockNexus } from './mock-nexus'
 import { mockSaves } from './mock-saves'
 import { mockAutomations } from './mock-automations'
 import { mockLeftovers, mockStorage } from './mock-storage'
@@ -266,6 +267,9 @@ export function createMock(): LibraryApi {
   if (!fresh) snapshot = { ...snapshot, wishlist: mockWishlist(query.get('deals')), deals: { rates: SAMPLE_RATES, priceKey: query.has('pricekey') ? 'connected' : 'none', seenGames: 12 } }
   const emulators = mockEmulators(query.get('emulators'), () => snapshot, update)
   snapshot = emulators.first(snapshot)
+  const mods = mockMods(query.get('mods'), () => snapshot, update)
+  const nexus = mockNexus(query.get('nexus'), () => snapshot, update, mods.pickMod)
+  snapshot = { ...snapshot, nexus: nexus.state }
   const automations = mockAutomations(query.get('automations'), () => snapshot, update, (id) => void change({ ok: true, data: dropAutomation(mine, id) }))
   const sampled = automations.first(snapshot)
   mine = { games: sampled.userData, collections: sampled.collections }
@@ -274,7 +278,8 @@ export function createMock(): LibraryApi {
   return {
     ...prices,
     ...emulators.api,
-    ...mockMods(query.get('mods'), () => snapshot, update),
+    ...mods,
+    ...nexus.api,
     ...mockSaves(query.get('saves'), () => snapshot, update),
     ...automations.api,
     async setPriceKey(key) {
