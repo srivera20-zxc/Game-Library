@@ -28,11 +28,11 @@ it('folds each section also without a collection in it', () => {
   expect(render({ collections: [], folds: CLOSED })).not.toContain('Group games by genre')
 })
 
-it('shows whether HDR is on in words too, and only the switch can be pressed', () => {
+it('shows whether HDR is on, says what the switch alone does not show, and only the switch can be pressed', () => {
   const row = (mainDisplay: HdrState['mainDisplay'], hdrBusy = false) => /<div class="hdr-row".*?<\/div>/.exec(render({ hdr: { mainDisplay, turnedOn: false }, hdrBusy }))![0]
   expect(render({})).not.toContain('hdr-row')
-  expect(row('on')).toMatch(/>On<\/span><button[^>]*role="switch"[^>]*title="HDR is on for[^"]*" aria-checked="true"/)
-  expect(row('off')).toMatch(/>Off<\/span><button[^>]*role="switch"[^>]*title="HDR is off for[^"]*" aria-checked="false"/)
+  expect(row('on')).toMatch(/<span aria-live="polite"><\/span><button[^>]*role="switch"[^>]*title="HDR is on for[^"]*" aria-checked="true"/)
+  expect(row('off')).toMatch(/<span aria-live="polite"><\/span><button[^>]*role="switch"[^>]*title="HDR is off for[^"]*" aria-checked="false"/)
   expect(row('waiting')).toMatch(/>Not in use<\/span><button[^>]*battery power[^"]*" aria-checked="true"/)
   expect(row('unsupported')).toMatch(/>Not supported<\/span><button[^>]*title="Your main monitor does not support HDR\." disabled=""/)
   expect(row('unavailable')).not.toContain('disabled')
