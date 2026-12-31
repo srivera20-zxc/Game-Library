@@ -666,6 +666,9 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
         onSync={syncAll}
         onAdd={addGame}
         adding={pending.has('addGame')}
+        hdr={snapshot.hdr}
+        hdrBusy={pending.has('switch-hdr')}
+        onHdr={(on) => void run('switch-hdr', () => api.switchHdr(on))}
         onDlssManager={snapshot.dlssManager ? () => void run('dlssManager', () => api.openDlssManager()) : undefined}
         onCreate={(gamePass) => setDialog({ kind: 'create', gamePass })}
         onEdit={(target) => setDialog({ kind: 'edit', collection: target })}

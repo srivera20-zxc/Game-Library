@@ -245,6 +245,7 @@ function Region({ api, snapshot, pending, run }: PartProps) {
 const HDR_TEXT: Record<HdrState['mainDisplay'], string> = {
   on: 'HDR is on for your main monitor.',
   off: 'HDR is off for your main monitor.',
+  waiting: 'HDR is switched on for your main monitor, but Windows is not using it right now. This can happen on battery power.',
   unsupported: 'Your main monitor does not support HDR.',
   unavailable: 'Windows did not let the app read or change HDR.'
 }

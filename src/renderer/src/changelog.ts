@@ -25,6 +25,7 @@ export const CHANGELOG: Release[] = [
       'Sets: rename, duplicate and compare them, save them to a file to share, and add one from a file. The app shows which mods you have and can get the rest.',
       'Mods that you put into a game by hand can be turned off and on, deleted, or made one of your mods.',
       'Skyrim Special Edition and Fallout 4: change which plugins load and in which order. The app keeps masters first, says when something is missing, and can undo it. For other Bethesda games, you can look at the list.',
+      'New: a button for HDR in the sidebar, under Add game. It shows whether HDR is on for your main monitor, and turns it on or off when you want. Games leave what you choose there alone.',
       'The list of games in Mods has filters and sorting too.',
       'The prices of a game now have a button for its price history on IsThereAnyDeal, in your browser. It takes the place of the chart in the app. The prices that the app kept for the chart, and a key for IsThereAnyDeal, are deleted.',
       'Deals on Steam open in the Steam app, if you have it, and no longer in your browser. The other stores still open in your browser.',

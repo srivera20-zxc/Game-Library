@@ -398,7 +398,7 @@ describe('syncing', () => {
   it('asks for HDR only for games the user chose, shows its state, and closes it before saving ends', async () => {
     const hdr = {
       beforeLaunch: vi.fn(async (_game: unknown, _wanted: boolean) => ({ note: 'A note.', cancel: async () => undefined })),
-      answer: async (): Promise<Result> => ({ ok: true }), turnBackOn: async (): Promise<Result> => ({ ok: true }), canTurnOn: async () => true, getState: () => ({ mainDisplay: 'off' as const, turnedOn: false }),
+      answer: async (): Promise<Result> => ({ ok: true }), turnBackOn: async (): Promise<Result> => ({ ok: true }), switchByHand: async (): Promise<Result> => ({ ok: true }), canTurnOn: async () => true, getState: () => ({ mainDisplay: 'off' as const, turnedOn: false }),
       close: vi.fn(async () => undefined)
     }
     steam.scanInstalled.mockResolvedValue([found('1'), found('2')])
@@ -420,7 +420,7 @@ describe('syncing', () => {
 
   it('refuses to turn on HDR when the main monitor lacks it, and changes nothing', async () => {
     let has = true
-    const hdr = { beforeLaunch: async () => ({ cancel: async () => undefined }), answer: async (): Promise<Result> => ({ ok: true }), turnBackOn: async (): Promise<Result> => ({ ok: true }), canTurnOn: async () => has, getState: () => ({ mainDisplay: 'off' as const, turnedOn: false }), close: async () => undefined }
+    const hdr = { beforeLaunch: async () => ({ cancel: async () => undefined }), answer: async (): Promise<Result> => ({ ok: true }), turnBackOn: async (): Promise<Result> => ({ ok: true }), switchByHand: async (): Promise<Result> => ({ ok: true }), canTurnOn: async () => has, getState: () => ({ mainDisplay: 'off' as const, turnedOn: false }), close: async () => undefined }
     const app = await open(undefined, hdr)
     await app.createCollection({ name: 'Old', hdr: true })
     await app.createCollection({ name: 'Plain' })
@@ -440,9 +440,18 @@ describe('syncing', () => {
     await app.close()
   })
 
+  it('passes on the switch for HDR and its answer', async () => {
+    const switchByHand = vi.fn(async (on: boolean): Promise<Result> => (on ? { ok: true } : { ok: false, error: 'No.' }))
+    const hdr = { beforeLaunch: async () => ({ cancel: async () => undefined }), answer: async (): Promise<Result> => ({ ok: true }), turnBackOn: async (): Promise<Result> => ({ ok: true }), switchByHand, canTurnOn: async () => true, getState: () => ({ mainDisplay: 'off' as const, turnedOn: false }), close: async () => undefined }
+    const app = await open(undefined, hdr)
+    expect(await app.switchHdr(true)).toEqual({ ok: true })
+    expect(await app.switchHdr(false)).toEqual({ ok: false, error: 'No.' })
+    await app.close()
+  })
+
   it('never makes HDR wait for a tool, unless the user chose HDR for it', async () => {
     const beforeLaunch = vi.fn(async (_game: unknown, _wanted: boolean) => ({ cancel: async () => undefined }))
-    const hdr = { beforeLaunch, answer: async (): Promise<Result> => ({ ok: true }), turnBackOn: async (): Promise<Result> => ({ ok: true }), canTurnOn: async () => true, getState: () => ({ mainDisplay: 'on' as const, turnedOn: true }), close: async () => undefined }
+    const hdr = { beforeLaunch, answer: async (): Promise<Result> => ({ ok: true }), turnBackOn: async (): Promise<Result> => ({ ok: true }), switchByHand: async (): Promise<Result> => ({ ok: true }), canTurnOn: async () => true, getState: () => ({ mainDisplay: 'on' as const, turnedOn: true }), close: async () => undefined }
     steam.scanInstalled.mockResolvedValue([found('1')])
     const app = await open(undefined, hdr)
     await app.sync('steam')
@@ -460,7 +469,7 @@ describe('syncing', () => {
     await store.playtime.save({ times: { 'steam:1': { ms: 90 * 60_000, lastPlayedAt: '2026-03-01T00:00:00.000Z', since: '2026-02-01T00:00:00.000Z' } }, games: [] })
     const playtime = await PlaytimeCounter.open({ file: store.playtime, settings: () => ({}), programs: { names: async () => [], list: async () => [] } })
     const beforeLaunch = vi.fn(async (_game: unknown, _wanted: boolean) => ({ cancel: async () => undefined }))
-    const hdr = { beforeLaunch, answer: async (): Promise<Result> => ({ ok: true }), turnBackOn: async (): Promise<Result> => ({ ok: true }), canTurnOn: async () => true, getState: () => ({ mainDisplay: 'off' as const, turnedOn: false }), close: async () => undefined }
+    const hdr = { beforeLaunch, answer: async (): Promise<Result> => ({ ok: true }), turnBackOn: async (): Promise<Result> => ({ ok: true }), switchByHand: async (): Promise<Result> => ({ ok: true }), canTurnOn: async () => true, getState: () => ({ mainDisplay: 'off' as const, turnedOn: false }), close: async () => undefined }
     steam.scanInstalled.mockResolvedValue([found('1')])
     const app = await open(undefined, hdr, undefined, playtime)
     await app.sync('steam')

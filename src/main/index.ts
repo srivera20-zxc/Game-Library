@@ -206,6 +206,7 @@ async function start(): Promise<void> {
     settings: () => library.currentSettings,
     file: store.hdr,
     isSeen: () => mainWindow()?.isMinimized() === false,
+    isInFront: () => mainWindow()?.isFocused() === true,
     // One question about the running programs serves both.
     processes: createProcessSource(undefined, (list, full) => playtime.hear(list, full))
   })
@@ -487,6 +488,11 @@ async function start(): Promise<void> {
   created.on('hide', () => overlay.preview())
   created.on('minimize', watchGames)
   created.on('focus', () => void pads.look())
+  // The user can change HDR in Windows too. While the window is hidden or a game is in front, nothing asks.
+  const lookAtHdr = (): void => { if (created.isVisible() && !created.isMinimized()) void hdr.look() }
+  created.on('show', lookAtHdr)
+  created.on('restore', lookAtHdr)
+  created.on('focus', lookAtHdr)
   created.hookWindowMessage(WM_DEVICECHANGE, () => pads.devicesChanged())
   created.on('closed', () => {
     running.watch(false)

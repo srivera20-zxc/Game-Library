@@ -1,7 +1,8 @@
-import type { Collection, Game, StoreStatus } from '../../../shared/types'
+import type { Collection, Game, HdrState, StoreStatus } from '../../../shared/types'
 import { formatSince } from '../format'
 import type { Counts, FixedView, View } from '../library'
 import { describeRules } from '../rules'
+import { HdrButton } from './HdrButton'
 import { Icon, type IconName } from './Icon'
 import { NowRunning } from './NowRunning'
 import { Menu } from './Popup'
@@ -45,6 +46,11 @@ interface Props {
   onAdd: () => void
   /** The user is choosing a program, or it is being looked up. */
   adding: boolean
+  /** Missing when the app cannot switch HDR. */
+  hdr: HdrState | undefined
+  /** HDR is being switched by hand. */
+  hdrBusy: boolean
+  onHdr: (on: boolean) => void
   /** Missing when DLSS 5 Manager is not on this PC. */
   onDlssManager: (() => void) | undefined
   onCreate: (gamePass: boolean) => void
@@ -53,7 +59,7 @@ interface Props {
   onDelete: (collection: Collection) => void
 }
 
-export function Sidebar({ view, counts, collections, catalogue, members, statuses, now, folds, onFold, onView, running, onShow, onClose, onSync, onAdd, adding, onDlssManager, onCreate, onEdit, onRename, onDelete }: Props) {
+export function Sidebar({ view, counts, collections, catalogue, members, statuses, now, folds, onFold, onView, running, onShow, onClose, onSync, onAdd, adding, hdr, hdrBusy, onHdr, onDlssManager, onCreate, onEdit, onRename, onDelete }: Props) {
   const isOpen = (id: string, usual = true) => folds[`side:${id}`] ?? usual
   const heading = (id: string, label: string, { count, usual = true, add }: { count: number; usual?: boolean; add?: { label: string; run: () => void } }) => {
     const open = isOpen(id, usual)
@@ -122,6 +128,7 @@ export function Sidebar({ view, counts, collections, catalogue, members, statuse
         <div className="side-actions">
           <button type="button" className="button" title="Add a game that is not from one of the stores" disabled={adding} onClick={onAdd}><Icon name="plus" />{adding ? 'Adding' : 'Add game'}</button>
           <button type="button" className="button" title={synced ? `Last sync: ${formatSince(synced, now)}` : 'Get the newest games from every store'} disabled={syncing} onClick={onSync}><Icon name="sync" className={syncing ? 'spinning' : ''} /><span aria-live="polite">{syncing ? 'Syncing' : 'Sync'}</span></button>
+          {hdr && <HdrButton display={hdr.mainDisplay} busy={hdrBusy} onSwitch={onHdr} />}
         </div>
         {onDlssManager && (
           <button type="button" className="nav-item" title="Open DLSS 5 Manager in its own window" onClick={onDlssManager}>

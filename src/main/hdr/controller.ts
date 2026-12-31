@@ -1,6 +1,6 @@
 import type { Game, HdrState, Result, Settings } from '../../shared/types'
 import { belongsTo, findGameFiles, type GameFiles } from './game-files'
-import { Refused, type Display, type Helper } from './helper'
+import { Refused, type Display, type HdrMode, type Helper } from './helper'
 import { createProcessSource, type ProcessSource } from './processes'
 import type { HdrRecord, HeldDisplay } from './record'
 import type { HdrScreen } from './screen'
@@ -23,6 +23,8 @@ export interface HdrOptions {
   settings(): Pick<Settings, 'hdrOffAfter'>
   /** Whether the user can see the app now. Then a countdown comes before HDR turns off, so they can keep it on. */
   isSeen?(): boolean
+  /** Whether the app's window has the focus, so that no game is in front. Only then a display change is looked into with the helper. */
+  isInFront?(): boolean
   /** The saved record. Fits JsonFile<HdrRecord | null>. */
   file: { load(): Promise<HdrRecord | null>; save(record: HdrRecord | null): Promise<void> }
   openHelper(): Helper
@@ -38,6 +40,10 @@ export const NOTES = {
   unsupported: 'Your main monitor does not support HDR, so the game started without it.',
   limited: 'HDR is switched on, but Windows is not using it right now. This can happen on battery power.',
   staysOn: 'HDR is on. It will stay on, because the app cannot tell when this game closes.',
+  noHdr: 'Your main monitor does not support HDR.',
+  handOn: 'HDR could not be turned on. You can try it in Windows display settings.',
+  handOff: 'HDR could not be turned off. You can try it in Windows display settings.',
+  unconfirmed: 'Windows did not confirm the change of HDR in time. You can check it in Windows display settings.',
   notTurnedOff: 'HDR could not be turned off after the last game. You can turn it off in Windows display settings.'
 } as const
 
@@ -48,6 +54,8 @@ export const OFFER_MS = 60_000
 const TURN_ON_LIMIT_MS = 3_000
 const HELPER_LIMIT_MS = 5_000
 const CONFIRM_EVERY_MS = 100
+/** For a switch by hand. Shorter than HELPER_LIMIT_MS, so that the answer can still say how far it came. */
+const CONFIRM_LIMIT_MS = 3_000
 const STARTING_POLL_MS = 5_000
 const RUNNING_POLL_MS = 3_000
 /** A game is gone, and may have closed for good. */
@@ -70,7 +78,7 @@ const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(
 
 /**
  * Turns HDR on for the main display before a game starts, and off after the last one closes.
- * It only ever turns off what it turned on itself.
+ * By itself, it only ever turns off what it turned on. What the user switches by hand is theirs from then on.
  */
 export class HdrController {
   /** Called when getState() has something new. */
@@ -89,6 +97,15 @@ export class HdrController {
   private unsupported?: number
   /** The main display that was last found to have HDR. */
   private supported?: number
+  /** What Windows last said about the main display. A display change makes it old, except until `sureUntil`: right after a switch by hand, Electron can still report the old value. */
+  private read?: { screenId: number; hdr: HdrMode; sureUntil?: number }
+  /** Windows did not answer the last look. Apart from `unavailable`, so that Play still says so once. */
+  private unread = false
+  private looking?: { done: Promise<void>; stop: AbortController }
+  /** Counts the display changes, so that a look which one of them overtook is not believed. */
+  private changes = 0
+  /** Switches by hand that have not finished. */
+  private handsBusy = 0
   /** When a look first found none of a game's programs, by game. */
   private readonly goneSince = new Map<string, number>()
   private steam?: { stop(): Promise<void> }
@@ -136,7 +153,8 @@ export class HdrController {
 
   getState(): HdrState {
     const main = this.options.screen.main()
-    const mainDisplay = main.hdr ? 'on' : main.id === this.unsupported ? 'unsupported' : this.unavailable ? 'unavailable' : 'off'
+    const read = this.read?.screenId === main.id ? this.read.hdr : undefined
+    const mainDisplay = read ?? (main.hdr ? 'on' : main.id === this.unsupported ? 'unsupported' : this.unavailable || this.unread ? 'unavailable' : 'off')
     return { mainDisplay, turnedOn: this.displays.length > 0, ...(this.offAt !== undefined && { offAt: this.offAt }), ...(this.offer && { offSince: this.offer.since }), ...(this.problem && { problem: this.problem }) }
   }
 
@@ -159,21 +177,100 @@ export class HdrController {
     return this.inTurn(async (): Promise<Result> => {
       const { offer } = this
       if (!offer || this.closed) return { ok: false, error: 'This is no longer possible. You can turn HDR on in Windows display settings.' }
-      const helper = this.open()
-      const timer = setTimeout(() => helper.close(), HELPER_LIMIT_MS)
       try {
-        for (const { id } of offer.displays) await helper.setHdr(id, true)
+        await this.withHelper(async (helper) => {
+          for (const { id } of offer.displays) await helper.setHdr(id, true)
+        })
+        this.read = undefined
         this.endOffer()
         this.displays = offer.displays.map((held) => ({ ...held, since: Date.now() }))
         await this.keep()
         return { ok: true }
       } catch {
         return { ok: false, error: NOTES.failed }
-      } finally {
-        clearTimeout(timer)
-        helper.close()
       }
     })
+  }
+
+  /** The user's own switch for the main display. From then on HDR there is theirs: no game turns it off, and nothing counts down. */
+  switchByHand(on: boolean): Promise<Result> {
+    this.handsBusy++
+    this.looking?.stop.abort()
+    return this.inTurn(() => this.switchNow(on)).finally(() => this.handsBusy--)
+  }
+
+  private async switchNow(on: boolean): Promise<Result> {
+    if (this.closed) return { ok: false, error: on ? NOTES.handOn : NOTES.handOff }
+    const screenId = this.options.screen.main().id
+    let accepted = false
+    try {
+      return await this.withHelper(async (helper): Promise<Result> => {
+        const display = findMain(await helper.displays())
+        this.learn(screenId, display)
+        if (!display) return { ok: false, error: on ? NOTES.handOn : NOTES.handOff }
+        if (display.hdr === 'unsupported') return { ok: false, error: NOTES.noHdr }
+        // Before HDR comes on, so that a crash leaves no record that would turn it off again.
+        if (on) await this.letGo(display.id)
+        let hdr: HdrMode = display.hdr
+        const isDone = (): boolean => hdr === (on ? 'on' : 'off')
+        if ((hdr === 'off') === on) {
+          await helper.setHdr(display.id, on)
+          accepted = true
+          this.read = undefined
+        }
+        if (!on) await this.letGo(display.id)
+        for (const until = Date.now() + CONFIRM_LIMIT_MS; accepted && !isDone() && Date.now() < until; ) {
+          await wait(CONFIRM_EVERY_MS)
+          hdr = (await helper.displays()).find(({ id }) => id === display.id)?.hdr ?? hdr
+        }
+        this.endOffer()
+        this.read = { screenId, hdr, sureUntil: Date.now() + SCREEN_SETTLES_MS }
+        if (on && hdr === 'waiting') return { ok: true, note: NOTES.limited }
+        return isDone() ? { ok: true } : { ok: false, error: NOTES.unconfirmed }
+      })
+    } catch (error) {
+      if (accepted) return { ok: false, error: NOTES.unconfirmed }
+      if (!(error instanceof Refused)) {
+        this.read = undefined
+        this.unread = true
+      }
+      return { ok: false, error: on ? NOTES.handOn : NOTES.handOff }
+    } finally {
+      this.publish()
+    }
+  }
+
+  /** This display is the user's now. A game can still hold HDR on another one. */
+  private async letGo(displayId: string): Promise<void> {
+    const left = this.displays.filter(({ id }) => id !== displayId)
+    if (left.length === 0) return this.release([])
+    this.displays = left
+    this.shown.delete(displayId)
+    await this.save()
+  }
+
+  /** Asks Windows about the main display, for when the user comes back to the app. Changes nothing, gives way to a launch and a switch, and never rejects. */
+  look(): Promise<void> {
+    if (this.looking) return this.looking.done
+    const stop = new AbortController()
+    const done = this.inTurn(() => this.readWindows(stop.signal)).finally(() => (this.looking = undefined))
+    this.looking = { done, stop }
+    return done
+  }
+
+  private async readWindows(stop: AbortSignal): Promise<void> {
+    if (this.closed || stop.aborted) return
+    const { changes } = this
+    const screenId = this.options.screen.main().id
+    try {
+      const display = await this.withHelper(async (helper) => findMain(await helper.displays()), stop)
+      if (changes === this.changes) this.learn(screenId, display)
+    } catch {
+      if (stop.aborted) return
+      this.read = undefined
+      this.unread = true
+    }
+    this.publish()
   }
 
   /** Only for this once. */
@@ -202,15 +299,8 @@ export class HdrController {
       const answer = known()
       if (answer !== undefined || this.closed) return answer ?? true
       const screenId = this.options.screen.main().id
-      const helper = this.open()
-      const timer = setTimeout(() => helper.close(), HELPER_LIMIT_MS)
-      try {
-        this.learn(screenId, findMain(await helper.displays()))
-        this.publish()
-      } finally {
-        clearTimeout(timer)
-        helper.close()
-      }
+      this.learn(screenId, await this.withHelper(async (helper) => findMain(await helper.displays())))
+      this.publish()
       return known() ?? true
     }).catch(() => true)
   }
@@ -219,7 +309,11 @@ export class HdrController {
   async beforeLaunch(game: LaunchGame, wanted: boolean): Promise<HdrLaunch> {
     const untouched: HdrLaunch = { cancel: async () => undefined }
     if (this.closed) return untouched
-    if ((this.displays.length === 0 && !this.shouldTurnOn(wanted)) || (this.kept && !wanted)) return untouched
+    const isNothing = (): boolean => (this.displays.length === 0 && !this.shouldTurnOn(wanted)) || (this.kept && !wanted)
+    // The user has just pressed the switch, so what this launch has to do is known only after that.
+    const afterHand = this.handsBusy > 0
+    if (!afterHand && isNothing()) return untouched
+    this.looking?.stop.abort()
 
     const heldBefore = this.displays.length > 0
     const limit = new AbortController()
@@ -228,7 +322,7 @@ export class HdrController {
     let added = false
     let wasKept = false
     const work = this.inTurn(async () => {
-      if (this.closed) return undefined
+      if (this.closed || (afterHand && isNothing())) return undefined
       this.endOffer()
       const counting = this.offAt !== undefined
       wasKept = this.kept
@@ -262,7 +356,8 @@ export class HdrController {
 
     const cancel = (): Promise<void> =>
       this.inTurn(async () => {
-        if (!added) return
+        // Without a display, the user has switched HDR themselves in the meantime.
+        if (!added || this.displays.length === 0) return
         this.games = this.games.filter(({ id }) => id !== game.id)
         if (this.games.length === 0) await (wasKept ? this.keep() : this.turnOff(true))
         else await this.save()
@@ -279,6 +374,7 @@ export class HdrController {
   async close(): Promise<void> {
     if (this.offAt !== undefined) void this.inTurn(() => this.turnOff(false)).catch(() => undefined)
     this.closed = true
+    this.looking?.stop.abort()
     this.stopScreen()
     clearTimeout(this.pollTimer)
     clearTimeout(this.screenTimer)
@@ -290,7 +386,8 @@ export class HdrController {
 
   private shouldTurnOn(wanted: boolean): boolean {
     const main = this.options.screen.main()
-    return wanted && !main.hdr && main.id !== this.unsupported
+    const isOn = this.read?.screenId === main.id ? this.read.hdr === 'on' : main.hdr
+    return wanted && !isOn && main.id !== this.unsupported
   }
 
   /** Returns a note for the user when something is worth saying. */
@@ -304,7 +401,6 @@ export class HdrController {
     let accepted = false
     try {
       const display = findMain(await helper.displays())
-      this.unavailable = false
       this.learn(screenId, display)
       this.publish()
       if (!display) return NOTES.failed
@@ -328,6 +424,7 @@ export class HdrController {
       }
       await helper.setHdr(display.id, true)
       accepted = true
+      this.read = undefined
       while (!(await helper.displays()).some(({ id, hdr }) => id === display.id && hdr === 'on')) await wait(CONFIRM_EVERY_MS)
       this.confirm(display.id)
       this.problem = undefined
@@ -480,6 +577,7 @@ export class HdrController {
         if (!display) continue
         if (display.hdr === 'on' || display.hdr === 'waiting') {
           await helper.setHdr(held.id, false)
+          this.read = undefined
           off.push(held)
         }
         left = left.filter((one) => one !== held)
@@ -513,6 +611,9 @@ export class HdrController {
   private learn(screenId: number, display: Display | undefined): void {
     this.unsupported = display?.hdr === 'unsupported' ? screenId : undefined
     this.supported = display && display.hdr !== 'unsupported' ? screenId : undefined
+    this.read = display && { screenId, hdr: display.hdr }
+    this.unavailable = false
+    this.unread = !display
   }
 
   private confirm(displayId: string): void {
@@ -522,9 +623,17 @@ export class HdrController {
   private screenChanged(): void {
     this.unsupported = undefined
     this.supported = undefined
+    this.changes++
+    if (!((this.read?.sureUntil ?? 0) > Date.now())) this.read = undefined
     this.publish()
     clearTimeout(this.screenTimer)
-    this.screenTimer = setTimeout(() => void this.inTurn(() => this.readScreen()), SCREEN_SETTLES_MS)
+    this.screenTimer = setTimeout(() => {
+      this.read = undefined
+      this.publish()
+      void this.inTurn(() => this.readScreen())
+      // During a game, Electron's own answer has to do.
+      if (this.games.length === 0 && this.options.isInFront?.()) void this.look()
+    }, SCREEN_SETTLES_MS)
   }
 
   /** Notices when the user changes HDR during a game. From then on it is theirs. */
@@ -568,6 +677,21 @@ export class HdrController {
 
   private open(): Helper {
     return this.options.openHelper()
+  }
+
+  /** Ends the helper when the work is done, at a stop, or when Windows takes too long. */
+  private async withHelper<T>(work: (helper: Helper) => Promise<T>, stop?: AbortSignal): Promise<T> {
+    const helper = this.open()
+    const end = (): void => helper.close()
+    const timer = setTimeout(end, HELPER_LIMIT_MS)
+    stop?.addEventListener('abort', end, { once: true })
+    try {
+      return await work(helper)
+    } finally {
+      clearTimeout(timer)
+      stop?.removeEventListener('abort', end)
+      end()
+    }
   }
 
   /** One change at a time, in the order they were asked for. */
