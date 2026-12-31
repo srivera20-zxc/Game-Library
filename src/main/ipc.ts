@@ -81,6 +81,7 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
   handle('checkHdr', async () => library.checkHdr())
   handle('turnHdrBackOn', async () => library.turnHdrBackOn())
   handle('answerHdr', async (keep) => library.answerHdr(readBoolean(keep)))
+  handle('switchHdr', async (on) => library.switchHdr(readBoolean(on)))
   handle('updateSettings', async (patch) => library.updateSettings(readSettingsPatch(patch)))
   handle('clearPlaytime', async () => library.clearPlaytime())
   handle('setStartWithWindows', async (on) => library.setStartWithWindows(readBoolean(on)))

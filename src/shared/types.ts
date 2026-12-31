@@ -263,8 +263,8 @@ export interface Settings {
 }
 
 export interface HdrState {
-  /** `unsupported` and `unavailable` (Windows did not let the app ask) are known only after HDR has been needed or chosen. */
-  mainDisplay: 'on' | 'off' | 'unsupported' | 'unavailable'
+  /** `waiting`: switched on, but Windows is not using it, for example on battery power. `unavailable`: Windows did not let the app ask. */
+  mainDisplay: 'on' | 'off' | 'waiting' | 'unsupported' | 'unavailable'
   /** HDR is on because of this app. */
   turnedOn: boolean
   /** The last game has closed, and HDR turns off then, in milliseconds since 1970. See `answerHdr`. */
@@ -410,6 +410,8 @@ export interface LibraryApi extends AutomationsApi {
   answerHdr(keep: boolean): Promise<Result>
   /** For a minute after HDR has turned off after a game. */
   turnHdrBackOn(): Promise<Result>
+  /** The user's own switch for the main monitor. The app then leaves HDR as they chose. */
+  switchHdr(on: boolean): Promise<Result>
   updateSettings(patch: Partial<Settings>): Promise<Result>
   /** Deletes everything that this app counted itself. */
   clearPlaytime(): Promise<Result>

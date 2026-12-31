@@ -400,6 +400,7 @@ An installed game that starts with HDR has an "HDR" mark on its cover and in the
 
 When you press Play on one of them, the app turns on HDR on your main monitor, waits up to 3 seconds for Windows to confirm, and then opens the store's app. A problem with HDR never stops the game. After the last game you started here closes, the app turns HDR off again.
 
+- **The HDR button** in the sidebar, under **Add game**, shows whether HDR is on for your main monitor and turns it on or off. It also follows a change that you make with Win+Alt+B or in Windows settings. What you choose there is yours: HDR that you turned on stays on after a game, HDR that you turned off stays off until you press Play on a game with HDR, and a countdown ends. If your main monitor does not support HDR, the button is off and says why.
 - HDR that was already on is never turned off. If you change HDR yourself during a game, the app leaves it alone.
 - While the app's window is open, a countdown of 3 seconds starts as soon as the app sees that the game is gone, with **Keep HDR on** and **Turn off now**. It stops when the game opens again. With the app in the tray or minimised, HDR turns off without it.
 - For a minute after that, the app offers **Turn HDR back on**.
@@ -417,7 +418,7 @@ HDR stays on, or is not turned on, in these cases:
 - **Another program with the same file name starts at the same time as the game.** HDR stays on until that program closes.
 - **Wallpaper Engine or a similar program is started with Play.** HDR stays on until it closes, so do not choose HDR for it.
 
-The app's own helper switches HDR, in a fraction of a second, and ends before the game opens. It does not matter what Steam counts as an open game, so a launcher or tool that you started from Steam does not get in the way. While a game runs, the app only checks Windows' list of programs, every few seconds. The helper opens no game and needs no rights.
+The app's own helper switches HDR, in a fraction of a second, and ends before the game opens. It does not matter what Steam counts as an open game, so a launcher or tool that you started from Steam does not get in the way. It also runs for a moment when you open or come back to the app's window, to read whether HDR is on. While a game runs, the app only checks Windows' list of programs, every few seconds. The helper opens no game and needs no rights.
 
 Syncing uses Windows PowerShell: the app asks it for the list of installed Xbox games at every start, at every sync, and when an Xbox game folder changes. [Steam asks players to close PowerShell](https://help.steampowered.com/en/faqs/view/22C0-03D0-AE4B-04E8) while they play games with Valve Anti-Cheat. While Steam has a game open, or a game that the app counts the time of, the app keeps the last list instead and asks again after that game closes.
 

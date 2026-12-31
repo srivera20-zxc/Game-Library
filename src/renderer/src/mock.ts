@@ -1,6 +1,6 @@
 /**
  * Stand-in for the main process, for running the interface in an ordinary browser.
- * Development only. Try ?state=first-run|empty|loading|error|notice, ?hdr=on|off|closing|ended|unsupported|unavailable|problem, ?games=2000, ?collections=30, ?sources=fallback|closed|setting|missing|hwinfo|denied|sign-out|failed, ?overlay=none|one|two|starting|waiting|absent|doubtful|closed|refused|restart|fixed|still|lost, ?storage=measuring|waiting|stopped|failed|gone|clean|problem|binfull, ?mods=looking|waiting|none|failed|changed|stuck|badfile|locked|manager, ?saves=first|none|looking|waiting|working|failed|gone|old|over|off|stuck|cloud|refused|same|ask, ?emulators or ?emulators=none|looking|waiting|gone|off|failed|unknown|refused, and ?invented for no real titles.
+ * Development only. Try ?state=first-run|empty|loading|error|notice, ?hdr=on|off|waiting|closing|ended|unsupported|unavailable|refused|problem, ?games=2000, ?collections=30, ?sources=fallback|closed|setting|missing|hwinfo|denied|sign-out|failed, ?overlay=none|one|two|starting|waiting|absent|doubtful|closed|refused|restart|fixed|still|lost, ?storage=measuring|waiting|stopped|failed|gone|clean|problem|binfull, ?mods=looking|waiting|none|failed|changed|stuck|badfile|locked|manager, ?saves=first|none|looking|waiting|working|failed|gone|old|over|off|stuck|cloud|refused|same|ask, ?emulators or ?emulators=none|looking|waiting|gone|off|failed|unknown|refused, and ?invented for no real titles.
  */
 import { changePassed, changeWishes, isPassChange } from '../../main/deals/wishes'
 import type { Wish } from '../../shared/deals'
@@ -132,7 +132,7 @@ function mockHdr(value: string | null): HdrState {
   if (value === 'ended') return { mainDisplay: 'off', turnedOn: false, offSince: Date.now() }
   if (value === 'closing') return { mainDisplay: 'on', turnedOn: true, offAt: Date.now() + 3_000 }
   if (value === 'problem') return { mainDisplay: 'on', turnedOn: true, problem: 'HDR could not be turned off after the last game. You can turn it off in Windows display settings.' }
-  return { mainDisplay: value === 'on' || value === 'unsupported' || value === 'unavailable' ? value : 'off', turnedOn: false }
+  return { mainDisplay: value === 'on' || value === 'waiting' || value === 'unsupported' || value === 'unavailable' ? value : 'off', turnedOn: false }
 }
 
 /** What the overlay finds on a PC. Without ?sources=, all is well. */
@@ -393,6 +393,12 @@ export function createMock(): LibraryApi {
     checkHdr: async () => noHdr || OK,
     async turnHdrBackOn() {
       update({ hdr: { mainDisplay: 'on', turnedOn: false } })
+      return OK
+    },
+    async switchHdr(on) {
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      if (query.get('hdr') === 'refused' || query.get('hdr') === 'unavailable') return { ok: false, error: `HDR could not be turned ${on ? 'on' : 'off'}. You can try it in Windows display settings.` }
+      update({ hdr: { mainDisplay: on ? 'on' : 'off', turnedOn: false } })
       return OK
     },
     async answerHdr(keep) {

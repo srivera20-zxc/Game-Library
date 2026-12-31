@@ -150,6 +150,9 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var
 [aria-expanded='true'] > .chevron { rotate: 90deg; }
 .side-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); padding: var(--space-1) var(--space-1) var(--space-2); }
 .side-actions .button { padding: 0 var(--space-2); font-weight: 400; }
+.side-actions .hdr-button { grid-column: 1 / -1; justify-content: flex-start; padding: 0 var(--space-3); }
+.hdr-button > :last-child { margin-left: auto; }
+.hdr-button[aria-pressed='true'] > :last-child { font-weight: 600; }
 .sidebar-note { padding: 0 var(--space-3) var(--space-1); color: var(--muted); font-size: var(--small); }
 .nav-item { display: flex; align-items: center; gap: var(--space-3); width: 100%; height: 34px; padding: 0 var(--space-3); border-radius: var(--radius); }
 .nav-item:hover:enabled { background: var(--raised); }

@@ -25,6 +25,10 @@ class FakePc {
   settings = { hdrOffAfter: true }
   /** Whether the app's window is open. */
   seen = false
+  /** Whether that window has the focus. */
+  inFront = false
+  /** What Electron still says about the main display, when that is behind. */
+  electronSays?: boolean
   /** A Steam game that this app did not start. */
   steamGameOpen = false
   saved: HdrRecord | null = null
@@ -91,7 +95,7 @@ class FakePc {
       screen: {
         main: () => {
           const main = this.displays.find((one) => one.main)!
-          return { id: number(main.id), hdr: main.hdr === 'on' }
+          return { id: number(main.id), hdr: this.electronSays ?? main.hdr === 'on' }
         },
         hdr: (id) => this.displays[id] && this.displays[id].hdr === 'on',
         onChange: (listener) => {
@@ -101,6 +105,7 @@ class FakePc {
       },
       settings: () => this.settings,
       isSeen: () => this.seen,
+      isInFront: () => this.inFront,
       file: {
         load: async () => parseHdrRecord(JSON.parse(JSON.stringify(this.saved))) ?? null,
         save: async (record) => void (this.saved = JSON.parse(JSON.stringify(record)) as HdrRecord | null)
@@ -414,6 +419,271 @@ describe('HdrController', () => {
       for (let i = 0; i < 60 && hdr.getState().offAt === undefined; i++) await pass(100)
       await settle(hdr.answer(false))
       expect(hdr.getState()).toEqual({ mainDisplay: 'off', turnedOn: false })
+    })
+  })
+
+  describe('the switch for HDR by hand', () => {
+    const OK = { ok: true }
+
+    it('turns HDR on and off, says so at once, and leaves no record', async () => {
+      const hdr = pc.start()
+      expect(await settle(hdr.switchByHand(true), SECOND)).toEqual(OK)
+      expect(hdr.getState()).toEqual({ mainDisplay: 'on', turnedOn: false })
+      expect(await settle(hdr.switchByHand(false), SECOND)).toEqual(OK)
+      expect(hdr.getState()).toEqual({ mainDisplay: 'off', turnedOn: false })
+      expect(pc.switches).toEqual(['tv on', 'tv off'])
+      expect(pc.saved).toBeNull()
+      expect(pc.openHelpers).toBe(0)
+    })
+
+    it('leaves HDR on after a game when it was turned on by hand before', async () => {
+      pc.seen = true
+      const hdr = pc.start()
+      await settle(hdr.switchByHand(true))
+      pc.stop(await playLong(hdr, 'a'))
+      await pass(10 * MINUTE)
+      expect(pc.switches).toEqual(['tv on'])
+      expect(hdr.getState()).toEqual({ mainDisplay: 'on', turnedOn: false })
+    })
+
+    it('stays off when turned off during a game, and nothing happens when the game closes', async () => {
+      pc.seen = true
+      const hdr = pc.start()
+      const pid = await playLong(hdr, 'a')
+      expect(await settle(hdr.switchByHand(false))).toEqual(OK)
+      expect(pc.saved).toBeNull()
+      const states: (number | undefined)[] = []
+      hdr.onChange = () => void states.push(hdr.getState().offAt, hdr.getState().offSince)
+      pc.stop(pid)
+      await pass(10 * MINUTE)
+      expect(pc.switches).toEqual(['tv on', 'tv off'])
+      expect(states.filter(Boolean)).toEqual([])
+    })
+
+    it('makes HDR the user\'s when they turn it off and on during the game, also after a restart', async () => {
+      pc.seen = true
+      const hdr = pc.start()
+      const pid = await playLong(hdr, 'a')
+      await settle(hdr.switchByHand(false))
+      await settle(hdr.switchByHand(true))
+      expect(pc.saved).toBeNull()
+      await hdr.close()
+      const again = pc.start()
+      await again.start()
+      pc.stop(pid)
+      await pass(10 * MINUTE)
+      expect(pc.switches).toEqual(['tv on', 'tv off', 'tv on'])
+      expect(again.getState()).toEqual({ mainDisplay: 'on', turnedOn: false })
+    })
+
+    it('takes over HDR that a running game turned on, without a switch', async () => {
+      const hdr = pc.start()
+      const pid = await playLong(hdr, 'a')
+      expect(await settle(hdr.switchByHand(true))).toEqual(OK)
+      expect(pc.saved).toBeNull()
+      pc.stop(pid)
+      await pass(10 * MINUTE)
+      expect(pc.switches).toEqual(['tv on'])
+    })
+
+    it.each([[false, ['tv on', 'tv off']], [true, ['tv on']]])('settles the countdown: %s', async (on, switches) => {
+      pc.seen = true
+      const hdr = pc.start()
+      pc.stop(await playLong(hdr, 'a'))
+      for (let i = 0; i < 60 && hdr.getState().offAt === undefined; i++) await pass(100)
+      await settle(hdr.switchByHand(on), SECOND)
+      expect(hdr.getState()).toEqual({ mainDisplay: on ? 'on' : 'off', turnedOn: false })
+      await pass(10 * MINUTE)
+      expect(pc.switches).toEqual(switches)
+      expect(pc.saved).toBeNull()
+    })
+
+    it('ends the offer to turn HDR back on', async () => {
+      const hdr = pc.start()
+      pc.stop(await playLong(hdr, 'a'))
+      await pass(10 * SECOND)
+      expect(hdr.getState().offSince).toBeDefined()
+      await settle(hdr.switchByHand(false))
+      expect(hdr.getState()).toEqual({ mainDisplay: 'off', turnedOn: false })
+    })
+
+    it('ends "kept until the next game" too', async () => {
+      pc.seen = true
+      const hdr = pc.start()
+      pc.stop(await playLong(hdr, 'a'))
+      for (let i = 0; i < 60 && hdr.getState().offAt === undefined; i++) await pass(100)
+      await settle(hdr.answer(true))
+      await settle(hdr.switchByHand(true))
+      pc.stop(await playLong(hdr, 'b'))
+      await pass(10 * MINUTE)
+      expect(pc.switches).toEqual(['tv on'])
+    })
+
+    it('keeps the order of a press and a launch at the same time', async () => {
+      const hdr = pc.start()
+      // On by hand, then Play: the user's.
+      void hdr.switchByHand(true)
+      const first = await play(hdr, 'a')
+      expect(hdr.getState().turnedOn).toBe(false)
+      // Off by hand, then Play: the game turns it on again, and it is the app's.
+      void hdr.switchByHand(false)
+      const second = await play(hdr, 'b')
+      expect(pc.switches).toEqual(['tv on', 'tv off', 'tv on'])
+      expect(hdr.getState()).toEqual({ mainDisplay: 'on', turnedOn: true })
+      // Play, then off by hand: off.
+      const launch = hdr.beforeLaunch(game('c'), true)
+      void hdr.switchByHand(false)
+      await settle(launch)
+      for (const pid of [first, second, pc.run('c')]) pc.stop(pid)
+      await pass(10 * MINUTE)
+      expect(pc.switches).toEqual(['tv on', 'tv off', 'tv on', 'tv off'])
+      expect(pc.saved).toBeNull()
+    })
+
+    it('does nothing for a game without HDR that starts during a press', async () => {
+      const hdr = pc.start()
+      void hdr.switchByHand(true)
+      expect((await settle(hdr.beforeLaunch(game('a'), false))).note).toBeUndefined()
+      expect(pc.saved).toBeNull()
+      expect(hdr.getState()).toEqual({ mainDisplay: 'on', turnedOn: false })
+    })
+
+    it('stays off when the launcher then cannot be opened', async () => {
+      const hdr = pc.start()
+      const launch = await settle(hdr.beforeLaunch(game('a'), true))
+      await settle(hdr.switchByHand(false))
+      await settle(hdr.switchByHand(true))
+      await settle(launch.cancel())
+      expect(pc.switches).toEqual(['tv on', 'tv off', 'tv on'])
+    })
+
+    it('goes by Windows when Electron is still behind', async () => {
+      pc.display('tv').hdr = 'on'
+      pc.electronSays = true
+      const hdr = pc.start()
+      await settle(hdr.switchByHand(false), 500)
+      expect(hdr.getState().mainDisplay).toBe('off')
+      await settle(hdr.beforeLaunch(game('a'), true), SECOND)
+      expect(pc.switches).toEqual(['tv off', 'tv on'])
+    })
+
+    it('leaves another display to the game that holds it', async () => {
+      const hdr = pc.start()
+      const pid = await playLong(hdr, 'a')
+      pc.makeMain('side')
+      await pass(5 * SECOND)
+      await settle(hdr.switchByHand(true))
+      expect(pc.switches).toEqual(['tv on', 'side on'])
+      pc.stop(pid)
+      await pass(MINUTE)
+      expect(pc.switches).toEqual(['tv on', 'side on', 'tv off'])
+      expect(pc.saved).toBeNull()
+    })
+
+    it('refuses with the reason on a display without HDR', async () => {
+      pc.display('tv').hdr = 'unsupported'
+      const hdr = pc.start()
+      expect(await settle(hdr.switchByHand(true))).toEqual({ ok: false, error: NOTES.noHdr })
+      expect(hdr.getState().mainDisplay).toBe('unsupported')
+    })
+
+    it.each<[string, (pc: FakePc) => void, string, string]>([
+      ['Windows refuses', (pc) => (pc.refuses = true), NOTES.handOn, 'off'],
+      ['the helper is blocked', (pc) => (pc.helperBlocked = true), NOTES.handOn, 'unavailable'],
+      ['the helper never answers', (pc) => (pc.hangs = true), NOTES.handOn, 'unavailable'],
+      ['the screen does not follow', (pc) => (pc.switchTakesMs = 60 * MINUTE), NOTES.unconfirmed, 'off']
+    ])('says so when %s, and works again later', async (_, breaks, error, state) => {
+      const hdr = pc.start()
+      breaks(pc)
+      expect(await settle(hdr.switchByHand(true), 6 * SECOND)).toEqual({ ok: false, error })
+      expect(hdr.getState()).toEqual({ mainDisplay: state, turnedOn: false })
+      expect(pc.openHelpers).toBe(0)
+      Object.assign(pc, { refuses: false, helperBlocked: false, hangs: false, switchTakesMs: 200 })
+      expect(await settle(hdr.switchByHand(true))).toEqual(OK)
+    })
+
+    it('leaves the countdown when Windows refuses', async () => {
+      pc.seen = true
+      const hdr = pc.start()
+      pc.stop(await playLong(hdr, 'a'))
+      for (let i = 0; i < 60 && hdr.getState().offAt === undefined; i++) await pass(100)
+      pc.refuses = true
+      expect(await settle(hdr.switchByHand(false), 100)).toEqual({ ok: false, error: NOTES.handOff })
+      expect(hdr.getState().offAt).toBeDefined()
+    })
+
+    it('turns off HDR that Windows is not using, and says when it is not used', async () => {
+      pc.display('tv').hdr = 'waiting'
+      const hdr = pc.start()
+      await settle(hdr.look())
+      expect(hdr.getState().mainDisplay).toBe('waiting')
+      expect(await settle(hdr.switchByHand(true))).toEqual({ ok: true, note: NOTES.limited })
+      expect(pc.switches).toEqual([])
+      expect(await settle(hdr.switchByHand(false))).toEqual(OK)
+      expect(pc.switches).toEqual(['tv off'])
+    })
+  })
+
+  describe('a look at what Windows has', () => {
+    it('finds what Electron does not say, once for several requests, and changes nothing', async () => {
+      pc.display('tv').hdr = 'unsupported'
+      const hdr = pc.start()
+      expect(hdr.getState().mainDisplay).toBe('off')
+      await settle(Promise.all([hdr.look(), hdr.look(), hdr.look()]))
+      expect(hdr.getState().mainDisplay).toBe('unsupported')
+      expect(pc.helpersStarted).toBe(1)
+      expect(pc.openHelpers).toBe(0)
+      expect(pc.switches).toEqual([])
+    })
+
+    it('says that it does not know when Windows does not answer, until it does', async () => {
+      pc.helperBlocked = true
+      const hdr = pc.start()
+      await settle(hdr.look())
+      expect(hdr.getState().mainDisplay).toBe('unavailable')
+      // Play still says so once.
+      expect((await settle(hdr.beforeLaunch(game('a'), true))).note).toBe(NOTES.failed)
+      pc.helperBlocked = false
+      await settle(hdr.look())
+      expect(hdr.getState().mainDisplay).toBe('off')
+    })
+
+    it('shows a change made in Windows at once, also just after a look', async () => {
+      const hdr = pc.start()
+      await settle(hdr.look())
+      pc.change('tv', 'on')
+      expect(hdr.getState().mainDisplay).toBe('on')
+      pc.change('tv', 'off')
+      expect(hdr.getState().mainDisplay).toBe('off')
+    })
+
+    it('does not hold up a launch', async () => {
+      pc.hangs = true
+      const hdr = pc.start()
+      void hdr.look()
+      await pass(100)
+      pc.hangs = false
+      await settle(hdr.beforeLaunch(game('a'), true), SECOND)
+      expect(pc.switches).toEqual(['tv on'])
+    })
+
+    it('happens after a display change only while the app is in front, and never during a game or by the clock', async () => {
+      const hdr = pc.start()
+      pc.change('tv', 'unsupported')
+      await pass(10 * MINUTE)
+      expect(pc.helpersStarted).toBe(0)
+      pc.inFront = true
+      pc.change('tv', 'unsupported')
+      await pass(10 * MINUTE)
+      expect(pc.helpersStarted).toBe(1)
+      expect(hdr.getState().mainDisplay).toBe('unsupported')
+      pc.change('tv', 'off')
+      await pass(5 * SECOND)
+      await playLong(hdr, 'a')
+      const before = pc.helpersStarted
+      pc.change('side', 'on')
+      await pass(10 * MINUTE)
+      expect(pc.helpersStarted).toBe(before)
     })
   })
 

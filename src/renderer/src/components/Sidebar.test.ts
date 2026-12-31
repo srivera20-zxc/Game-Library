@@ -1,7 +1,7 @@
 import { createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import type { Collection } from '../../../shared/types'
+import type { Collection, HdrState } from '../../../shared/types'
 import { Sidebar } from './Sidebar'
 
 const nothing = () => undefined
@@ -9,7 +9,7 @@ const counts = { library: 9, installed: 0, recent: 0, favourites: 0, finished: 0
 const PASS: Collection = { name: 'Try next', gamePass: true }
 const OWN: Collection = { name: 'Backlog' }
 const render = (over: Partial<ComponentProps<typeof Sidebar>>) => renderToStaticMarkup(createElement(Sidebar, {
-  view: { kind: 'library' }, counts, collections: [PASS, OWN], catalogue: true, members: new Map(), statuses: [], now: 0, folds: {}, running: [], adding: false, onDlssManager: undefined,
+  view: { kind: 'library' }, counts, collections: [PASS, OWN], catalogue: true, members: new Map(), statuses: [], now: 0, folds: {}, running: [], adding: false, hdr: undefined, hdrBusy: false, onHdr: nothing, onDlssManager: undefined,
   onFold: nothing, onView: nothing, onShow: nothing, onClose: nothing, onSync: nothing, onAdd: nothing, onCreate: nothing, onEdit: nothing, onRename: nothing, onDelete: nothing, ...over
 }))
 /** The rows below My Library and its neighbours. */
@@ -26,6 +26,20 @@ it('folds each section also without a collection in it', () => {
   expect(render({ collections: [] })).toContain('Group games by genre')
   expect(rows({ collections: [], folds: CLOSED })).toEqual([])
   expect(render({ collections: [], folds: CLOSED })).not.toContain('Group games by genre')
+})
+
+it('shows whether HDR is on in words too, and not as a button that can be pressed where there is none', () => {
+  const button = (mainDisplay: HdrState['mainDisplay'], hdrBusy = false) => /<button[^>]*hdr-button.*?<\/button>/.exec(render({ hdr: { mainDisplay, turnedOn: false }, hdrBusy }))![0]
+  expect(render({})).not.toContain('hdr-button')
+  expect(button('on')).toMatch(/title="HDR is on for[^"]*" aria-pressed="true".*>On</)
+  expect(button('off')).toMatch(/title="HDR is off for[^"]*" aria-pressed="false".*>Off</)
+  expect(button('waiting')).toMatch(/battery power[^"]*" aria-pressed="true".*>On, not in use</)
+  expect(button('unsupported')).toMatch(/title="Your main monitor does not support HDR\." disabled="".*>Not supported</)
+  expect(button('unavailable')).not.toContain('disabled')
+  expect(button('unavailable')).toContain('>Unknown<')
+  // It keeps the focus, so it is not really disabled.
+  expect(button('off', true)).toMatch(/aria-busy="true" aria-disabled="true".*>Switching</)
+  expect(button('off', true)).not.toContain('disabled=""')
 })
 
 it('still shows where the user is in a closed section', () => {
