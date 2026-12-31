@@ -168,7 +168,8 @@ describe('syncing', () => {
   })
   const addedAt = async (app: AppLibrary) =>
     Object.fromEntries((await app.getSnapshot()).games.map((game) => [game.id, game.addedAt?.slice(0, 10)]))
-  afterEach(() => rm(directory, { recursive: true, force: true }))
+  // Something can still be saving in the background.
+  afterEach(() => rm(directory, { recursive: true, force: true, maxRetries: 5 }))
 
   it('shows saved games after a restart, before any sync', async () => {
     steam.fetchLibrary.mockResolvedValue([owned('1')])

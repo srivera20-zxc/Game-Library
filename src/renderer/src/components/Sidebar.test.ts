@@ -28,18 +28,18 @@ it('folds each section also without a collection in it', () => {
   expect(render({ collections: [], folds: CLOSED })).not.toContain('Group games by genre')
 })
 
-it('shows whether HDR is on in words too, and not as a button that can be pressed where there is none', () => {
-  const button = (mainDisplay: HdrState['mainDisplay'], hdrBusy = false) => /<button[^>]*hdr-button.*?<\/button>/.exec(render({ hdr: { mainDisplay, turnedOn: false }, hdrBusy }))![0]
-  expect(render({})).not.toContain('hdr-button')
-  expect(button('on')).toMatch(/title="HDR is on for[^"]*" aria-checked="true".*>On<.*class="switch"/)
-  expect(button('off')).toMatch(/title="HDR is off for[^"]*" aria-checked="false".*>Off<.*class="switch"/)
-  expect(button('waiting')).toMatch(/battery power[^"]*" aria-checked="true".*>On, not in use<.*class="switch"/)
-  expect(button('unsupported')).toMatch(/title="Your main monitor does not support HDR\." disabled="".*>Not supported</)
-  expect(button('unavailable')).not.toContain('disabled')
-  expect(button('unavailable')).toContain('>Unknown<')
+it('shows whether HDR is on in words too, and only the switch can be pressed', () => {
+  const row = (mainDisplay: HdrState['mainDisplay'], hdrBusy = false) => /<div class="hdr-row".*?<\/div>/.exec(render({ hdr: { mainDisplay, turnedOn: false }, hdrBusy }))![0]
+  expect(render({})).not.toContain('hdr-row')
+  expect(row('on')).toMatch(/>On<\/span><button[^>]*role="switch"[^>]*title="HDR is on for[^"]*" aria-checked="true"/)
+  expect(row('off')).toMatch(/>Off<\/span><button[^>]*role="switch"[^>]*title="HDR is off for[^"]*" aria-checked="false"/)
+  expect(row('waiting')).toMatch(/>Not in use<\/span><button[^>]*battery power[^"]*" aria-checked="true"/)
+  expect(row('unsupported')).toMatch(/>Not supported<\/span><button[^>]*title="Your main monitor does not support HDR\." disabled=""/)
+  expect(row('unavailable')).not.toContain('disabled')
+  expect(row('unavailable')).toContain('>Unknown<')
   // It keeps the focus, so it is not really disabled.
-  expect(button('off', true)).toMatch(/aria-busy="true" aria-disabled="true".*>Switching</)
-  expect(button('off', true)).not.toContain('disabled=""')
+  expect(row('off', true)).toMatch(/>Switching<.*aria-busy="true" aria-disabled="true"/)
+  expect(row('off', true)).not.toContain('disabled=""')
 })
 
 it('still shows where the user is in a closed section', () => {
