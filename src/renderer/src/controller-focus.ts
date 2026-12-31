@@ -205,10 +205,13 @@ export function search(): void {
   press(current() ?? document.body, 'f', { ctrlKey: true })
 }
 
+/** Opens with a right-click. */
+const hasMenu = (el: Element) => isGame(el) || el.matches('[data-tab]')
+
 export function openMenu(): void {
   const el = current()
   if (!el || layer()) return
-  if (isGame(el)) return void el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  if (hasMenu(el)) return void el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
   el.closest('.nav-collection')?.querySelector<HTMLElement>(DOTS)?.click()
 }
 
@@ -268,7 +271,7 @@ export function hints(): Hint[] {
   if (top) return [...list, [['b'], 'Close']]
   if (!game || firstOf('.details, .selection-bar')) list.push([['b'], 'Back'])
   if (game || el?.closest('.details')) list.push([['x'], 'Favourite'])
-  if (game || el?.closest('.nav-collection')) list.push([['menu'], 'More'])
+  if ((el && hasMenu(el)) || el?.closest('.nav-collection')) list.push([['menu'], 'More'])
   if (!el || !isText(el)) list.push([['y'], 'Search'])
   return [...list, [['lb', 'rb'], 'Tabs']]
 }

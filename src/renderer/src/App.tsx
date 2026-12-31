@@ -51,6 +51,7 @@ import {
 } from './library'
 import { loadPrefs, moveFilters, savePrefs, withFilters, type Prefs } from './prefs'
 import { describeRule, describeRules, freeName, suggestName } from './rules'
+import { parseTabs, tabsToSave } from './tabs'
 import { useLook } from './useLook'
 import { useLibrary, useRequests, type ToastAction } from './useLibrary'
 
@@ -169,6 +170,7 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
 
   const patchPrefs = (patch: Partial<Prefs>) => setPrefs((old) => ({ ...old, ...patch }))
   useEffect(() => savePrefs(prefs), [prefs])
+  const tabs = useMemo(() => parseTabs(prefs.tabs), [prefs.tabs])
   const readNews = () => patchPrefs({ seenNews: newsKey(CHANGELOG[0]!) })
   // A new copy has no news, only what comes after it.
   useEffect(() => { if (prefs.seenNews === undefined) readNews() }, [])
@@ -628,6 +630,8 @@ function Library({ api, snapshot }: { api: LibraryApi; snapshot: LibrarySnapshot
     <div className="app" data-page={page}>
       <Tabs
         page={page}
+        order={tabs}
+        onOrder={(order) => patchPrefs({ tabs: tabsToSave(order) })}
         onPage={(next) => leave(() => { setModsOf(undefined); setSavesOf(undefined); setPage(next) })}
         goodWishes={snapshot.wishlist ? goodWishes(snapshot.wishlist, dealMarket(snapshot.settings)) : 0}
         running={games.filter(isOpen)}

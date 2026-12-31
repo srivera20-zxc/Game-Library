@@ -471,6 +471,10 @@ Closing the window leaves the app running in the tray, the icons near the clock.
 
 When [DLSS 5 Manager](https://github.com/NODIX-TECH/DLSS-5-MANAGER) is on this PC, a button at the bottom of the sidebar opens it, or brings its window to the front. It is a separate app by another developer with its own updates. Game Library does not read or change its files.
 
+## Tabs
+
+Drag a tab at the top to move it. The app keeps your order. Without a mouse, right-click a tab (or press Menu on a controller) and choose **Move left**, **Move right** or **Usual order**. Settings stays at the right. A tab that comes with a later version goes next to the tab that it usually follows.
+
 ## Cover size
 
 Use the slider above the grid, or hold Ctrl and scroll over the games. One notch of the wheel is one step, and the game under the pointer stays in view.
