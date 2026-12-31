@@ -54,7 +54,7 @@ it('refuses links, passwords, two files with one name and content that is not as
   for (const [files, why] of bad) expect((await unpack(files)).result, why.source).toMatch(why)
 })
 
-it('refuses what is no archive, a damaged one and .rar', async () => {
+it('refuses what is no archive, and a damaged one', async () => {
   const zip = makeZip([{ name: 'a.txt', text: 'hello' }])
   expect((await unpack(Buffer.from('not an archive'))).result).toMatch(/damaged/)
   expect((await unpack(Buffer.alloc(0))).result).toMatch(/damaged/)
