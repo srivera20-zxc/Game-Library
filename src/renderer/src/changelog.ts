@@ -6,6 +6,16 @@ export interface Release {
 /** Newest first, in the user's words. A test checks that the first one is this version. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.12.0',
+    changes: [
+      'New: find mods from Nexus Mods in the Mods tab, with pictures, what they need and all their files.',
+      'Add your own key for Nexus Mods under Settings in the Mods tab, and download mods in the app. With a free account, you still click once on the site. The key is stored encrypted on your PC.',
+      'See when a mod has a newer version, update it, and go back if you do not like it.',
+      'Mods that ask what you want to install (FOMOD) show their choices in the app.',
+      'Mods in .rar files work too.'
+    ]
+  },
+  {
     version: '0.11.1',
     changes: [
       'New: tabs at the top. Library, Deals, Storage, Mods, Emulators, Saves, Overlay and Settings each have their own, so the sidebar is only for your games. With a controller, the shoulder buttons switch tabs.',

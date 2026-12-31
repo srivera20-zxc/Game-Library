@@ -48,7 +48,7 @@ export function NexusSettings({ api, nexus, pending, run }: Props) {
         <input type="checkbox" role="switch" id="nexus-links" aria-describedby="nexus-links-help" checked={links?.on === true} disabled={!links || pending.has('nexusLinks')} onChange={({ target }) => void run('nexusLinks', () => api.changeNexus({ do: 'links', on: target.checked }))} />
       </div>
       <div className="switch-row">
-        <div><label htmlFor="nexus-adult">Show mods for adults only</label><p id="nexus-adult-help">These can have sexual content or strong violence. They stay hidden until you turn this on.</p></div>
+        <div><label htmlFor="nexus-adult">Show adult mods</label><p id="nexus-adult-help">These can have sexual content or strong violence. They stay hidden until you turn this on.</p></div>
         <input type="checkbox" role="switch" id="nexus-adult" aria-describedby="nexus-adult-help" checked={adult} disabled={pending.has('nexusAdult')} onChange={({ target }) => void run('nexusAdult', () => api.changeNexus({ do: 'adult', on: target.checked }))} />
       </div>
     </section>
