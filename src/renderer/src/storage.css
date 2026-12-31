@@ -22,8 +22,16 @@
 .storage .settings-head { min-height: 34px; }
 .drives { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: var(--space-4); }
 @container (min-width: 620px) and (max-width: 1240px) { .drives:has(> :last-child:nth-child(4)) { grid-template-columns: 1fr 1fr; } }
-.drive { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border-radius: 12px; background: var(--surface); }
-.drive[data-chosen] { box-shadow: inset 0 0 0 2px var(--accent); }
+.drive { position: relative; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border-radius: 12px; background: var(--surface); }
+.drive:hover { background: var(--raised); }
+.drive[data-chosen] { background: var(--raised); box-shadow: inset 0 0 0 2px var(--accent); }
+.drives[data-picked] .drive:not([data-chosen]) { opacity: 0.6; }
+.drives[data-picked] .drive:not([data-chosen]):is(:hover, :focus-within) { opacity: 1; }
+/* The whole card is the button. What else is in the card stays above it. */
+.drive-pick::after { content: ''; position: absolute; inset: 0; border-radius: 12px; cursor: pointer; }
+.drive-pick:focus-visible { outline: none; }
+.drive-pick:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
+.drive footer .button:not(.drive-pick) { position: relative; z-index: 1; }
 .storage section + section.drive { margin-top: 0; }
 .drive header { display: flex; align-items: center; gap: var(--space-2); }
 .drive header .icon { width: 24px; height: 24px; color: var(--accent); }
@@ -38,6 +46,10 @@
 .legend li { display: flex; align-items: center; gap: var(--space-2); min-width: 0; white-space: nowrap; }
 .legend i { width: 9px; height: 9px; flex: none; border-radius: 2px; }
 .legend span { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.storage .deal-bar .left { rotate: 180deg; }
+.storage .deal-bar h2 { margin: 0; font-size: var(--title); line-height: 1.2; }
+.legend.shares { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); margin-top: calc(-1 * var(--space-2)); }
+.legend.shares span { margin-left: 0; }
 .drive-note { font-size: var(--small); }
 .drive footer { display: flex; align-items: center; gap: var(--space-2); min-height: 34px; margin-top: auto; }
 

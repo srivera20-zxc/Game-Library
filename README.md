@@ -204,6 +204,8 @@ These can change or stop without notice. If a sync fails, the app keeps the last
 
 The **Storage** tab shows each drive that holds games: how full it is, and how much the games of each store take. A drive counts as nearly full with less than 10% and less than 100 GB free. Below are all installed games, by size, drive, store or last played.
 
+Click a drive to go into it. The list, the total, the share of each store and **Make room** are then only of that drive. Click it again, or press Escape or B on a controller, to see all drives.
+
 Steam, Epic, EA and Xbox games have a size already. The app measures the folders of the others itself, one at a time, only while no game is open, and keeps the result for a week. **Stop** ends it.
 
 **Make room** suggests what to uninstall on a drive: large games that you finished, never played, or last played more than 3 months ago. It leaves out favourites, open games and games that you added yourself. Games without a last played date are in a list of their own. **Uninstall** opens the store or Windows settings, as everywhere in the app.

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { StoredGame } from '../../shared/storage'
 import type { Game } from '../../shared/types'
-import { driveUses, findRows, formatSpace, isNearlyFull, makeRoom, moveHelp, sortRows, storedRows, type Row } from './storage'
+import { driveUses, findRows, formatPart, formatSpace, isNearlyFull, makeRoom, moveHelp, sortRows, storedRows, storeShares, type Row } from './storage'
 
 const GB = 1024 ** 3
 const NOW = Date.parse('2026-12-01T12:00:00Z')
@@ -19,6 +19,16 @@ it('adds up what each store takes, and counts a shared folder once', () => {
   // It does not answer.
   expect(e).toMatchObject({ games: 1, full: false })
   expect(e).not.toHaveProperty('rest')
+})
+
+it('says what part of the games each store has, on one drive or on all', () => {
+  const rows = [row('A', 30), row('B', 10, { store: 'epic' }), row('C', 5, {}, { shared: true }), row('D', undefined, { store: 'gog' }, { why: 'waiting' }), row('E', 60, { store: 'epic' }, { letter: 'E' })]
+  const shares = (letter?: string) => storeShares(rows, letter).map(({ store, games, part }) => [store, games, formatPart(part)])
+  expect(shares('D')).toEqual([['steam', 2, '75%'], ['epic', 1, '25%']])
+  expect(shares('E')).toEqual([['epic', 1, '100%']])
+  expect(shares()).toEqual([['steam', 2, '30%'], ['epic', 2, '70%']])
+  expect(storeShares([], 'D')).toEqual([])
+  expect(formatPart(0.001)).toBe('<1%')
 })
 
 it('warns only when little is left for a game', () => {

@@ -15,7 +15,8 @@ export const CHANGELOG: Release[] = [
       'Mods in .rar files work too.',
       'The prices of a game now have a button for its price history on IsThereAnyDeal, in your browser. It takes the place of the chart in the app. The prices that the app kept for the chart, and a key for IsThereAnyDeal, are deleted.',
       'Deals on Steam open in the Steam app, if you have it, and no longer in your browser. The other stores still open in your browser.',
-      'The wishlist and Compare prices have a button to the store too, and each deal has a link to its game on CheapShark.'
+      'The wishlist and Compare prices have a button to the store too, and each deal has a link to its game on CheapShark.',
+      'Storage: click a drive to go into it. The list, the total, the share of each store and Make room are then only of that drive. Click it again or press Escape for all drives.'
     ]
   },
   {
