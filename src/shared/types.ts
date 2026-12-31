@@ -10,6 +10,8 @@ import type { FocusApp } from './focus'
 import type { GameAnswer, LayoutConfig, OverlayConfig, OverlayLayout, OverlayState } from './overlay'
 import type { SourceCheck, SourceFix } from './sources'
 import type { Extras, InsideResult, PlaceChoice, RestorePlanResult, SavesChange, SavesLink, SavesState } from './saves'
+import type { Picks } from './fomod'
+import type { NexusChange, NexusDetails, NexusGame, NexusLink, NexusMatch, NexusOrigin, NexusPage, NexusQuery, NexusState } from './nexus'
 import type { IfChanged, ModAnswer, ModChange, ModLink, ModPickResult, ModPlanResult, ModsState } from './mods'
 import type { PriceHistory } from './price-history'
 import type { StorageState } from './storage'
@@ -360,6 +362,7 @@ export interface LibrarySnapshot {
   storage?: StorageState
   /** The mods of installed games. Missing until `checkMods`. */
   mods?: ModsState
+  nexus?: NexusState
   /** The saves of games and their backups. */
   saves?: SavesState
   /** Emulators and the folders with games for them. Missing until `checkEmulators`, unless there are some. */
@@ -486,6 +489,30 @@ export interface LibraryApi extends AutomationsApi {
   /** Does nothing and gives the names if something else has changed files and `ifChanged` does not say what to do. */
   changeMods(gameId: string, change: ModChange, ifChanged?: IfChanged): Promise<ModAnswer>
   openModLink(gameId: string, link: ModLink): Promise<Result>
+  /** Answers the questions of the installer in the chosen archive. */
+  answerMod(token: string, picks: Picks): Promise<ModPickResult>
+  /** A picture from that installer, as a data address. */
+  findModPicture(token: string, path: string): Promise<string | undefined>
+  /** Checks the key with Nexus Mods before it is saved. No method gives a saved key back. */
+  setNexusKey(key: string): Promise<Result>
+  removeNexusKey(): Promise<Result>
+  changeNexus(change: NexusChange): Promise<ModAnswer>
+  /** Which game on Nexus Mods this is. */
+  matchNexusGame(gameId: string): Promise<Found<NexusMatch>>
+  findNexusGames(title: string): Promise<Found<NexusGame[]>>
+  findNexusMods(gameId: string, query: NexusQuery): Promise<Found<NexusPage>>
+  readNexusMod(gameId: string, modId: number): Promise<Found<NexusDetails>>
+  /** Loads a file, or opens its page where the user has to click there first. `updates`: the mod in the app that it is a newer version of. */
+  downloadNexus(gameId: string, modId: number, fileId: number, updates?: string): Promise<Result>
+  /** Tries a download again, or opens its page again. */
+  retryNexus(id: string): Promise<Result>
+  /** Says what is in a file that was loaded. `choose`: the user has the file already and says where it is. */
+  pickNexus(id: string, choose: boolean): Promise<ModPickResult>
+  /** Without `now`, only when the last time was a day ago. What it finds arrives in the snapshot. */
+  checkNexusUpdates(gameId: string, now: boolean): Promise<ModAnswer>
+  /** Where a mod in the app could come from. */
+  findNexusOrigins(gameId: string, id: string): Promise<Found<NexusOrigin[]>>
+  openNexusLink(link: NexusLink): Promise<Result>
   /** Looks where games keep their saves and which backups there are. With a game, only at that one. What it finds arrives in the snapshot. */
   checkSaves(gameId?: string): Promise<Result>
   /** Without games, all of them. */

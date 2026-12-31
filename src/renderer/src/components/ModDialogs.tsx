@@ -20,13 +20,15 @@ interface AddProps {
   pending: ReadonlySet<string>
   run: Run
   onClose: (isAdded: boolean) => void
+  /** Back to the questions of its installer. */
+  onBack?: (() => void) | undefined
 }
 
 /** Shows what an archive would do to the game, before it does anything. */
-export function AddMod({ api, gameId, title, picked, saves, pending, run, onClose }: AddProps) {
+export function AddMod({ api, gameId, title, picked, saves, pending, run, onClose, onBack }: AddProps) {
   const [plan, setPlan] = useState<ModPlan>(picked.plan)
   const [name, setName] = useState(picked.name)
-  const [on, setOn] = useState(true)
+  const [on, setOn] = useState(picked.updates?.on ?? true)
   // Nothing to do when the last backup has the same saves.
   const [backsUp, setBacksUp] = useState(saves !== undefined && saves !== 'idle')
   const [error, setError] = useState<string>()
@@ -54,12 +56,13 @@ export function AddMod({ api, gameId, title, picked, saves, pending, run, onClos
     })
     onClose(true)
   }
-  const { programs } = picked
+  const { programs, updates, missing = [] } = picked
+  const isOn = updates ? updates.on : true
   const one = plan.replaces === 1
   const rest = plan.total - plan.files.length
   return (
-    <Dialog wide title={`Add a mod to ${title}`} confirm={on ? 'Add and turn on' : 'Add'} error={error} onConfirm={add} onClose={() => onClose(false)}
-      aside={<label className="check"><input type="checkbox" checked={on} onChange={({ target }) => setOn(target.checked)} /><span>Turn it on now</span></label>}>
+    <Dialog wide title={updates ? `Update ${updates.name}` : `Add a mod to ${title}`} confirm={updates ? (on ? 'Update' : 'Update and keep off') : on ? 'Add and turn on' : 'Add'} error={error} onConfirm={add} onClose={() => onClose(false)}
+      aside={<label className="check"><input type="checkbox" checked={on} onChange={({ target }) => setOn(target.checked)} /><span>{updates && isOn ? 'Keep it on' : 'Turn it on now'}</span></label>}>
       <div className="mod-add">
         <div className="mod-fields">
           <label className="field">Name<input autoFocus maxLength={80} spellCheck={false} value={name} onFocus={({ target }) => target.select()} onChange={({ target }) => { setName(target.value); setError(undefined) }} /></label>
@@ -74,10 +77,14 @@ export function AddMod({ api, gameId, title, picked, saves, pending, run, onClos
         </div>
 
         <ul className="mod-facts">
+          {updates && <li><Icon name="sync" /><span><strong>{updates.from && updates.to ? `From version ${updates.from} to ${updates.to}.` : 'Takes the place of the version that you have.'}</strong> The app keeps the old one, so you can go back to it.</span></li>}
+          {onBack && <li><Icon name="check" /><span>These are the files for your choices. <button type="button" className="link" disabled={busy} onClick={onBack}>Change the choices</button></span></li>}
+          {picked.script && <li data-warns><Icon name="warning" /><span><strong>Has a script for its installation.</strong> The app never runs a script from a mod, because it could do anything on your PC. Without it, the mod may not work. Its page may say how to add it by hand.</span></li>}
+          {missing.length > 0 && <li data-warns><Icon name="warning" /><span><strong>Its installer names files that are not in the archive:</strong> {listed([...missing.slice(0, FEW), ...(missing.length > FEW ? ['others'] : [])], 'and')}. The mod may not be complete.</span></li>}
           <li><Icon name={plan.replaces > 0 ? 'undo' : 'check'} /><span>{plan.replaces > 0 ? <><strong>Replaces {one ? '1 file' : `${plan.replaces.toLocaleString('en')} files`} of the game.</strong> The app keeps {one ? 'it, and puts it' : 'them, and puts them'} back when you turn the mod off.</> : 'It replaces no file of the game.'}</span></li>
           {plan.shares.map(({ name: other, files, on: isOn }) => <li key={other}><Icon name="layers" /><span><strong>{files === 1 ? '1 file is' : `${files} files are`} also in {other}.</strong> {isOn ? 'This mod wins, because it comes later. You can change the order afterwards.' : 'That mod is off now.'}</span></li>)}
           {programs.length > 0 && <li data-warns><Icon name="warning" /><span><strong>Holds {programs.length === 1 ? 'a program or script' : `${programs.length} programs or scripts`}:</strong> {listed([...programs.slice(0, FEW).map((path) => path.split('\\').at(-1)!), ...(programs.length > FEW ? ['others'] : [])], 'and')}. Once the game loads {programs.length === 1 ? 'it, it' : 'them, they'} can do anything on your PC, so add this only if you trust where it comes from.</span></li>}
-          {picked.installer && <li data-warns><Icon name="warning" /><span><strong>Made for an installer with choices.</strong> The app adds all files as they are, which is often not right for such a mod. See its page for how to add it by hand.</span></li>}
+          {picked.installer && <li data-warns><Icon name="warning" /><span><strong>Made for an installer with choices, which the app could not read.</strong> It adds all files as they are, which is often not right for such a mod. See its page for how to add it by hand.</span></li>}
           {picked.plugin && <li><Icon name="info" /><span>It has a plugin that you may also have to turn on in the game or its launcher.</span></li>}
         </ul>
 

@@ -4,7 +4,7 @@
 
 The button always gets the newest version, for Windows 10 and 11. Open the downloaded file and the app installs itself. If Windows says **Windows protected your PC**, that is because the installer is not code-signed: choose **More info**, then **Run anyway**.
 
-A Windows app that shows your Steam, Epic, PC Game Pass, GOG, Ubisoft, EA and Battle.net games in one list. You can search, filter and sort them, mark favourites and finished games, and group them in collections that fill themselves by rules. Filters and rules include single-player, co-op, indie and about how long a game takes, to help you choose what to play next. A page of its own shows deals, free games and prices over many stores, with a wishlist. Another shows how full your drives are, which games take the space, and what you could remove. A third adds mods to games and takes them out again. A fourth adds your own games for consoles, which emulators on your PC play. A fifth backs up your saves and puts them back. Play, install and uninstall open the store's own app, which does the work. Play can also turn on HDR first, for the games you choose.
+A Windows app that shows your Steam, Epic, PC Game Pass, GOG, Ubisoft, EA and Battle.net games in one list. You can search, filter and sort them, mark favourites and finished games, and group them in collections that fill themselves by rules. Filters and rules include single-player, co-op, indie and about how long a game takes, to help you choose what to play next. A page of its own shows deals, free games and prices over many stores, with a wishlist. Another shows how full your drives are, which games take the space, and what you could remove. A third finds mods on Nexus Mods, adds them to games and takes them out again. A fourth adds your own games for consoles, which emulators on your PC play. A fifth backs up your saves and puts them back. Play, install and uninstall open the store's own app, which does the work. Play can also turn on HDR first, for the games you choose.
 
 ## Run, test and build
 
@@ -76,12 +76,15 @@ Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm st
 | `sign-in-steam.bin` | Your Steam key, encrypted for your Windows account |
 | `sign-in-itad.bin` | Your key for the price history of IsThereAnyDeal, encrypted the same way |
 | `price-history.json` | Prices that the app saw, for games on your wishlist and games whose prices you opened |
+| `sign-in-nexus.bin` | Your key for Nexus Mods and whether the account has Premium, encrypted the same way |
 | `price-charts.json` | Answers of IsThereAnyDeal about games whose prices you opened |
 | `sign-in-gog.bin`, `sign-in-ubisoft.bin`, `sign-in-ea.bin`, `sign-in-battlenet.bin` | Your sign-in at that store, if you connected it, encrypted the same way |
 | `library-*.json`, `gamepass-catalogue.json`, `steam-lookups.json`, `steam-lengths.json`, `xbox-sizes.json` | Copies of the last sync |
 | `deals.json` | Answers about prices from the last week, with what you searched for |
 | `storage-sizes.json` | How large game folders are that their store gives no size for |
 | `mods.json`, `mods` | The mods you added, a copy of each file of a game that a mod replaced, and what is in which game. Turn all mods off before you delete these |
+| `nexus.json` | Which game is which on Nexus Mods, newer versions of your mods, and whether mods for adults show |
+| `downloads` | Files from Nexus Mods that you have not added yet. The app empties it when it closes |
 | `emulators.json` | Your emulators and game folders, the games found there, and what you chose for them |
 | `emulators` | Games that the app unpacked, and lists of discs. An emulator can put saves next to an unpacked game, so look inside before you delete it |
 | `saves.json`, `saves` | Your choices for backups of saves, and files that a restore is working with. The backups themselves are in the folder that you see in **Saves**, usually `Game Library Saves` in your user folder |
@@ -171,6 +174,8 @@ The **Deals** tab shows what is on sale, games that are free for now, the price 
 | `www.cheapshark.com` ([CheapShark](https://www.cheapshark.com/)) | Deals, prices in each store, the lowest price ever | What you type in the search box, the filters, and its numbers of the games that you look at or that are on your wishlist |
 | `www.gamerpower.com` ([GamerPower](https://www.gamerpower.com/)) | Free games | Nothing but the question |
 | `api.isthereanydeal.com` ([IsThereAnyDeal](https://isthereanydeal.com/)) | The price history of a game, only with your own key | Your key, the name or Steam number of the game that you open, and your two-letter region |
+| `api.nexusmods.com` ([Nexus Mods](https://www.nexusmods.com/)) | Games, mods, files, newer versions and links for downloads, when you use **Nexus Mods** in the Mods tab | The names of the games you open there, what you search for, the numbers of mods and files, and checksums of archives. Your key goes along only for what needs it: checking the key, trending mods, changes, and links for downloads |
+| `*.nexusmods.com` and the servers that Nexus Mods names | Pictures of mods, and the files you download | Which picture or file, never your key |
 | `www.ecb.europa.eu` (European Central Bank) | Exchange rates, only if you chose another currency | Nothing but the question |
 | `api.steampowered.com` | Prices on Steam in your region, and pictures | Steam's numbers of the games shown and of those on your wishlist, and your two-letter region |
 
@@ -223,7 +228,9 @@ The **Mods** tab lists the installed games and says which have mods. **Mods** in
 
 **What is there already.** The app shows Steam Workshop items that are on this PC, and mods in folders that games and mod loaders often use, such as `BepInEx\plugins`, `Mods` and `~mods`. It only shows them. Steam manages the Workshop, so a button opens each item there. The names of Workshop items come from Steam's public service, which gets their numbers and nothing else.
 
-**Adding a mod.** Download it yourself and choose the `.zip` or `.7z` file. The app unpacks it in its own folder, checks it, and shows where each file goes, which files of the game it replaces and which other mods have the same files. You choose the folder. `.7z` uses the `tar.exe` that comes with Windows 11. That program skips files in some `.rar` archives, so the app does not take those: unpack them yourself and pack them as `.zip`. The app adds the files as they are. It does not follow the choices of a FOMOD installer, and does not change load orders inside a game.
+**Adding a mod.** Get it from Nexus Mods inside the app, or choose a `.zip`, `.7z` or `.rar` file that you have. The app unpacks it in its own folder, checks it, and shows where each file goes, which files of the game it replaces and which other mods have the same files. You choose the folder. `.7z` and `.rar` use the `tar.exe` that comes with Windows 11, after the app has checked the list of files itself. Archives with a password or in several parts are refused. The app does not change load orders inside a game.
+
+**Mods with choices.** Many mods come with a FOMOD installer that asks questions. The app shows them step by step in its own window, with the pictures from the mod, and then shows where the chosen files go. It never runs a script from a mod, and says so when a mod has one. It cannot check which version of the game a mod asks for, and says that too.
 
 **On, off and order.** The app keeps its own copy of each mod. Before a file of the game is replaced, it keeps that one too, and puts it back when you turn the mod off or remove it. If two mods have the same file, the lower one in the list wins, and you can move them. A set remembers which mods are on, in which order.
 
@@ -235,7 +242,24 @@ The **Mods** tab lists the installed games and says which have mods. **Mods** in
 
 **Anti-cheat.** The app adds no mods to a game when it finds an anti-cheat in its folder, by names of files, or when the game is on a short list of online games that check players on their own servers. It looks again before every change, and leaves the anti-cheat alone. The list cannot know every game, so turn mods off before you play online.
 
-**Nexus Mods** opens a search for the game in your browser. The app does not download from there.
+### Nexus Mods
+
+**Nexus Mods** on the page of a game shows mods for it: the most liked, new and just updated ones, what is trending, and a search by name. If the app chose the wrong game, or is not sure, you choose it. The page of a mod shows its description as plain text, what it needs, its files and what changed. Mods for adults only are hidden until you turn them on.
+
+**Your key.** Looking around works without one. To add one, sign in on Nexus Mods, open [the page for keys](https://www.nexusmods.com/settings/api-keys), copy the **Personal API Key** at the bottom, and paste it under **Settings** in the Mods tab. The app checks it with Nexus Mods, stores it encrypted for your Windows account and does not show it again. It keeps whether you have Premium, and not your name or email. Do not give your key to anybody. If somebody has it, revoke it on that page.
+
+**Downloads.**
+
+- With Premium, the app downloads a file directly.
+- Free members have to click on the site for each file. The app opens the right page. With a key and **Take links from Nexus Mods** turned on, the click sends the file to the app. Otherwise, download it in the browser and choose it in the app.
+- **Take links from Nexus Mods** is off at first. It makes this app the program for `nxm://` links, in place of Vortex or Mod Organizer. The app says who has them now, and gives them back when you turn it off or uninstall. A link that you did not ask for in the app is used only after you say yes.
+- The app checks the size of each file, and its checksum when Nexus Mods has it. It loads only over secure connections, and only from the servers that Nexus Mods names. Then everything goes through the same checks and preview as a file of your own, and games with an anti-cheat stay closed.
+
+**Newer versions.** The app remembers which file a mod came from. It looks for newer ones when you open the game in the Mods tab, at most once a day, or when you choose **Look for newer versions**. An update shows what changes first, and **Go back** brings back the version from before. For a mod that you added yourself, choose **Find it on Nexus Mods**.
+
+**Limits.** Nexus Mods lets each account ask only so often. Settings shows how much is left, and the app says when nothing is.
+
+**The rules for this app.** Nexus Mods allows personal keys for [testing and personal use](https://help.nexusmods.com/article/114-api-acceptable-use-policy). An app for the public has to be registered there first. Game Library is not registered, is not made or checked by Nexus Mods, and has no key in its code.
 
 The idea comes from [GameIndex](https://github.com/atxoxx/GameIndex) here too, and the code is our own.
 

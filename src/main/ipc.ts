@@ -17,7 +17,7 @@ import {
   readGameIds,
   readGameNumbers,
   readLeftoverId,
-  readLeftoverIds, readIfChanged, readModChange, readModId, readModLink, readModName, readModPlace,
+  readLeftoverIds, readModPicks, readNexusChange, readNexusKey, readNexusLink, readNexusNumber, readNexusQuery, readPicturePath, readIfChanged, readModChange, readModId, readModLink, readModName, readModPlace,
   readBoolean,
   readSettingsPatch,
   readSteamApiKey,
@@ -142,6 +142,25 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
   handle('dropMod', async () => library.dropMod())
   handle('changeMods', async (gameId, change, ifChanged) => library.changeMods(readGameId(gameId), readModChange(change), readIfChanged(ifChanged)))
   handle('openModLink', async (gameId, link) => library.openModLink(readGameId(gameId), readModLink(link)))
+  handle('answerMod', async (token, picks) => library.answerMod(readModId(token), readModPicks(picks)))
+  ipcMain.handle(callChannel('findModPicture'), async (event, token: unknown, path: unknown) => {
+    assertTrusted(event)
+    // The dialog works without its pictures.
+    return library.findModPicture(readModId(token), readPicturePath(path)).catch(() => undefined)
+  })
+  handle('setNexusKey', async (key) => library.setNexusKey(readNexusKey(key)))
+  handle('removeNexusKey', async () => library.removeNexusKey())
+  handle('changeNexus', async (change) => library.changeNexus(readNexusChange(change)))
+  handle('matchNexusGame', async (gameId) => library.matchNexusGame(readGameId(gameId)))
+  handle('findNexusGames', async (title) => library.findNexusGames(readTitle(title)))
+  handle('findNexusMods', async (gameId, query) => library.findNexusMods(readGameId(gameId), readNexusQuery(query)))
+  handle('readNexusMod', async (gameId, modId) => library.readNexusMod(readGameId(gameId), readNexusNumber(modId)))
+  handle('downloadNexus', async (gameId, modId, fileId, updates) => library.downloadNexus(readGameId(gameId), readNexusNumber(modId), readNexusNumber(fileId), updates === undefined ? undefined : readModId(updates)))
+  handle('retryNexus', async (id) => library.retryNexus(readModId(id)))
+  handle('pickNexus', async (id, choose) => library.pickNexus(readModId(id), readBoolean(choose)))
+  handle('checkNexusUpdates', async (gameId, now) => library.checkNexusUpdates(readGameId(gameId), readBoolean(now)))
+  handle('findNexusOrigins', async (gameId, id) => library.findNexusOrigins(readGameId(gameId), readModId(id)))
+  handle('openNexusLink', async (link) => library.openNexusLink(readNexusLink(link)))
   handle('checkSaves', async (gameId) => library.checkSaves(gameId === undefined ? undefined : readGameId(gameId)))
   handle('backUpSaves', async (gameIds, note) => library.backUpSaves(readGames(gameIds), readNote(note)))
   handle('stopSaves', async () => library.stopSaves())

@@ -388,11 +388,10 @@ it('reads the Workshop, and asks Steam for names', async () => {
 
 it('opens only pages that it builds itself', async () => {
   const { mods, world } = await setUp()
-  await mods.openLink(ID, { to: 'nexus' })
   await mods.openLink(ID, { to: 'item', item: '12' })
-  expect(world.opened).toEqual(['https://www.nexusmods.com/games?keyword=Boat%20Game', 'steam://url/CommunityFilePage/12'])
+  expect(world.opened).toEqual(['steam://url/CommunityFilePage/12'])
   expect(await mods.openLink(ID, { to: 'workshop' })).toMatchObject({ ok: false })
-  expect(await mods.openLink('gog:9', { to: 'nexus' })).toMatchObject({ ok: false })
+  expect(await mods.openLink('gog:9', { to: 'folder' })).toMatchObject({ ok: false })
 })
 
 it('uses no saved list with a path that leads out of the game', async () => {
@@ -423,4 +422,75 @@ it('looks at every game, and waits while one is open', async () => {
   await vi.waitFor(() => { expect(mods.state!.looking).toBeUndefined(); expect(Object.keys(mods.state!.games)).toHaveLength(2) })
   expect(waits.filter((ms) => ms > 1000)).toHaveLength(1)
   expect(mods.state!.games).toEqual({ [ID]: { own: 0, on: 0, workshop: 0, found: 1 }, 'gog:2': { own: 0, on: 0, workshop: 0, found: 0, block: { why: 'protected' } } })
+})
+
+const FROM = { name: 'Better Sails', nexus: { domain: 'boatgame', modId: 5, fileId: 50, version: '1.0', at: 1 } }
+const archive = async (root: string, content: Record<string, string>, name = 'x.zip'): Promise<string> => {
+  await writeFile(join(root, name), makeZip(Object.entries(content).map(([path, text]) => ({ name: path, text }))))
+  return join(root, name)
+}
+
+it('updates a mod in its place, goes back, and leaves no trace when it is off', async () => {
+  const { root, game, mods, world, text, change, look, add } = await setUp()
+  const before = await everything(game)
+  const first = await mods.pickFile(ID, await archive(root, { 'data/a.txt': 'v1', 'data/old.txt': 'old' }), FROM)
+  if (!first.ok) throw new Error(first.error)
+  expect(first.picked).toMatchObject({ name: 'Better Sails' })
+  await mods.add(first.picked!.token, first.picked!.plan.place, false, 'Better Sails', true)
+  const id = world.saved[ID]!.mods[0]!.id
+  await add({ 'other.txt': 'o' }, 'Other')
+  const update = async (words: string, version: string) => {
+    const next = await mods.pickFile(ID, await archive(root, { 'data/a.txt': words, 'data/new.txt': 'new' }), { ...FROM, nexus: { ...FROM.nexus, fileId: 60, version } }, id)
+    if (!next.ok) throw new Error(next.error)
+    expect(next.picked).toMatchObject({ updates: { name: 'Better Sails', on: true }, plan: { shares: [] } })
+    return mods.add(next.picked!.token, next.picked!.plan.place, false, 'Better Sails', true)
+  }
+  expect(await update('v2', '2.0')).toMatchObject({ ok: true, note: expect.stringContaining('was updated') })
+  expect([await text('data/a.txt'), await text('data/old.txt'), await text('data/new.txt')]).toEqual(['v2', undefined, 'new'])
+  expect((await look()).own).toMatchObject([{ id, version: '2.0', before: { version: '1.0' }, nexus: { modId: 5, fileId: 60 } }, { name: 'Other' }])
+  expect(await change({ do: 'goBack', id })).toMatchObject({ ok: true })
+  expect([await text('data/a.txt'), await text('data/old.txt'), await text('data/new.txt')]).toEqual(['v1', 'old', undefined])
+  await change({ do: 'goBack', id })
+  await update('v3', '3.0')
+  expect(world.binned).toBe(1)
+  await change({ do: 'remove', id })
+  await change({ do: 'allOff' })
+  expect(await everything(game)).toEqual(before)
+})
+
+it('does not update over files that something else changed', async () => {
+  const { root, game, mods, world, add, text } = await setUp()
+  const id = await add({ 'data/a.txt': 'v1' })
+  await writeFile(join(game, 'data/a.txt'), 'changed by hand')
+  const next = await mods.pickFile(ID, await archive(root, { 'data/a.txt': 'v2' }), FROM, id)
+  if (!next.ok) throw new Error(next.error)
+  expect(await mods.add(next.picked!.token, next.picked!.plan.place, false, 'Mod', true)).toMatchObject({ ok: false, error: expect.stringContaining('Turn that mod off first') })
+  expect(await text('data/a.txt')).toBe('changed by hand')
+  expect(world.saved[ID]!.mods).toHaveLength(1)
+  expect(world.saved[ID]!.mods[0]).not.toHaveProperty('before')
+  expect(await readdir(join(root, 'app', (await readdir(join(root, 'app'))).find((one) => one !== 'unpacking')!, 'mods'))).toHaveLength(1)
+})
+
+it('holds back mods from Nexus Mods for a game with an anti-cheat too', async () => {
+  const { root, mods, text } = await setUp({ 'EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe': 'x' })
+  expect(await mods.refusal(ID)).toMatch(/Anti-Cheat/)
+  expect(await mods.pickFile(ID, await archive(root, { 'data/a.txt': 'mod' }), FROM)).toMatchObject({ ok: false, error: expect.stringContaining('Anti-Cheat') })
+  expect(await text('data/a.txt')).toBe('game a')
+})
+
+it('asks the questions of an installer, and adds only the files for the answers', async () => {
+  const { pick, mods, text, world } = await setUp()
+  const option = (name: string) => `<plugin name="${name}"><description/><image path="fomod\\${name}.png"/><files><folder source="${name}" destination="data"/><file source="${name}\\a.txt" destination="data\\copy.txt"/></files><typeDescriptor><type name="Optional"/></typeDescriptor></plugin>`
+  const picked = await pick({ 'M/fomod/ModuleConfig.xml': `<config><moduleName>M</moduleName><installSteps><installStep name="S"><optionalFileGroups><group name="G" type="SelectExactlyOne"><plugins>${option('Blue')}${option('Red')}</plugins></group></optionalFileGroups></installStep></installSteps></config>`, 'M/fomod/script.cs': 'evil', 'M/fomod/Red.png': '\x89PNG\r\n', 'M/Blue/a.txt': 'blue', 'M/Red/a.txt': 'red' })
+  expect(picked).toMatchObject({ fomod: { setup: { name: 'M' } }, script: true })
+  expect(picked.installer).toBeUndefined()
+  expect(await mods.picture(picked.token, 'Red\\a.txt')).toBeUndefined()
+  expect(await mods.picture('0'.repeat(12), 'fomod\\Red.png')).toBeUndefined()
+  await mods.answer(picked.token, [[[0]]])
+  const answer = await mods.answer(picked.token, [[[1]]])
+  if (!answer.ok) throw new Error(answer.error)
+  expect(answer.picked!.plan.files.map(({ path }) => path).sort()).toEqual(['data\\a.txt', 'data\\copy.txt'])
+  expect(await mods.add(picked.token, answer.picked!.plan.place, false, 'M', true)).toMatchObject({ ok: true })
+  expect([await text('data/a.txt'), await text('data/copy.txt'), await text('fomod/script.cs')]).toEqual(['red', 'red', undefined])
+  expect(world.saved[ID]!.mods[0]!.md5).toMatch(/^[0-9a-f]{32}$/)
 })

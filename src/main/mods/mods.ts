@@ -1,7 +1,9 @@
-import { randomBytes } from 'node:crypto'
-import { lstat, mkdir, realpath, rename, rm, statfs } from 'node:fs/promises'
+import { createHash, randomBytes } from 'node:crypto'
+import { createReadStream } from 'node:fs'
+import { copyFile, lstat, mkdir, readFile, realpath, rename, rm, statfs } from 'node:fs/promises'
 import { win32 } from 'node:path'
-import { blockText, isRefusal, MOST_SETS, OTHER_PLACE, type Block, type FoundMod, type GameMods, type IfChanged, type ModAnswer, type ModChange, type ModLink, type ModPickResult, type ModPlan, type ModPlanResult, type ModsState, type OpenMods, type OwnMod } from '../../shared/mods'
+import { chosenFiles, filesAsked, settleAll, type FileState, type FileStates, type Fomod, type Picks } from '../../shared/fomod'
+import { blockText, isRefusal, MOST_SETS, OTHER_PLACE, type Block, type FoundMod, type GameMods, type IfChanged, type ModAnswer, type ModChange, type ModLink, type ModPickResult, type ModPlan, type ModPlanResult, type ModsState, type OpenMods, type OwnMod, type PickedMod } from '../../shared/mods'
 import type { Game, Result } from '../../shared/types'
 import { isShared } from '../added/folder'
 import { describeError } from '../errors'
@@ -10,10 +12,11 @@ import { isInside, samePath } from '../storage/steam-leftovers'
 import { isOnline, lookForAntiCheat, type Look } from './anti-cheat'
 import { unpackArchive, type UnpackedFile } from './archive'
 import { apply, CannotChange, ChangedMeanwhile, checkWay, keepCopy, lookAt, missingFolders, PART, removeEmpty, type Content, type Step } from './files'
+import { findInstaller, MOST_PICTURE, parseFomod, pictureType, resolveFiles } from './fomod'
 import { BadArchive } from './limits'
 import { checkPath, folderName, isProgram, keyOf } from './names'
 import { findMods, idOf, modName, outerOf, readFolders, suggest, withoutOuter, type Folders, type Suggestion } from './places'
-import { contentOf, sharesOf, winners, type Placed, type SavedGame, type SavedMod, type SavedMods } from './record'
+import { contentOf, sharesOf, winners, type NexusSource, type Placed, type SavedGame, type SavedMod, type SavedMods, type SavedVersion } from './record'
 import { isItem, type Workshop } from './workshop'
 
 export interface ModsOptions {
@@ -53,10 +56,31 @@ interface Picked {
   folder: string
   file: string
   name: string
-  files: UnpackedFile[]
+  /** Everything in the archive. */
+  all: UnpackedFile[]
+  /** What the mod adds, and where from the folder that it goes to. */
+  files: Chosen[]
   outer?: string
   suggestion: Suggestion
+  md5: string
+  from?: Origin
+  /** The mod that this becomes the new version of. */
+  updates?: string
+  installer?: { setup: Fomod; root: string; states: FileStates }
 }
+
+/** What is known about an archive that the user did not pick from a folder. */
+export interface Origin {
+  nexus: NexusSource
+  /** How Nexus Mods calls the mod. */
+  name: string
+}
+
+interface Chosen extends UnpackedFile {
+  /** Its path in the archive. */
+  from: string
+}
+const asItIs = (file: UnpackedFile): Chosen => ({ ...file, from: file.path })
 
 const FRESH_MS = 10 * 60_000
 const WAIT_MS = 10_000
@@ -181,8 +205,15 @@ export class Mods {
     if (!before.ok) return before
     const archive = await this.options.chooseArchive()
     if (!archive) return { ok: true }
+    return this.pickFile(gameId, archive)
+  }
+
+  /** The same for a file that the app has already. `updates`: the mod that it is a newer version of. */
+  pickFile(gameId: string, archive: string, from?: Origin, updates?: string): Promise<ModPickResult> {
     return this.guarded(async () => {
       const { root } = await this.ready(gameId, true)
+      const old = updates === undefined ? undefined : this.saved[gameId]?.mods.find(({ id }) => id === updates)
+      if (updates !== undefined && !old) throw new CannotChange('The mod that this updates is no longer in the app.')
       await this.dropPicked()
       const token = newId()
       const work = win32.join(this.unpacking, token)
@@ -190,28 +221,70 @@ export class Mods {
       try {
         await this.needSpace(this.options.folder, (await lstat(archive)).size)
         const { folder, files } = await unpackArchive(archive, work)
-        const name = modName(win32.basename(archive))
+        const name = old?.name ?? (from?.name.replace(/[\x00-\x1f]+|\s+/g, ' ').trim().slice(0, 80) || modName(win32.basename(archive)))
         const paths = files.map(({ path }) => path)
         const outer = outerOf(paths)
-        this.picked = { token, gameId, root, work, folder, file: win32.basename(archive).slice(0, 200), name, files, ...(outer && { outer }), suggestion: suggest(paths, folders, folderName(name, '').trim() || 'Mod') }
-        const { place, strip } = this.picked.suggestion
-        return {
-          ok: true,
-          picked: {
-            token, file: this.picked.file, name, bytes: files.reduce((sum, { bytes }) => sum + bytes, 0),
-            programs: paths.filter(isProgram),
-            ...(paths.some((path) => /(?:^|\\)fomod\\moduleconfig\.xml$/i.test(path)) && { installer: true as const }),
-            ...(paths.some((path) => /\.(?:esp|esm|esl)$/i.test(path)) && { plugin: true as const }),
-            ...(outer && { outer }),
-            plan: await this.planOf(this.picked, place, strip)
-          }
+        const suggestion = suggest(paths, folders, folderName(name, '').trim() || 'Mod')
+        if (old) placeAs(suggestion, old.into)
+        const picked: Picked = { token, gameId, root, work, folder, file: win32.basename(archive).slice(0, 200), name, all: files, files: files.map(asItIs), ...(outer && { outer }), suggestion, md5: await md5Of(archive), ...(from && { from }), ...(old && { updates: old.id }) }
+        this.picked = picked
+        const installer = findInstaller(files)
+        if (installer.config) {
+          const setup = await readFile(win32.join(folder, installer.config)).then(parseFomod).catch((error: unknown) => {
+            // Its files can still be added as they are, with a warning.
+            if (error instanceof BadArchive) return undefined
+            throw error
+          })
+          if (setup) picked.installer = { setup, root: installer.root, states: await this.statesFor(picked, setup, folders) }
         }
+        return { ok: true, picked: await this.describe(picked) }
       } catch (error) {
         this.picked = undefined
         await rm(work, { recursive: true, force: true }).catch(() => undefined)
         throw error
       }
     })
+  }
+
+  /** Takes the answers to the questions of an installer. They can be given again. */
+  answer(token: string, answers: Picks): Promise<ModPickResult> {
+    return this.guarded(async () => {
+      const picked = this.pickedBy(token)
+      const { installer, updates } = picked
+      if (!installer) throw new CannotChange('This mod has no questions.')
+      const { setup, states, root } = installer
+      const { chosen, missing } = resolveFiles(chosenFiles(setup, settleAll(setup, answers, states), states), picked.all, root)
+      if (chosen.length === 0) throw new CannotChange('With these choices, the mod adds no files. Choose something else.')
+      picked.files = chosen.map(({ source, path }) => ({ ...source, path, from: source.path }))
+      picked.outer = undefined
+      picked.suggestion = suggest(picked.files.map(({ path }) => path), await readFolders(picked.root), folderName(picked.name, '').trim() || 'Mod', true)
+      const old = updates && this.saved[picked.gameId]?.mods.find(({ id }) => id === updates)
+      if (old) placeAs(picked.suggestion, old.into)
+      const { fomod: _, ...rest } = await this.describe(picked)
+      return { ok: true, picked: { ...rest, ...(missing.length > 0 && { missing: missing.slice(0, MOST_SHOWN) }) } }
+    })
+  }
+
+  /** A picture that the installer shows, for the page. Nothing else from the archive can be asked for. */
+  async picture(token: string, path: string): Promise<string | undefined> {
+    const { picked } = this
+    if (picked?.token !== token || !picked.installer) return undefined
+    const { setup, root } = picked.installer
+    const known = [setup.image, ...setup.steps.flatMap(({ groups }) => groups.flatMap(({ options }) => options.map(({ image }) => image)))]
+    if (!known.includes(path)) return undefined
+    const key = keyOf([root, path].filter(Boolean).join('\\'))
+    const file = picked.all.find((one) => keyOf(one.path) === key)
+    if (!file || file.bytes > MOST_PICTURE) return undefined
+    const data = await readFile(win32.join(picked.folder, file.path)).catch(() => undefined)
+    const type = data && pictureType(data)
+    return type && `data:${type};base64,${data.toString('base64')}`
+  }
+
+  /** Why the app adds nothing to this game, such as an anti-cheat. */
+  async refusal(gameId: string): Promise<string | undefined> {
+    if (!this.game(gameId)?.installed) return 'This game is not installed.'
+    const { block } = await this.judge(gameId)
+    return block && blockText(block).join('. ')
   }
 
   /** What would go where. `other`: the user chooses a folder of the game first. */
@@ -243,12 +316,38 @@ export class Mods {
       const id = newId()
       const folder = `mods\\${folderName(name, id)}`
       const vault = this.vaultOf(saved)
-      for (const [from, to] of targets) {
-        const target = win32.join(vault, folder, to)
-        await mkdir(win32.dirname(target), { recursive: true })
-        await rename(win32.join(picked.folder, from.path), target)
+      const left = new Map<string, number>()
+      for (const [{ from }] of targets) left.set(from, (left.get(from) ?? 0) + 1)
+      // Files that nothing in the list names yet are gone again if this is cut short.
+      const undo = (): Promise<void> => rm(win32.join(vault, folder), { recursive: true, force: true }).catch(() => undefined)
+      const version: SavedVersion = { name, file: picked.file, addedAt: this.now(), folder, into, files: targets.map(([{ bytes, hash }, path]) => ({ path, bytes, hash })), md5: picked.md5, ...(picked.from && { nexus: picked.from.nexus }) }
+      const { updates } = picked
+      try {
+        for (const [{ from }, to] of targets) {
+          const target = win32.join(vault, folder, to)
+          await mkdir(win32.dirname(target), { recursive: true })
+          const uses = left.get(from)! - 1
+          left.set(from, uses)
+          // An update that does not work leaves the unpacked files for another try.
+          await (uses > 0 || updates ? copyFile : rename)(win32.join(picked.folder, from), target)
+        }
+      } catch (error) {
+        await undo()
+        throw error
       }
-      const mod: SavedMod = { id, name, file: picked.file, addedAt: this.now(), on: false, folder, into, files: targets.map(([{ bytes, hash }, path]) => ({ path, bytes, hash })) }
+      if (updates) {
+        try {
+          const note = await this.update(game.id, root, updates, version, on)
+          await this.dropPicked()
+          return { ok: true, note }
+        } catch (error) {
+          if (this.saved[game.id]?.mods.some((mod) => mod.folder === folder)) throw error
+          await undo()
+          if (error instanceof Ask) return fail('Something else has changed files of the mod that is in the game now. Turn that mod off first, and then update it.')
+          throw error
+        }
+      }
+      const mod: SavedMod = { ...version, id, on: false }
       await this.dropPicked()
       await this.save(game.id, { ...saved, mods: [...saved.mods, mod] })
       if (!on) return { ok: true, note: `${name} was added and is off.` }
@@ -260,6 +359,36 @@ export class Mods {
         if (error instanceof CannotChange) return fail(`${name} was added, but it is off. ${error.message}`)
         throw error
       }
+    })
+  }
+
+  /** The new version takes the place of the old one, in the order and in sets. The old one stays in the app. */
+  private async update(gameId: string, root: string, id: string, version: SavedVersion, on: boolean): Promise<string> {
+    const saved = this.saved[gameId]
+    const old = saved?.mods.find((mod) => mod.id === id)
+    if (!saved || !old) throw new CannotChange('The mod that this updates is no longer in the app.')
+    const { before, id: _, on: wasOn, ...last } = old
+    const { note } = await this.converge(gameId, root, saved.mods.map((mod) => (mod === old ? { ...version, id, on, before: last } : mod)))
+    if (before) await this.options.bin(win32.join(this.vaultOf(saved), before.folder)).catch(() => undefined)
+    return [`${version.name} was updated${on ? '' : ' and is off'}.`, 'The version from before is kept, so you can go back to it.', note].filter(Boolean).join(' ')
+  }
+
+  /** The mods of a game with what says where they come from. */
+  modsOf(gameId: string): Pick<SavedMod, 'id' | 'name' | 'file' | 'md5' | 'nexus'>[] {
+    return (this.saved[gameId]?.mods ?? []).map(({ id, name, file, md5, nexus }) => ({ id, name, file, ...(md5 && { md5 }), ...(nexus && { nexus }) }))
+  }
+
+  /** Remembers the page of a mod, or forgets it. */
+  link(gameId: string, id: string, nexus: NexusSource | undefined): Promise<ModAnswer> {
+    return this.guarded(async () => {
+      const saved = this.saved[gameId]
+      if (!saved?.mods.some((mod) => mod.id === id)) throw new CannotChange('This list is not up to date. Try again.')
+      await this.save(gameId, { ...saved, mods: saved.mods.map((mod) => {
+        if (mod.id !== id) return mod
+        const { nexus: _, ...rest } = mod
+        return { ...rest, ...(nexus && { nexus }) }
+      }) })
+      return { ok: true }
     })
   }
 
@@ -279,8 +408,8 @@ export class Mods {
       const { root, gone } = await this.ready(gameId, false)
       const { note } = await this.converge(gameId, root, mods, { ...(ifChanged && { ifChanged }), repair: change.do === 'repair', gone })
       if (!removed) return { ok: true, ...(note && { note }) }
-      const copy = win32.join(this.vaultOf(saved), removed.folder)
-      const isBinned = await this.options.bin(copy).then(() => true, () => false)
+      const isBinned = await this.options.bin(win32.join(this.vaultOf(saved), removed.folder)).then(() => true, () => false)
+      if (removed.before) await this.options.bin(win32.join(this.vaultOf(saved), removed.before.folder)).catch(() => undefined)
       return { ok: true, note: [`${removed.name} was removed.`, note, isBinned ? 'The app’s copy of it is in the Recycle Bin.' : 'The app’s copy of it could not go to the Recycle Bin, so it is still in the app’s folder.'].filter(Boolean).join(' ') }
     })
   }
@@ -292,8 +421,7 @@ export class Mods {
     if (!title) return fail('This game is no longer in your library.')
     const steam = game?.store === 'steam' && /^[1-9]\d{0,9}$/.test(game.storeGameId) ? game.storeGameId : undefined
     try {
-      if (link.to === 'nexus') await this.options.openUri(`https://www.nexusmods.com/games?keyword=${encodeURIComponent(title)}`)
-      else if (link.to === 'item' && isItem(link.item)) await this.options.openUri(`steam://url/CommunityFilePage/${link.item}`)
+      if (link.to === 'item' && isItem(link.item)) await this.options.openUri(`steam://url/CommunityFilePage/${link.item}`)
       else if (link.to === 'workshop' && steam) await this.options.openUri(`steam://url/SteamWorkshopPage/${steam}`)
       else if (link.to === 'folder') {
         const { root } = await this.rootOf(gameId)
@@ -440,8 +568,9 @@ export class Mods {
     if (!open) return undefined
     const saved = this.saved[open.gameId]
     const shares = sharesOf(saved?.mods ?? [])
-    const own = (saved?.mods ?? []).map(({ id, name, file, addedAt, on, files, into }): OwnMod => ({
-      id, name, file, addedAt: new Date(addedAt).toISOString(), on, into, files: files.length, bytes: files.reduce((sum, { bytes }) => sum + bytes, 0), shares: shares.get(id)!, ...(on && open.changed.get(id) && { changed: open.changed.get(id)! })
+    const own = (saved?.mods ?? []).map(({ id, name, file, addedAt, on, files, into, nexus, before }): OwnMod => ({
+      id, name, file, addedAt: new Date(addedAt).toISOString(), on, into, files: files.length, bytes: files.reduce((sum, { bytes }) => sum + bytes, 0), shares: shares.get(id)!, ...(on && open.changed.get(id) && { changed: open.changed.get(id)! }),
+      ...(nexus && { nexus: { domain: nexus.domain, modId: nexus.modId, fileId: nexus.fileId }, ...(nexus.version && { version: nexus.version }) }), ...(before && { before: { ...(before.nexus?.version && { version: before.nexus.version }) } })
     }))
     const now = (saved?.mods ?? []).filter(({ on }) => on).map(({ id }) => id).join()
     const sets = (saved?.sets ?? []).map(({ id, name, mods }) => ({ id, name, on: mods.filter(({ on }) => on).length, current: mods.filter(({ on }) => on).map((one) => one.id).join() === now }))
@@ -708,12 +837,49 @@ export class Mods {
   }
 
   /** Each file and where it goes, from the folder of the game. */
-  private targetsOf({ files, outer }: Picked, into: string, strip: boolean): [UnpackedFile, string][] {
+  private targetsOf({ files, outer }: Picked, into: string, strip: boolean): [Chosen, string][] {
     return files.map((file) => {
       const checked = checkPath(win32.join(into, withoutOuter(file.path, strip ? outer : undefined)))
       if ('problem' in checked) throw new BadArchive(checked.problem)
       return [file, checked.path]
     })
+  }
+
+  /** What the page has to know about an archive. */
+  private async describe(picked: Picked): Promise<PickedMod> {
+    const { token, file, name, files, all, outer, suggestion, updates, from, installer } = picked
+    const paths = files.map(({ path }) => path)
+    const old = updates && this.saved[picked.gameId]?.mods.find(({ id }) => id === updates)
+    const found = findInstaller(all)
+    return {
+      token, file, name, bytes: files.reduce((sum, { bytes }) => sum + bytes, 0),
+      programs: paths.filter(isProgram),
+      ...(found.config && !installer && { installer: true as const }),
+      ...(installer && { fomod: { setup: installer.setup, files: installer.states } }),
+      ...(found.script && { script: true as const }),
+      ...(paths.some((path) => /\.(?:esp|esm|esl)$/i.test(path)) && { plugin: true as const }),
+      ...(old && { updates: { name: old.name, on: old.on, ...(old.nexus?.version && { from: old.nexus.version }), ...(from?.nexus.version && { to: from.nexus.version }) } }),
+      ...(outer && { outer }),
+      plan: await this.planOf(picked, suggestion.place, suggestion.strip)
+    }
+  }
+
+  /** How the files are that an installer asks about. A file of a mod that is off counts as inactive. */
+  private async statesFor({ gameId, root, name, all }: Picked, setup: Fomod, folders: Folders): Promise<FileStates> {
+    const asked = filesAsked(setup)
+    if (asked.length === 0) return {}
+    const everything = [setup.required, ...setup.also.map(({ files }) => files), ...setup.steps.flatMap(({ groups }) => groups.flatMap(({ options }) => options.map(({ files }) => files)))].flat()
+    const targets = resolveFiles(everything, all, findInstaller(all).root).chosen.map(({ path }) => path)
+    const { into } = suggest(targets, folders, name, true).places.find(({ suggested }) => suggested)!
+    const saved = this.saved[gameId]
+    const states: FileStates = {}
+    for (const path of asked) {
+      const full = win32.join(into, path)
+      const isThere = await lstat(win32.join(root, full)).then((info) => info.isFile(), () => false)
+      const isOff = saved?.mods.some(({ on, files }) => !on && files.some((file) => keyOf(file.path) === keyOf(full)))
+      states[path.toLowerCase()] = isThere ? 'Active' : isOff ? 'Inactive' : ('Missing' satisfies FileState)
+    }
+    return states
   }
 
   private async planOf(picked: Picked, place: string, strip: boolean): Promise<ModPlan> {
@@ -728,7 +894,7 @@ export class Mods {
       if (info && !placed.has(keyOf(path))) replaced.add(path)
     }
     const keys = new Set(targets.map(keyOf))
-    const shares = (saved?.mods ?? []).flatMap(({ name, on, files }) => {
+    const shares = (saved?.mods ?? []).filter(({ id }) => id !== picked.updates).flatMap(({ name, on, files }) => {
       const count = files.filter(({ path }) => keys.has(keyOf(path))).length
       return count > 0 ? [{ name, on, files: count }] : []
     })
@@ -750,6 +916,20 @@ export class Mods {
 
 const countOn = (game: SavedGame | undefined): number => game?.mods.filter(({ on }) => on).length ?? 0
 
+/** Suggests the folder that the mod is in already. */
+function placeAs(suggestion: Suggestion, into: string): void {
+  const id = idOf(into)
+  if (id === suggestion.place) return
+  suggestion.places = [...suggestion.places.filter((one) => one.id !== id).map(({ suggested: _, ...one }) => one), { id, into, suggested: true }]
+  suggestion.place = id
+}
+
+async function md5Of(path: string): Promise<string> {
+  const hash = createHash('md5')
+  for await (const part of createReadStream(path, { highWaterMark: 1024 * 1024 })) hash.update(part as Buffer)
+  return hash.digest('hex')
+}
+
 const wordsOf = (error: unknown): string => (error instanceof CannotChange ? error.message : `That did not work. ${describeError(error)}`)
 
 /** What the user wants to have, from what there is. */
@@ -760,6 +940,14 @@ function nextMods({ mods, sets }: SavedGame, change: Exclude<ModChange, { do: 's
     case 'remove': {
       if (!mods.some(({ id }) => id === change.id)) throw lost
       return change.do === 'remove' ? mods.filter(({ id }) => id !== change.id) : mods.map((mod) => (mod.id === change.id ? { ...mod, on: change.on } : mod))
+    }
+    case 'goBack': {
+      if (!mods.some(({ id, before }) => id === change.id && before)) throw lost
+      return mods.map((mod) => {
+        if (mod.id !== change.id || !mod.before) return mod
+        const { id, on, before, ...now } = mod
+        return { ...before, id, on, before: now }
+      })
     }
     case 'order': {
       const next = change.ids.map((id) => mods.find((mod) => mod.id === id))

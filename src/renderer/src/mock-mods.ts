@@ -9,7 +9,7 @@ const mod = (n: number, name: string, files: number, bytes: number, into: string
 const OWN = (): OwnMod[] => [
   mod(1, 'Sharper Textures', 214, 1480 * MB, 'Data\\Textures'),
   mod(2, 'Calmer Weather', 12, 3.4 * MB, 'Data\\Textures\\Sky'),
-  mod(3, 'Better Map', 4, 0.8 * MB, 'BepInEx\\plugins\\Better Map'),
+  { ...mod(3, 'Better Map', 4, 0.8 * MB, 'BepInEx\\plugins\\Better Map'), version: '1.0', nexus: { domain: 'samplegame', modId: 103, fileId: 5 }, before: { version: '0.9' } },
   mod(4, 'Longer Days', 2, 0.1 * MB, 'BepInEx\\plugins', false)
 ]
 /** The first two have the same files. */

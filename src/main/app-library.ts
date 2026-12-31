@@ -48,6 +48,9 @@ import { openMover } from './storage/move'
 import type { Storage } from './storage/storage'
 import type { IfChanged, ModAnswer, ModChange, ModLink, ModPickResult, ModPlanResult } from '../shared/mods'
 import type { Mods } from './mods/mods'
+import type { Picks } from '../shared/fomod'
+import type { NexusChange, NexusDetails, NexusGame, NexusLink, NexusMatch, NexusOrigin, NexusPage, NexusQuery } from '../shared/nexus'
+import type { Nexus } from './nexus/nexus'
 import type { Extras, InsideResult, PlaceChoice, RestorePlanResult, SavesChange, SavesLink } from '../shared/saves'
 import type { Saves } from './saves/saves'
 import type { EmulatorChange, EmulatorLink, PickedChoice, PickedResult, SavesResult } from '../shared/emulators'
@@ -84,7 +87,8 @@ export interface AppLibraryOptions {
   focus?: { readonly problem?: string }
   deals?: Pick<Deals, 'findCandidates' | 'findHistory' | 'setPriceKey' | 'removePriceKey' | 'clearSeenPrices' | 'state' | 'settingsChanged' | 'wishlist' | 'findDeals' | 'findFreeGames' | 'findGames' | 'compare' | 'openLink' | 'changeWishlist' | 'refresh' | 'importFromSteam' | 'close'>
   storage?: Pick<Storage, 'state' | 'check' | 'measure' | 'findLeftovers' | 'openLeftover' | 'removeLeftovers' | 'close'>
-  mods?: Pick<Mods, 'state' | 'check' | 'pick' | 'plan' | 'add' | 'drop' | 'change' | 'openLink' | 'close'>
+  mods?: Pick<Mods, 'state' | 'check' | 'pick' | 'plan' | 'add' | 'drop' | 'change' | 'openLink' | 'answer' | 'picture' | 'close'>
+  nexus?: Pick<Nexus, 'state' | 'setKey' | 'removeKey' | 'change' | 'match' | 'findGames' | 'findMods' | 'details' | 'download' | 'again' | 'pick' | 'added' | 'checkUpdates' | 'origins' | 'openLink' | 'close'>
   saves?: Pick<Saves, 'state' | 'check' | 'backUpNow' | 'stop' | 'change' | 'pickPlace' | 'pickFolder' | 'addFile' | 'remove' | 'inside' | 'planRestore' | 'pickRestorePlace' | 'restore' | 'openLink' | 'beforePlay' | 'close'>
   /** Games that emulators play. */
   emulators?: Pick<Emulators, 'games' | 'state' | 'check' | 'refresh' | 'pick' | 'add' | 'change' | 'openLink' | 'findSaves' | 'play' | 'settingsChanged' | 'close'>
@@ -110,6 +114,7 @@ export interface AppLibraryOptions {
 const NOT_HERE = { ok: false, error: 'Games cannot be added here.' } as const
 const NO_ACCOUNT = { ok: false, error: 'You cannot sign in to this store here.' } as const
 const OK: Result = { ok: true }
+const NO_NEXUS = { ok: false, error: 'Nexus Mods is not available here.' } as const
 const NO_DEALS = { ok: false, error: 'Prices are not available here.' } as const
 const NO_STORAGE = { ok: false, error: 'This is not available on this PC.' } as const
 const NO_HDR = 'Your main monitor does not support HDR, so it stays off.'
@@ -495,7 +500,69 @@ export class AppLibrary implements LibraryApi {
   }
 
   async addMod(token: string, place: string, strip: boolean, name: string, on: boolean): Promise<ModAnswer> {
-    return this.options.mods?.add(token, place, strip, name, on) ?? NO_STORAGE
+    const answer = (await this.options.mods?.add(token, place, strip, name, on)) ?? NO_STORAGE
+    if (answer.ok) await this.options.nexus?.added()
+    return answer
+  }
+
+  async answerMod(token: string, picks: Picks): Promise<ModPickResult> {
+    return this.options.mods?.answer(token, picks) ?? NO_STORAGE
+  }
+
+  async findModPicture(token: string, path: string): Promise<string | undefined> {
+    return this.options.mods?.picture(token, path)
+  }
+
+  async setNexusKey(key: string): Promise<Result> {
+    return this.options.nexus?.setKey(key) ?? NO_NEXUS
+  }
+
+  async removeNexusKey(): Promise<Result> {
+    return this.options.nexus?.removeKey() ?? NO_NEXUS
+  }
+
+  async changeNexus(change: NexusChange): Promise<ModAnswer> {
+    return this.options.nexus?.change(change) ?? NO_NEXUS
+  }
+
+  async matchNexusGame(gameId: string): Promise<Found<NexusMatch>> {
+    return this.options.nexus?.match(gameId) ?? NO_NEXUS
+  }
+
+  async findNexusGames(title: string): Promise<Found<NexusGame[]>> {
+    return this.options.nexus?.findGames(title) ?? NO_NEXUS
+  }
+
+  async findNexusMods(gameId: string, query: NexusQuery): Promise<Found<NexusPage>> {
+    return this.options.nexus?.findMods(gameId, query) ?? NO_NEXUS
+  }
+
+  async readNexusMod(gameId: string, modId: number): Promise<Found<NexusDetails>> {
+    return this.options.nexus?.details(gameId, modId) ?? NO_NEXUS
+  }
+
+  async downloadNexus(gameId: string, modId: number, fileId: number, updates?: string): Promise<Result> {
+    return this.options.nexus?.download(gameId, modId, fileId, updates) ?? NO_NEXUS
+  }
+
+  async retryNexus(id: string): Promise<Result> {
+    return this.options.nexus?.again(id) ?? NO_NEXUS
+  }
+
+  async pickNexus(id: string, choose: boolean): Promise<ModPickResult> {
+    return this.options.nexus?.pick(id, choose) ?? NO_NEXUS
+  }
+
+  async checkNexusUpdates(gameId: string, now: boolean): Promise<ModAnswer> {
+    return this.options.nexus?.checkUpdates(gameId, now) ?? NO_NEXUS
+  }
+
+  async findNexusOrigins(gameId: string, id: string): Promise<Found<NexusOrigin[]>> {
+    return this.options.nexus?.origins(gameId, id) ?? NO_NEXUS
+  }
+
+  async openNexusLink(link: NexusLink): Promise<Result> {
+    return this.options.nexus?.openLink(link) ?? NO_NEXUS
   }
 
   async dropMod(): Promise<Result> {
@@ -675,7 +742,7 @@ export class AppLibrary implements LibraryApi {
     this.options.emulators?.close()
     // First, because a game that is about to start must not start any more.
     await this.options.automations?.close()
-    await Promise.all([this.options.mods?.close(), this.options.saves?.close(), this.options.hdr?.close(), this.options.playtime?.close(), this.options.overlay?.close()])
+    await Promise.all([this.options.nexus?.close(), this.options.mods?.close(), this.options.saves?.close(), this.options.hdr?.close(), this.options.playtime?.close(), this.options.overlay?.close()])
     await Promise.all([this.options.store.flush(), this.options.steamKey.close(), ...Object.values(this.options.accounts ?? {}).map((account) => account.close())])
   }
 
@@ -766,6 +833,7 @@ export class AppLibrary implements LibraryApi {
       ...(this.options.deals && { wishlist: this.options.deals.wishlist, deals: this.options.deals.state }),
       ...(this.options.storage?.state && { storage: this.options.storage.state }),
       ...(this.options.mods?.state && { mods: this.options.mods.state }),
+      ...(this.options.nexus && { nexus: this.options.nexus.state }),
       ...(this.options.saves && { saves: this.options.saves.state }),
       ...(this.options.emulators?.state && { emulators: this.options.emulators.state }),
       ...(this.options.automations && { automations: this.options.automations.state }),

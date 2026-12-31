@@ -1,11 +1,12 @@
 import { execFile } from 'node:child_process'
-import { copyFile, link, lstat, mkdir, open, readdir, rm } from 'node:fs/promises'
+import { copyFile, link, lstat, mkdir, open, readdir, rm, type FileHandle } from 'node:fs/promises'
 import { win32 } from 'node:path'
 import { promisify } from 'node:util'
 import { describeError } from '../errors'
 import { hashFile } from './files'
 import { BadArchive, checkEntries, type Entry } from './limits'
 import { keyOf } from './names'
+import { listRar, nameFiles, writePlainCopy } from './rar'
 import { listZip, unpackZip } from './zip'
 
 export interface UnpackedFile {
@@ -15,12 +16,12 @@ export interface UnpackedFile {
   hash: string
 }
 
-/** `.rar` is not here: Windows' own tar.exe skips files in it whose names have other letters. */
-export const ARCHIVES = ['zip', '7z']
+export const ARCHIVES = ['zip', '7z', 'rar']
 
 const MINUTES = 60_000
 const TAR = (): string => win32.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
 const COPY = 'archive.7z'
+const RAR_COPY = 'archive.rar'
 
 /** Runs Windows' own tar.exe in the app's folder with fixed names only, so nothing from an archive is ever part of a command. */
 const tar = async (folder: string, args: string[]): Promise<string> =>
@@ -51,11 +52,29 @@ async function unpack7z(archive: string, packed: number, work: string, to: strin
   }
 }
 
+async function unpackRar(file: FileHandle, size: number, work: string, to: string): Promise<void> {
+  const rar = await listRar(file, size)
+  const paths = checkEntries(rar.entries, size)
+  const plain = win32.join(work, 'plain')
+  const copy = win32.join(work, RAR_COPY)
+  await mkdir(plain, { recursive: true })
+  try {
+    await writePlainCopy(file, rar, copy)
+    await tar(work, ['-xf', RAR_COPY, '-C', 'plain'])
+    await nameFiles(rar.entries, paths, plain, to)
+  } catch (error) {
+    if (error instanceof BadArchive) throw error
+    throw new BadArchive('Windows could not unpack this .rar file. Unpack it yourself, and pack it again as a .zip.')
+  } finally {
+    await rm(copy, { force: true })
+  }
+}
+
 /** Unpacks an archive to `work` and gives what is in it. Nothing goes anywhere else. Throws BadArchive with words for the user. */
 export async function unpackArchive(archive: string, work: string): Promise<{ folder: string; files: UnpackedFile[] }> {
   const kind = win32.extname(archive).slice(1).toLowerCase()
   if (!ARCHIVES.includes(kind)) {
-    throw new BadArchive(kind === 'rar' ? 'The app cannot read .rar files, because Windows itself does not read them reliably. Unpack it yourself, and pack it again as a .zip.' : 'Choose a .zip or a .7z file.')
+    throw new BadArchive('Choose a .zip, .7z or .rar file.')
   }
   const to = win32.join(work, 'files')
   await mkdir(to, { recursive: true })
@@ -69,7 +88,8 @@ export async function unpackArchive(archive: string, work: string): Promise<{ fo
     if (kind === 'zip') {
       const entries = await listZip(file, size)
       await unpackZip(file, size, entries, checkEntries(entries, size), to)
-    } else {
+    } else if (kind === 'rar') await unpackRar(file, size, work, to)
+    else {
       if (start.toString('hex') !== '377abcaf271c') throw new BadArchive('This is not a .7z file, whatever its name says.')
       await unpack7z(archive, size, work, to)
     }

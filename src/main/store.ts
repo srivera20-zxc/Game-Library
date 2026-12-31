@@ -25,6 +25,7 @@ import { parseSavedLookups, type SavedLookups } from './providers/steam-lookup'
 import { parseSavedLengths, type SavedLengths } from './providers/steam-length'
 import type { XboxCatalogue } from './providers/xbox'
 import { emptyUserData, parseUserData, type UserData } from './user-data'
+import { NO_NEXUS, parseSavedNexus, type SavedNexus } from './nexus/saved'
 import { parseSavedMods, type SavedMods } from './mods/record'
 import { emptySaves, parseSaves, type SavedSaves } from './saves/record'
 import { parseSavedMeasures, type SavedMeasures } from './storage/storage'
@@ -188,6 +189,8 @@ export interface AppStore {
   storageSizes: JsonFile<SavedMeasures>
   /** Which mods the app has put into games, and what was there before. */
   mods: JsonFile<SavedMods>
+  /** Which game is which on Nexus Mods, and newer versions that were found. */
+  nexus: JsonFile<SavedNexus>
   /** Where games keep their saves, and the choices for their backups. */
   saves: JsonFile<SavedSaves>
   /** The user's emulators, the folders with games for them, and what is in those. */
@@ -239,6 +242,7 @@ export function openStore(directory: string): AppStore {
   const priceCharts = new JsonFile<SavedCharts>(join(directory, 'price-charts.json'), parseCharts, () => ({}), 'price charts')
   const storageSizes = new JsonFile<SavedMeasures>(join(directory, 'storage-sizes.json'), parseSavedMeasures, () => ({}), 'measured folders')
   const mods = new JsonFile<SavedMods>(join(directory, 'mods.json'), parseSavedMods, () => ({}), 'your mods')
+  const nexus = new JsonFile<SavedNexus>(join(directory, 'nexus.json'), parseSavedNexus, NO_NEXUS, 'the choices for Nexus Mods')
   const saves = new JsonFile<SavedSaves>(join(directory, 'saves.json'), parseSaves, emptySaves, 'the choices for backups of your saves')
   const emulators = new JsonFile<SavedEmulators>(join(directory, 'emulators.json'), parseEmulators, () => EMPTY, 'your emulators and their games')
   const automations = new JsonFile<SavedAutomations>(join(directory, 'automations.json'), parseAutomations, () => NO_AUTOMATIONS, 'your automations')
@@ -261,13 +265,14 @@ export function openStore(directory: string): AppStore {
     priceCharts,
     storageSizes,
     mods,
+    nexus,
     saves,
     emulators,
     automations,
     window,
     isFirstRun: async () => !(await Promise.all(userFiles.map((file) => file.exists()))).includes(true),
-    notices: () => [...userFiles, playtime, overlayGames, wishlist, seenPrices, mods, saves, emulators, automations].flatMap((file) => file.notice ?? []),
-    flush: async () => void (await Promise.all([...userFiles, gamePass, xboxSizes, steamLookups, steamLengths, hdr, playtime, overlayGames, wishlist, deals, seenPrices, priceCharts, storageSizes, mods, saves, emulators, automations, window].map((file) => file.flush())))
+    notices: () => [...userFiles, playtime, overlayGames, wishlist, seenPrices, mods, nexus, saves, emulators, automations].flatMap((file) => file.notice ?? []),
+    flush: async () => void (await Promise.all([...userFiles, gamePass, xboxSizes, steamLookups, steamLengths, hdr, playtime, overlayGames, wishlist, deals, seenPrices, priceCharts, storageSizes, mods, nexus, saves, emulators, automations, window].map((file) => file.flush())))
   }
 }
 
