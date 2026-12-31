@@ -31,9 +31,9 @@ it('folds each section also without a collection in it', () => {
 it('shows whether HDR is on in words too, and not as a button that can be pressed where there is none', () => {
   const button = (mainDisplay: HdrState['mainDisplay'], hdrBusy = false) => /<button[^>]*hdr-button.*?<\/button>/.exec(render({ hdr: { mainDisplay, turnedOn: false }, hdrBusy }))![0]
   expect(render({})).not.toContain('hdr-button')
-  expect(button('on')).toMatch(/title="HDR is on for[^"]*" aria-pressed="true".*>On</)
-  expect(button('off')).toMatch(/title="HDR is off for[^"]*" aria-pressed="false".*>Off</)
-  expect(button('waiting')).toMatch(/battery power[^"]*" aria-pressed="true".*>On, not in use</)
+  expect(button('on')).toMatch(/title="HDR is on for[^"]*" aria-checked="true".*>On<.*class="switch"/)
+  expect(button('off')).toMatch(/title="HDR is off for[^"]*" aria-checked="false".*>Off<.*class="switch"/)
+  expect(button('waiting')).toMatch(/battery power[^"]*" aria-checked="true".*>On, not in use<.*class="switch"/)
   expect(button('unsupported')).toMatch(/title="Your main monitor does not support HDR\." disabled="".*>Not supported</)
   expect(button('unavailable')).not.toContain('disabled')
   expect(button('unavailable')).toContain('>Unknown<')

@@ -400,7 +400,7 @@ An installed game that starts with HDR has an "HDR" mark on its cover and in the
 
 When you press Play on one of them, the app turns on HDR on your main monitor, waits up to 3 seconds for Windows to confirm, and then opens the store's app. A problem with HDR never stops the game. After the last game you started here closes, the app turns HDR off again.
 
-- **The HDR button** in the sidebar, under **Add game**, shows whether HDR is on for your main monitor and turns it on or off. It also follows a change that you make with Win+Alt+B or in Windows settings. What you choose there is yours: HDR that you turned on stays on after a game, HDR that you turned off stays off until you press Play on a game with HDR, and a countdown ends. If your main monitor does not support HDR, the button is off and says why.
+- **The HDR switch** in the sidebar, under **Add game**, shows whether HDR is on for your main monitor and turns it on or off. It also follows a change that you make with Win+Alt+B or in Windows settings. What you choose there is yours: HDR that you turned on stays on after a game, HDR that you turned off stays off until you press Play on a game with HDR, and a countdown ends. If your main monitor does not support HDR, the switch cannot be used and says why.
 - HDR that was already on is never turned off. If you change HDR yourself during a game, the app leaves it alone.
 - While the app's window is open, a countdown of 3 seconds starts as soon as the app sees that the game is gone, with **Keep HDR on** and **Turn off now**. It stops when the game opens again. With the app in the tray or minimised, HDR turns off without it.
 - For a minute after that, the app offers **Turn HDR back on**.
