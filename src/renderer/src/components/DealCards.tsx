@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { findWish, type Deal, type DealLink, type FreeGame, type FoundGame, type PricedGame, type Wish } from '../../../shared/deals'
-import { endOf, HAVING_TEXT, opens, priceOf, steamBeside, type Having, type Money, type ShownPrice } from '../deals'
+import { bestOf, endOf, HAVING_TEXT, nameOfRegion, opens, priceOf, steamBeside, type Having, type Money, type ShownPrice } from '../deals'
 import { hueFor } from '../format'
 import { useImage } from './Cover'
 import { Icon } from './Icon'
@@ -36,6 +36,8 @@ export interface CardActions {
   money: Money
   /** Steam is on this PC, so its pages open there. */
   steamApp: boolean
+  /** The name of the region for prices on Steam. */
+  region: string
 }
 
 export function OpenButton({ title, link, where, onOpen }: { title: string; link: DealLink; where: string } & Pick<CardActions, 'onOpen'>) {
@@ -57,7 +59,8 @@ export function WishButton({ game, wishes, onWish }: { game: PricedGame } & Pick
 }
 
 export function DealCard({ deal, first, actions, why, onPass }: { deal: Deal; first: boolean; actions: CardActions; /** Why it is recommended. */ why?: string; onPass?: () => void }) {
-  const { offer, others, rating, steam } = deal
+  const { others, rating, steam } = deal
+  const offer = bestOf(deal.offer, steam)
   const price = priceOf(offer, steam, actions.money)
   const beside = steamBeside(offer, steam)
   return (
@@ -71,7 +74,7 @@ export function DealCard({ deal, first, actions, why, onPass }: { deal: Deal; fi
         {why && <span className="deal-why" title={why}>{why}</span>}
       </button>
       <div className="deal-buy">
-        <span className="deal-price"><Price price={price} />{beside && <small title="Steam's price in your region">Steam {beside}</small>}</span>
+        <span className="deal-price"><Price price={price} />{beside && <small title={`On Steam, in ${nameOfRegion(steam!.market)}`}>Steam {beside}</small>}</span>
         <WishButton game={deal} wishes={actions.wishes} onWish={actions.onWish} />
         {onPass && <button type="button" className="button square not-this" aria-label={`Not interested in ${deal.title}`} title="Not interested" onClick={onPass}><Icon name="close" /></button>}
         <OpenButton title={deal.title} {...opens(offer, deal.steamAppId, actions.steamApp)} onOpen={actions.onOpen} />

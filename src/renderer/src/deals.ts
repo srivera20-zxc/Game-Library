@@ -100,6 +100,15 @@ export function priceOf(offer: Offer, steam: SteamPrice | undefined, money: Mone
   const asked = money.asked(offer.cents)
   return { now: money.text(offer.cents), discount: offer.discount, ...(offer.was !== undefined && { was: money.text(offer.was) }), ...(asked && { asked }) }
 }
+/** Only then can it be compared with the prices of the other stores. Other currencies have more in front, such as C$. */
+const inDollars = (steam: SteamPrice | undefined): steam is SteamPrice => steam !== undefined && /^\$\s?\d/.test(steam.text)
+/** What the user pays at a store, as far as that is known: Steam asks less in many regions. */
+const realCents = (offer: Offer, steam: SteamPrice | undefined): number => (isSteam(offer) && inDollars(steam) ? steam.cents : offer.cents)
+/** The cheapest one first, with the price on Steam in the region of the user. */
+export const byRealPrice = (offers: Offer[], steam: SteamPrice | undefined): Offer[] => [...offers].sort((a, b) => realCents(a, steam) - realCents(b, steam))
+/** The best offer of a card, which is Steam's when that is cheaper in the region of the user. */
+export const bestOf = (offer: Offer, steam: SteamPrice | undefined): Offer =>
+  !isSteam(offer) && inDollars(steam) && steam.cents < offer.cents ? { ...offer, shop: { id: STEAM_SHOP, name: 'Steam' }, cents: steam.cents, discount: steam.discount } : offer
 /** To compare with, where another store is cheaper. */
 export const steamBeside = (offer: Offer | undefined, steam?: SteamPrice): string | undefined => (steam && !(offer && isSteam(offer)) ? steam.text : undefined)
 

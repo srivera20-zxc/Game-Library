@@ -3,7 +3,7 @@ import { wishState, type Deal, type Offer, type SteamPrice, type Wish } from '..
 import { MARKETS, PRICE_REGIONS } from '../../shared/markets'
 import type { Game } from '../../shared/types'
 import { DEFAULT_PREFS, parsePrefs } from './prefs'
-import { amountText, moneyOf, dealsShown, endOf, FIRST_FILTERS, haveGames, opens, parseAmount, priceOf, regions, usd, wishesShown } from './deals'
+import { amountText, bestOf, byRealPrice, moneyOf, dealsShown, endOf, FIRST_FILTERS, haveGames, opens, parseAmount, priceOf, regions, usd, wishesShown } from './deals'
 
 const game = (title: string, patch: Partial<Game> = {}): Game => ({ id: `epic:${title}`, store: 'epic', storeGameId: title, title, access: 'owned', installed: false, ...patch })
 const have = (games: Game[], settings = {}) => haveGames({ games, userData: {}, settings: { market: 'SE', language: 'sv-se', hdrOffAfter: true, gameLengths: true, ...settings } })
@@ -75,6 +75,17 @@ it('marks every converted price, and says what the store asks', () => {
   // Without a rate, nothing is made up.
   expect(moneyOf('SEK', RATES).text(749)).toBe('$7.49')
   expect(moneyOf('EUR', undefined)).toMatchObject({ currency: 'USD' })
+})
+
+it('compares with what Steam asks in the region of the user', () => {
+  const offer = (id: string, cents: number): Offer => ({ shop: { id, name: id === '1' ? 'Steam' : `Shop ${id}` }, dealId: id, cents, discount: 10 })
+  const steam = (cents: number, text: string): SteamPrice => ({ market: 'GT', cents, text, discount: 75 })
+  const offers = [offer('2', 500), offer('3', 550), offer('1', 624)]
+  expect(byRealPrice(offers, steam(124, '$1.24')).map(({ dealId }) => dealId)).toEqual(['1', '2', '3'])
+  expect(byRealPrice(offers, steam(9900, 'CLP$9.900')).map(({ dealId }) => dealId)).toEqual(['2', '3', '1'])
+  expect(bestOf(offers[0]!, steam(124, '$1.24'))).toMatchObject({ shop: { id: '1', name: 'Steam' }, cents: 124, discount: 75 })
+  expect(bestOf(offers[0]!, steam(501, '$5.01'))).toBe(offers[0])
+  expect(bestOf(offers[0]!, steam(124, 'C$ 1.24'))).toBe(offers[0])
 })
 
 it('lists every region once, by name', () => {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Target, Wish, Wishlist, WishPrice } from '../../../shared/deals'
 import type { LibraryApi } from '../../../shared/types'
-import { amountText, opens, parseAmount, priceOf, steamBeside, usd, wishesShown, type Money, type ShownWish } from '../deals'
+import { amountText, bestOf, nameOfRegion, opens, parseAmount, priceOf, steamBeside, usd, wishesShown, type Money, type ShownWish } from '../deals'
 import { formatSince, gameCount } from '../format'
 import type { Run } from '../useLibrary'
 import { Art, Discount, HaveMark, OnCheapShark, OpenButton, Price, type CardActions } from './DealCards'
@@ -67,7 +67,8 @@ export function Wishes({ list, market, search, now, pending, api, run, actions, 
 const targetText = ({ cents, market }: Target, here: string): string => (market ? `${amountText(cents)} on Steam${market === here ? '' : ` (${market})`}` : usd(cents))
 
 function WishRow({ shown: { wish, price, onSale, reached }, market, refreshing, actions, onPrices, onTarget, onRemove }: { shown: ShownWish; market: string; refreshing: boolean; actions: CardActions; onPrices: () => void; onTarget: () => void; onRemove: () => void }) {
-  const { best, steam, lowest } = price ?? {}
+  const { steam, lowest } = price ?? {}
+  const best = price?.best && bestOf(price.best, steam)
   const beside = steamBeside(best, steam)
   const now = best ? priceOf(best, steam, actions.money) : steam && { now: steam.text, discount: steam.discount, ...(steam.wasText && { was: steam.wasText }) }
   const open = best ? opens(best, wish.steamAppId, actions.steamApp) : steam && wish.steamAppId ? { link: { to: 'steam', appId: wish.steamAppId } as const, where: actions.steamApp ? 'Open in Steam' : 'Open Steam in your browser' } : undefined
@@ -112,7 +113,7 @@ function TargetDialog({ wish, price, market, money, onSave, onClose }: { money: 
       {steam && (
         <div className="target-kinds" role="radiogroup" aria-label="Which price">
           <label className="check"><input type="radio" name="target" checked={!onSteam} onChange={() => setOnSteam(false)} />Best price of any store, in US dollars</label>
-          <label className="check"><input type="radio" name="target" checked={onSteam} onChange={() => setOnSteam(true)} />Price on Steam in your region, now {steam.text}</label>
+          <label className="check"><input type="radio" name="target" checked={onSteam} onChange={() => setOnSteam(true)} />Price on Steam in {nameOfRegion(market)}, now {steam.text}</label>
         </div>
       )}
       <label className="field">

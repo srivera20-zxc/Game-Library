@@ -646,6 +646,21 @@ describe('syncing', () => {
     expect((await (await open()).getSnapshot()).settings.market).toBe('US')
   })
 
+  it('puts right a region that an earlier version did not know, once', async () => {
+    region = 'GT'
+    await writeFile(join(directory, 'settings.json'), JSON.stringify({ market: 'US', language: 'en-us' }))
+    const app = await open()
+    expect((await app.getSnapshot()).settings.market).toBe('GT')
+    await app.updateSettings({ market: 'US' })
+    expect((await (await open()).getSnapshot()).settings.market).toBe('US')
+  })
+
+  it.each([[{ market: 'US' }, 'SE', 'US'], [{ market: 'DE' }, 'GT', 'DE'], [{ market: 'US', deals: { market: 'MX' } }, 'GT', 'US']])('keeps a region that the user could have chosen: %o', async (saved, windows, market) => {
+    region = windows
+    await writeFile(join(directory, 'settings.json'), JSON.stringify({ language: 'en-us', ...saved }))
+    expect((await (await open()).getSnapshot()).settings.market).toBe(market)
+  })
+
   it('tells listeners about changes until they unsubscribe', async () => {
     const app = await open()
     const seen: LibrarySnapshot[] = []

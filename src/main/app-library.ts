@@ -24,7 +24,7 @@ import type {
 import type { Automations } from './automations/automations'
 import type { AddedGames } from './added/added-games'
 import { openInStoreApp, runAction, type ActionSystem } from './actions'
-import { MARKETS, PRICE_REGIONS } from '../shared/markets'
+import { FIRST_MARKETS, MARKETS, PRICE_REGIONS } from '../shared/markets'
 import type { AuthStatus, SteamKeyController, StoreAccountController } from './auth-contract'
 import { dealMarket } from '../shared/deals'
 import type { Candidate, Comparison, DealLink, DealPage, DealQuery, Found, FoundGames, FreeGame, GameNumbers, WishChange } from '../shared/deals'
@@ -121,6 +121,10 @@ const NO_AUTOMATION = { ok: false, error: 'That automation no longer exists.' } 
 const STEAM_KEY_PAGE = 'https://steamcommunity.com/dev/apikey'
 
 /** Everything behind `window.library`, without Electron. Expects input that input.ts has already checked. */
+/** Where Game Pass has no catalogue, the region counts for prices only. */
+const regionSettings = (region: string | undefined): Pick<Settings, 'market'> | Pick<Settings, 'deals'> | undefined =>
+  region === undefined ? undefined : MARKETS.includes(region) ? { market: region } : PRICE_REGIONS.includes(region) ? { deals: { market: region } } : undefined
+
 export class AppLibrary implements LibraryApi {
   private readonly listeners = new Set<(snapshot: LibrarySnapshot) => void>()
   private readonly watcher: LauncherWatcher
@@ -150,10 +154,11 @@ export class AppLibrary implements LibraryApi {
       store.settings.load()
     ])
     const settings = { current: loadedSettings }
-    if (firstRun) {
+    if (firstRun || !loadedSettings.regionChecked) {
       const region = await options.region()
-      if (region && MARKETS.includes(region)) settings.current = { ...loadedSettings, market: region }
-      else if (region && PRICE_REGIONS.includes(region)) settings.current = { ...loadedSettings, deals: { ...loadedSettings.deals, market: region } }
+      // A user who is there already keeps a region that they could have chosen. An unknown one became the US without a word.
+      const isOpen = firstRun || (loadedSettings.market === 'US' && !loadedSettings.deals?.market && region !== undefined && !FIRST_MARKETS.includes(region))
+      settings.current = { ...loadedSettings, ...(isOpen && regionSettings(region)), regionChecked: true }
       // Saved even when unchanged, so a later start does not choose again.
       await store.settings.save(settings.current).catch(() => undefined)
     }

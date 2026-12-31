@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { DEAL_SORTS, dealMarket, DISCOUNTS, findWish, TOP_PRICES, type DealLink, type DealSort, type FreeGame, type PricedGame } from '../../../shared/deals'
 import { searchTitles } from '../../../shared/find'
 import type { LibraryApi, LibrarySnapshot } from '../../../shared/types'
-import { dealsShown, goodWishes, haveGames, moneyOf, type DealFilters, type Money } from '../deals'
+import { nameOfRegion, dealsShown, goodWishes, haveGames, moneyOf, type DealFilters, type Money } from '../deals'
 import { formatReleased, formatSince, gameCount } from '../format'
 import { useDeals, useFound, useSettled } from '../useFound'
 import type { Run } from '../useLibrary'
@@ -39,6 +39,7 @@ export function useCardActions(api: Pick<LibraryApi, 'openDealLink' | 'changeWis
   return {
     money,
     steamApp: snapshot.statuses.find(({ store }) => store === 'steam')?.launcherInstalled === true,
+    region: nameOfRegion(dealMarket(snapshot.settings)),
     have,
     wishes,
     onOpen: (link: DealLink) => void run('openDeal', () => api.openDealLink(link)),
@@ -110,7 +111,7 @@ export function Deals({ api, snapshot, now, pending, run, filters, onFilters, on
         {tab === 'deals' && <DealList api={api} search={search} now={now} filters={filters} onFilters={onFilters} actions={actions} onCompare={() => show('compare', true)} source={link('cheapshark', 'Prices from CheapShark')} />}
         {tab === 'foryou' && (
           <Recommended {...{ api, snapshot, now, run, actions }} waiting={<Waiting label="Looking for games that you might like" />} failed={(why, retry) => <Failed title="There are no recommendations right now" why={why} onRetry={retry} />}
-            head={({ at, old }) => <><p className="currency"><Currency money={actions.money} /> Prices on Steam are for your region.</p>{old && <Old why={old} at={at} now={now} />}</>} source={link('cheapshark', 'Prices from CheapShark')} />
+            head={({ at, old }) => <><p className="currency"><Currency money={actions.money} /> Prices on Steam are for {actions.region}.</p>{old && <Old why={old} at={at} now={now} />}</>} source={link('cheapshark', 'Prices from CheapShark')} />
         )}
         {tab === 'free' && <FreeList api={api} search={text} now={now} actions={actions} source={link('gamerpower', 'Free games from GamerPower.com')} />}
         {tab === 'compare' && <SearchList api={api} search={search} actions={actions} source={link('cheapshark', 'Prices from CheapShark')} />}
@@ -165,7 +166,7 @@ function DealList({ api, search, now, filters, onFilters, actions, onCompare, so
         <label className="deal-switch">Hide games I have<input type="checkbox" role="switch" checked={!showOwned} onChange={({ target }) => change({ showOwned: !target.checked })} /></label>
       </div>
       {instead && shown.length > 0 && <Instead typed={search} instead={instead} />}
-      {shown.length > 0 && <p className="currency"><Currency money={actions.money} /> Prices on Steam are for your region.</p>}
+      {shown.length > 0 && <p className="currency"><Currency money={actions.money} /> Prices on Steam are for {actions.region}.</p>}
       {old && at !== undefined && <Old why={old} at={at} now={now} />}
       {shown.length > 0 && <ul className="deal-grid" aria-label="Deals">{shown.map((deal, index) => <DealCard key={deal.gameId} deal={deal} first={index === 0 && isPlain && deal.heroUrl !== undefined} actions={actions} />)}</ul>}
       {loading && shown.length === 0 && <Waiting label="Loading deals" />}

@@ -6,6 +6,12 @@ export const MARKETS: readonly string[] = [
   'SE', 'SG', 'SI', 'SK', 'SV', 'TH', 'TN', 'TR', 'TW', 'UA', 'US', 'UY', 'VN', 'ZA'
 ]
 
+/** All that versions before 0.11.1 had. Anywhere else, they silently took the US. */
+export const FIRST_MARKETS: readonly string[] = [
+  'AR', 'AU', 'AT', 'BE', 'BR', 'CA', 'CL', 'CO', 'CZ', 'DK', 'FI', 'FR', 'DE', 'GR', 'HK', 'HU', 'IN', 'IE', 'IL', 'IT',
+  'JP', 'KR', 'MX', 'NL', 'NZ', 'NO', 'PL', 'PT', 'SA', 'SG', 'SK', 'ZA', 'ES', 'SE', 'CH', 'TW', 'TR', 'AE', 'GB', 'US'
+]
+
 /** Steam has prices for these too. */
 export const PRICE_REGIONS: readonly string[] = [
   ...MARKETS,

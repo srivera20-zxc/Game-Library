@@ -206,6 +206,8 @@ export interface Collection {
 export interface Settings {
   /** Two-letter market for the Game Pass catalogue, for example `US`. */
   market: string
+  /** The region of Windows was looked at, also for the many regions that came with 0.11.1. */
+  regionChecked?: boolean
   /** For example `en-us`. */
   language: string
   /** Turn HDR off again after the game closes. Only if this app turned it on. */

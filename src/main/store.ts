@@ -356,6 +356,7 @@ function parseSettings(raw: unknown): Settings | undefined {
     language,
     hdrOffAfter: raw.hdrOffAfter !== false,
     gameLengths: raw.gameLengths !== false,
+    ...(raw.regionChecked === true && { regionChecked: true }),
     ...(raw.countPlaytime === false && { countPlaytime: false }),
     ...(raw.startInTray === false && { startInTray: false }),
     ...(raw.closeToTray === false && { closeToTray: false }),
