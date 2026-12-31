@@ -18,7 +18,8 @@ export const CHANGELOG: Release[] = [
       'The wishlist and Compare prices have a button to the store too, and each deal has a link to its game on CheapShark.',
       'Storage: click a drive to go into it. The list, the total, the share of each store and Make room are then only of that drive. Click it again or press Escape for all drives.',
       'Drag a tab at the top to put the tabs in your own order. Or right-click a tab and choose Move left, Move right or Usual order.',
-      'Ctrl+1, Ctrl+2 and so on open the tab in that place, in your order. Settings is the last one.'
+      'Ctrl+1, Ctrl+2 and so on open the tab in that place, in your order. Settings is the last one.',
+      'Fixed: closing Game Pass in the sidebar closes all of it, also the catalogue.'
     ]
   },
   {

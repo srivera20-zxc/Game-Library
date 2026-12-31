@@ -55,15 +55,15 @@ interface Props {
 
 export function Sidebar({ view, counts, collections, catalogue, members, statuses, now, folds, onFold, onView, running, onShow, onClose, onSync, onAdd, adding, onDlssManager, onCreate, onEdit, onRename, onDelete }: Props) {
   const isOpen = (id: string, usual = true) => folds[`side:${id}`] ?? usual
-  const heading = (id: string, label: string, { count = 0, usual = true, fold = true, add }: { count?: number; usual?: boolean; fold?: boolean; add?: { label: string; run: () => void } }) => {
+  const heading = (id: string, label: string, { count, usual = true, add }: { count: number; usual?: boolean; add?: { label: string; run: () => void } }) => {
     const open = isOpen(id, usual)
     return (
-      <div className="sidebar-heading">
-        <h2>{fold ? (
+      <div className="sidebar-heading" data-empty={count === 0 || undefined}>
+        <h2>
           <button type="button" aria-expanded={open} onClick={() => onFold(`side:${id}`, !open)}>
             <Icon name="chevron" className="chevron" />{label}{!open && count > 0 && <span className="nav-count">{count}</span>}
           </button>
-        ) : <span>{label}</span>}</h2>
+        </h2>
         {add && <button type="button" className="icon-button" aria-label={add.label} title={add.label} onClick={add.run}><Icon name="plus" /></button>}
       </div>
     )
@@ -105,14 +105,14 @@ export function Sidebar({ view, counts, collections, catalogue, members, statuse
       <div className="sidebar-scroll">
         <ul>{MAIN.filter(({ kind }) => kind !== 'gamepass').map(({ kind, label, icon }) => <li key={kind}>{item({ kind }, label, icon, counts[kind])}</li>)}</ul>
         {catalogue && <>
-          {heading('gamepass', 'Game Pass', { count: passes.length, fold: passes.length > 0, add: { label: 'New collection from the Game Pass catalogue', run: () => onCreate(true) } })}
+          {heading('gamepass', 'Game Pass', { count: passes.length, add: { label: 'New collection from the Game Pass catalogue', run: () => onCreate(true) } })}
           <ul>
-            <li>{item({ kind: 'gamepass' }, 'Catalogue', 'catalogue', counts.gamepass, 'Game Pass catalogue')}</li>
+            {(isOpen('gamepass') || isCurrent({ kind: 'gamepass' })) && <li>{item({ kind: 'gamepass' }, 'Catalogue', 'catalogue', counts.gamepass, 'Game Pass catalogue')}</li>}
             {list(inside('gamepass', passes))}
           </ul>
         </>}
-        {heading('collections', 'Collections', { count: own.length, fold: own.length > 0, add: { label: 'New collection', run: () => onCreate(false) } })}
-        {own.length === 0 && <p className="sidebar-note">Group games by genre, playtime and more.</p>}
+        {heading('collections', 'Collections', { count: own.length, add: { label: 'New collection', run: () => onCreate(false) } })}
+        {own.length === 0 && isOpen('collections') && <p className="sidebar-note">Group games by genre, playtime and more.</p>}
         <ul>{list(inside('collections', own))}</ul>
         {heading('aside', 'Put away', { count: counts.hidden + counts.extras, usual: false })}
         <ul>{ASIDE.filter(({ kind }) => isOpen('aside', false) || isCurrent({ kind })).map(({ kind, label, icon }) => <li key={kind}>{item({ kind }, label, icon, counts[kind])}</li>)}</ul>
