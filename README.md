@@ -79,8 +79,8 @@ Everything is in `%APPDATA%\Game Library`, for the installed app and for `npm st
 | `library-*.json`, `gamepass-catalogue.json`, `steam-lookups.json`, `steam-lengths.json`, `xbox-sizes.json` | Copies of the last sync |
 | `deals.json` | Answers about prices from the last week, with what you searched for |
 | `storage-sizes.json` | How large game folders are that their store gives no size for |
-| `mods.json`, `mods` | The mods you added, a copy of each file of a game that a mod replaced, and what is in which game. Turn all mods off before you delete these |
-| `nexus.json` | Which game is which on Nexus Mods, newer versions of your mods, and whether mods for adults show |
+| `mods.json`, `mods` | The mods you added, a copy of each file of a game that a mod replaced, your categories, sets and notes, lists of plugins from before a change, and what is in which game. Turn all mods off before you delete these |
+| `nexus.json` | Which game is which on Nexus Mods, newer versions of your mods, mods that you saved for later or looked at, and whether mods for adults show |
 | `downloads` | Files from Nexus Mods that you have not added yet. The app empties it when it closes |
 | `emulators.json` | Your emulators and game folders, the games found there, and what you chose for them |
 | `emulators` | Games that the app unpacked, and lists of discs. An emulator can put saves next to an unpacked game, so look inside before you delete it |
@@ -222,13 +222,21 @@ The idea comes from [GameIndex](https://github.com/atxoxx/GameIndex). The code i
 
 The **Mods** tab lists the installed games and says which have mods. **Mods** in the details of a game goes straight to that game.
 
-**What is there already.** The app shows Steam Workshop items that are on this PC, and mods in folders that games and mod loaders often use, such as `BepInEx\plugins`, `Mods` and `~mods`. It only shows them. Steam manages the Workshop, so a button opens each item there. The names of Workshop items come from Steam's public service, which gets their numbers and nothing else.
+**What is there already.** The app shows Steam Workshop items that are on this PC, and mods in folders that games and mod loaders often use, such as `BepInEx\plugins`, `Mods` and `~mods`. You can turn the ones in folders off and on, delete them to the Recycle Bin, or make one of them your own mod without changing its files. When it is off, the app keeps its files and puts them back later. It leaves a mod alone, and says why, when it is not clear which files belong to it. Steam manages the Workshop, so a button opens each item there. The names of Workshop items come from Steam's public service, which gets their numbers and nothing else.
 
-**Adding a mod.** Get it from Nexus Mods inside the app, or choose a `.zip`, `.7z` or `.rar` file that you have. The app unpacks it in its own folder, checks it, and shows where each file goes, which files of the game it replaces and which other mods have the same files. You choose the folder. `.7z` and `.rar` use the `tar.exe` that comes with Windows 11, after the app has checked the list of files itself. Archives with a password or in several parts are refused. The app does not change load orders inside a game.
+**Adding a mod.** Get it from Nexus Mods inside the app, or choose a `.zip`, `.7z` or `.rar` file that you have. The app unpacks it in its own folder, checks it, and shows where each file goes, which files of the game it replaces and which other mods have the same files. You choose the folder. `.7z` and `.rar` use the `tar.exe` that comes with Windows 11, after the app has checked the list of files itself. Archives with a password or in several parts are refused.
 
 **Mods with choices.** Many mods come with a FOMOD installer that asks questions. The app shows them step by step in its own window, with the pictures from the mod, and then shows where the chosen files go. It never runs a script from a mod, and says so when a mod has one. It cannot check which version of the game a mod asks for, and says that too.
 
-**On, off and order.** The app keeps its own copy of each mod. Before a file of the game is replaced, it keeps that one too, and puts it back when you turn the mod off or remove it. If two mods have the same file, the lower one in the list wins, and you can move them. A set remembers which mods are on, in which order.
+**On, off and order.** The app keeps its own copy of each mod. Before a file of the game is replaced, it keeps that one too, and puts it back when you turn the mod off or remove it. If two mods have the same file, the lower one in the list wins, and you can drag them. **Conflicts** shows which mods want the same files and who wins, and swaps two of them. Files that are identical do not count. **Undo** takes back the last change of what is on and in which order, until you close the app or add, update or remove a mod.
+
+**Finding your way.** Search, filter, sort and group your mods. Categories come from Nexus Mods, and you can make your own. With **Select**, or Ctrl or Shift and a click, you change several at once: the app shows what will happen first, and if one of them does not work, what happened to each. Click a mod for its files, what it needs, your notes and its history.
+
+**Check** compares the files of all mods with the game, and looks for needed mods that are missing or off, mods for an older version of the game, wrong plugins and empty folders. It changes nothing by itself. It knows the version of a game only when its program says so and the page of a mod names versions.
+
+**Sets.** A set remembers which mods are on, in which order. Rename, duplicate and compare them, or save one to a file for somebody else. The file has names, versions, numbers on Nexus Mods, the order and your notes on these mods, and no folders or anything else about you. When you add such a file, the app shows which mods you have and can get the others from Nexus Mods.
+
+**Plugins.** Some games from Bethesda keep a list of plugins (`plugins.txt`). For Skyrim Special Edition and Fallout 4, you can turn plugins on and off and move them. Masters stay before the others and before what needs them, and the app keeps the list from before for an undo. For Skyrim, Skyrim VR, Fallout 3, New Vegas, Fallout 4 VR, Oblivion and Starfield, it only shows the list, because these keep the order in another way or it is not certain.
 
 - If something else changed a file in the meantime, such as an update of the game, nothing happens until you choose to leave that file or to change it anyway. The app keeps a copy of what it replaces.
 - The app writes down each change before it starts. If it is cut short, by an error or a power cut, everything goes back to how it was, right away or the next time the app starts.
@@ -240,7 +248,9 @@ The **Mods** tab lists the installed games and says which have mods. **Mods** in
 
 ### Nexus Mods
 
-**Nexus Mods** on the page of a game shows mods for it: the most liked, new and just updated ones, what is trending, and a search by name. If the app chose the wrong game, or is not sure, you choose it. The page of a mod shows its description as plain text, what it needs, its files and what changed. Mods for adults only are hidden until you turn them on.
+**Nexus Mods** on the page of a game shows mods for it, with a search by name, categories, and filters for tags, language, date, size, downloads, likes and author. Sort them, or let chance decide. The filters stay for each game. If the app chose the wrong game, or is not sure, you choose it. The page of a mod shows its description as plain text, what it needs, its files and what changed. **Save for later** keeps a mod in a list, and **Recently viewed** has the ones that you looked at. Both stay on this PC. Mods for adults only are hidden until you turn them on.
+
+**Several at once.** **Get all needed mods**, **Update all** and the mods of a **collection** go into a list, and the app gets them one after another. Each one goes through the same preview and checks, and free members still click on the site for each file. From a collection, only its mods come, and not the settings that its author made for other mod managers.
 
 **Your key.** Looking around works without one. To add one, sign in on Nexus Mods, open [the page for keys](https://www.nexusmods.com/settings/api-keys), copy the **Personal API Key** at the bottom, and paste it under **Settings** in the Mods tab. The app checks it with Nexus Mods, stores it encrypted for your Windows account and does not show it again. It keeps whether you have Premium, and not your name or email. Do not give your key to anybody. If somebody has it, revoke it on that page.
 
@@ -251,7 +261,7 @@ The **Mods** tab lists the installed games and says which have mods. **Mods** in
 - **Take links from Nexus Mods** is off at first. It makes this app the program for `nxm://` links, in place of Vortex or Mod Organizer. The app says who has them now, and gives them back when you turn it off or uninstall. A link that you did not ask for in the app is used only after you say yes.
 - The app checks the size of each file, and its checksum when Nexus Mods has it. It loads only over secure connections, and only from the servers that Nexus Mods names. Then everything goes through the same checks and preview as a file of your own, and games with an anti-cheat stay closed.
 
-**Newer versions.** The app remembers which file a mod came from. It looks for newer ones when you open the game in the Mods tab, at most once a day, or when you choose **Look for newer versions**. An update shows what changes first, and **Go back** brings back the version from before. For a mod that you added yourself, choose **Find it on Nexus Mods**.
+**Newer versions.** The app remembers which file a mod came from. It looks for newer ones when you open the game in the Mods tab, at most once a day, or when you choose **Look for newer versions**. In the settings of the Mods tab, you can make that once a week or never. You can skip a version, or not hear about a mod. An update shows what changes first, and **Go back** brings back the version from before. For a mod that you added yourself, choose **Find it on Nexus Mods**.
 
 **Limits.** Nexus Mods lets each account ask only so often. Settings shows how much is left, and the app says when nothing is.
 
