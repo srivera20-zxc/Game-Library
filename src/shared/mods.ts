@@ -1,3 +1,5 @@
+import type { FileStates, Fomod } from './fomod'
+
 /** What the Mods page shows. The main process finds it, and the page answers with ids, never with a path. */
 
 /** Why the app adds no mods to a game and turns none on. */
@@ -71,6 +73,11 @@ export interface OwnMod {
   shares: { name: string; files: number; wins: boolean; on: boolean }[]
   /** How many of its files in the game are not as the app put them there, as after an update. */
   changed?: number
+  version?: string
+  /** Its page on Nexus Mods. */
+  nexus?: { domain: string; modId: number; fileId: number }
+  /** The version before the last update, which is still in the app's folder. */
+  before?: { version?: string }
 }
 
 export interface ModSet {
@@ -119,8 +126,16 @@ export interface PickedMod {
   bytes: number
   /** Names of programs and scripts in it. */
   programs: string[]
-  /** It asks questions that only its own installer or a mod manager knows. */
+  /** It asks questions that the app could not read. */
   installer?: true
+  /** Its questions. The files of `plan` are known only once they are answered. */
+  fomod?: { setup: Fomod; files: FileStates }
+  /** It has a script for its installation. The app never runs one. */
+  script?: true
+  /** The mod that this is a newer version of. */
+  updates?: { name: string; on: boolean; from?: string; to?: string }
+  /** Files that its installer names and that are not in the archive. */
+  missing?: string[]
   /** It has a plugin that also has to be turned on in the game. */
   plugin?: true
   /** The folder that everything in the archive is in. */
@@ -154,6 +169,8 @@ export type ModPlanResult = { ok: true; note?: string; plan?: ModPlan } | { ok: 
 export type ModChange =
   | { do: 'switch'; id: string; on: boolean }
   | { do: 'remove'; id: string }
+  /** Puts the version from before the last update back, and keeps the newer one in its place. */
+  | { do: 'goBack'; id: string }
   /** Every mod of the game, the winning one last. */
   | { do: 'order'; ids: string[] }
   | { do: 'allOff' }
@@ -170,7 +187,7 @@ export type IfChanged = 'keep' | 'replace'
 /** `changed`: nothing was done, because the user has to choose first. */
 export type ModAnswer = { ok: true; note?: string } | { ok: false; error: string; changed?: string[] }
 
-export type ModLink = { to: 'nexus' | 'workshop' | 'folder' | 'kept' } | { to: 'item'; item: string }
+export type ModLink = { to: 'workshop' | 'folder' | 'kept' } | { to: 'item'; item: string }
 
 /** Stands for a mod, a set or a place. */
 export const isModId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{12}$/.test(value)

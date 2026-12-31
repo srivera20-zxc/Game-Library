@@ -92,9 +92,9 @@ export interface Suggestion {
   strip: boolean
 }
 
-/** Works out where an archive most likely goes. `name`: a folder for it, where every mod has its own. */
-export function suggest(paths: string[], folders: Folders, name: string): Suggestion {
-  const outer = outerOf(paths)
+/** Works out where an archive most likely goes. `name`: a folder for it, where every mod has its own. `isExact`: the mod itself says where its files go, so no folder around them is left out. */
+export function suggest(paths: string[], folders: Folders, name: string, isExact = false): Suggestion {
+  const outer = isExact ? undefined : outerOf(paths)
   const inner = paths.map((path) => withoutOuter(path, outer))
   const isTop = (path: string): boolean => path.includes('\\') && (KNOWN_TOPS.includes(keyOf(path.split('\\')[0]!)) || folders.top.has(keyOf(path.split('\\')[0]!)))
   const files = inner.filter((path) => !ABOUT.test(path))
@@ -102,6 +102,7 @@ export function suggest(paths: string[], folders: Folders, name: string): Sugges
   const guess = (): { into: string; strip: boolean } => {
     // Its folders are those of the game, with one around them or without.
     if (paths.some(isTop)) return { into: '', strip: false }
+    if (folders.top.has('data') && outer && BETHESDA.test(outer)) return { into: 'Data', strip: false }
     if (outer && inner.some(isTop)) return { into: '', strip: true }
     if (folders.paks && files.length > 0 && files.every((path) => PAK_FILES.test(path))) return { into: win32.join(folders.paks, '~mods'), strip: outer !== undefined }
     if (folders.top.has('data') && files.some((path) => BETHESDA.test(path.split('\\')[0]!))) return { into: 'Data', strip: outer !== undefined }
