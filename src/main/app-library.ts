@@ -45,10 +45,11 @@ import type { OverlaySetup } from './overlay/setup'
 import type { SteamLookup } from './providers/steam-lookup'
 import { openMover } from './storage/move'
 import type { Storage } from './storage/storage'
-import type { IfChanged, ModAnswer, ModChange, ModLink, ModPickResult, ModPlanResult } from '../shared/mods'
+import type { IfChanged, ImportedSet, ModAnswer, ModChange, ModConflict, ModHealth, ModLink, OwnModDetails, ModPickResult, ModPlanResult } from '../shared/mods'
 import type { Mods } from './mods/mods'
 import type { Picks } from '../shared/fomod'
-import type { NexusChange, NexusDetails, NexusGame, NexusLink, NexusMatch, NexusOrigin, NexusPage, NexusQuery } from '../shared/nexus'
+import type { CollectionDetails, CollectionQuery, NexusChange, NexusCollections, NexusDetails, NexusGame, NexusLink, NexusMatch, NexusOrigin, NexusPage, NexusQuery } from '../shared/nexus'
+import type { PluginList, PluginsChange } from '../shared/plugins'
 import type { Nexus } from './nexus/nexus'
 import type { Extras, InsideResult, PlaceChoice, RestorePlanResult, SavesChange, SavesLink } from '../shared/saves'
 import type { Saves } from './saves/saves'
@@ -86,8 +87,8 @@ export interface AppLibraryOptions {
   focus?: { readonly problem?: string }
   deals?: Pick<Deals, 'findCandidates' | 'state' | 'settingsChanged' | 'wishlist' | 'findDeals' | 'findFreeGames' | 'findGames' | 'compare' | 'openLink' | 'changeWishlist' | 'refresh' | 'importFromSteam' | 'close'>
   storage?: Pick<Storage, 'state' | 'check' | 'measure' | 'findLeftovers' | 'openLeftover' | 'removeLeftovers' | 'close'>
-  mods?: Pick<Mods, 'state' | 'check' | 'pick' | 'plan' | 'add' | 'drop' | 'change' | 'openLink' | 'answer' | 'picture' | 'close'>
-  nexus?: Pick<Nexus, 'state' | 'setKey' | 'removeKey' | 'change' | 'match' | 'findGames' | 'findMods' | 'details' | 'download' | 'again' | 'pick' | 'added' | 'checkUpdates' | 'origins' | 'openLink' | 'close'>
+  mods?: Pick<Mods, 'state' | 'check' | 'pick' | 'plan' | 'add' | 'drop' | 'change' | 'openLink' | 'answer' | 'picture' | 'details' | 'conflicts' | 'health' | 'plugins' | 'changePlugins' | 'exportSet' | 'importSet' | 'close'>
+  nexus?: Pick<Nexus, 'state' | 'findCollections' | 'collection' | 'setKey' | 'removeKey' | 'change' | 'match' | 'findGames' | 'findMods' | 'details' | 'download' | 'again' | 'pick' | 'added' | 'checkUpdates' | 'origins' | 'openLink' | 'close'>
   saves?: Pick<Saves, 'state' | 'check' | 'backUpNow' | 'stop' | 'change' | 'pickPlace' | 'pickFolder' | 'addFile' | 'remove' | 'inside' | 'planRestore' | 'pickRestorePlace' | 'restore' | 'openLink' | 'beforePlay' | 'close'>
   /** Games that emulators play. */
   emulators?: Pick<Emulators, 'games' | 'state' | 'check' | 'refresh' | 'pick' | 'add' | 'change' | 'openLink' | 'findSaves' | 'play' | 'settingsChanged' | 'close'>
@@ -558,6 +559,42 @@ export class AppLibrary implements LibraryApi {
 
   async changeMods(gameId: string, change: ModChange, ifChanged?: IfChanged): Promise<ModAnswer> {
     return this.options.mods?.change(gameId, change, ifChanged) ?? NO_STORAGE
+  }
+
+  async readOwnMod(gameId: string, id: string): Promise<Found<OwnModDetails>> {
+    return this.options.mods?.details(gameId, id) ?? NO_STORAGE
+  }
+
+  async readModConflicts(gameId: string): Promise<Found<ModConflict[]>> {
+    return this.options.mods?.conflicts(gameId) ?? NO_STORAGE
+  }
+
+  async checkModHealth(gameId: string): Promise<Found<ModHealth>> {
+    return this.options.mods?.health(gameId) ?? NO_STORAGE
+  }
+
+  async readPlugins(gameId: string): Promise<Found<PluginList>> {
+    return this.options.mods?.plugins(gameId) ?? NO_STORAGE
+  }
+
+  async changePlugins(gameId: string, change: PluginsChange): Promise<ModAnswer> {
+    return this.options.mods?.changePlugins(gameId, change) ?? NO_STORAGE
+  }
+
+  async exportModSet(gameId: string, set?: string): Promise<ModAnswer> {
+    return this.options.mods?.exportSet(gameId, set) ?? NO_STORAGE
+  }
+
+  async importModSet(gameId: string): Promise<Found<ImportedSet | null>> {
+    return this.options.mods?.importSet(gameId) ?? NO_STORAGE
+  }
+
+  async findNexusCollections(gameId: string, query: CollectionQuery): Promise<Found<NexusCollections>> {
+    return this.options.nexus?.findCollections(gameId, query) ?? NO_NEXUS
+  }
+
+  async readNexusCollection(gameId: string, slug: string): Promise<Found<CollectionDetails>> {
+    return this.options.nexus?.collection(gameId, slug) ?? NO_NEXUS
   }
 
   async openModLink(gameId: string, link: ModLink): Promise<Result> {

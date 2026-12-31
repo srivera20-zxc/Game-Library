@@ -4,9 +4,10 @@ import { parseCollection, parseCollectionName } from '../shared/collections'
 import { MAX_FOCUS_APPS, parseFocusApps } from '../shared/focus'
 import { GAME_ANSWERS, isLayoutId, isProgram, isShortcut, parseLayoutConfig, parseLayouts, parseOverlay, type GameAnswer, type LayoutConfig } from '../shared/overlay'
 import { isCoverEffect } from '../shared/covers'
-import { isModId, OTHER_PLACE, type IfChanged, type ModChange, type ModLink } from '../shared/mods'
+import { CATEGORY_COLOURS, isModId, MOST_MOD_NOTE, OTHER_PLACE, type IfChanged, type ModChange, type ModLink } from '../shared/mods'
 import { arePicks, type Picks } from '../shared/fomod'
-import { NEXUS_LISTS, type NexusChange, type NexusGame, type NexusLink, type NexusList, type NexusQuery } from '../shared/nexus'
+import { COLLECTION_SORTS, isSlug, MOST_CHOSEN, MOST_QUEUED, NEXUS_EVERY, NEXUS_SORTS, type CollectionQuery, type CollectionSort, type NexusChange, type NexusEvery, type NexusGame, type NexusLink, type NexusQuery, type NexusSort } from '../shared/nexus'
+import type { PluginsChange } from '../shared/plugins'
 import { isDomain, isNumber } from './mods/record'
 import { isNexusKey } from './nexus/key'
 import { isAutomationId, MOST_AUTOMATIONS } from '../shared/automations'
@@ -251,27 +252,74 @@ export function readModName(value: unknown): string {
   return name
 }
 
+function readModIds(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_GAMES) throw new InvalidInput('Select at least one mod.')
+  return [...new Set(value.map(readModId))]
+}
 export function readModChange(value: unknown): ModChange {
-  const { do: what, id, on, ids, name } = readFields(value, ['do', 'id', 'on', 'ids', 'name'])
+  const { do: what, id, on, ids, name, token, winner, loser, colour, text, fileId, how } = readFields(value, ['do', 'id', 'on', 'ids', 'name', 'token', 'winner', 'loser', 'colour', 'text', 'fileId', 'how'])
   switch (what) {
     case 'switch':
-      return { do: what, id: readModId(id), on: readBoolean(on) }
+    case 'quiet':
+      return { do: what, ids: readModIds(ids), on: readBoolean(on) }
     case 'remove':
+      return { do: what, ids: readModIds(ids) }
     case 'goBack':
     case 'useSet':
     case 'deleteSet':
+    case 'deleteCategory':
       return { do: what, id: readModId(id) }
     case 'order':
       if (!Array.isArray(ids) || ids.length > MAX_GAMES) break
       return { do: what, ids: ids.map(readModId) }
     case 'saveSet':
       return { do: what, name: readModName(name) }
+    case 'renameSet':
+    case 'copySet':
+      return { do: what, id: readModId(id), name: readModName(name) }
+    case 'inSet':
+      return { do: what, id: readModId(id), ids: readModIds(ids), on: readBoolean(on) }
+    case 'importSet':
+      return { do: what, token: readModId(token), name: readModName(name) }
+    case 'win':
+      return { do: what, winner: readModId(winner), loser: readModId(loser) }
+    case 'category':
+      return { do: what, ids: readModIds(ids), ...(name !== undefined && { name: readModName(name) }) }
+    case 'editCategory': {
+      const known = CATEGORY_COLOURS.find((one) => one === colour)
+      if (!known) break
+      return { do: what, name: readModName(name), colour: known, ...(id !== undefined && { id: readModId(id) }) }
+    }
+    case 'notes':
+      if (typeof text !== 'string' || text.length > MOST_MOD_NOTE) throw new InvalidInput(`Notes can have up to ${MOST_MOD_NOTE.toLocaleString('en')} characters.`)
+      return { do: what, id: readModId(id), text: text.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f]/g, '').trim() }
+    case 'skip':
+      return { do: what, id: readModId(id), ...(fileId !== undefined && { fileId: readNexusNumber(fileId) }) }
+    case 'found':
+      if (how !== 'off' && how !== 'on' && how !== 'delete' && how !== 'takeOver') break
+      return { do: what, id: readModId(id), how }
     case 'allOff':
     case 'repair':
+    case 'undo':
+    case 'tidy':
     case 'forget':
       return { do: what }
   }
   throw new InvalidInput('That change is not valid.')
+}
+
+export function readPluginsChange(value: unknown): PluginsChange {
+  const { do: what, at, plugins } = readFields(value, ['do', 'at', 'plugins'])
+  if (what === 'undo') return { do: what }
+  if (what !== 'save' || typeof at !== 'string' || !/^(?:none|[0-9a-f]{64})$/.test(at) || !Array.isArray(plugins) || plugins.length > MAX_GAMES) throw new InvalidInput('That change is not valid.')
+  return {
+    do: what, at,
+    plugins: plugins.map((one) => {
+      const { name, on } = readFields(one, ['name', 'on'])
+      if (typeof name !== 'string' || !name || name.length > 260 || /[\x00-\x1f\\/:*?"<>|]/.test(name)) throw new InvalidInput('That change is not valid.')
+      return { name, on: readBoolean(on) }
+    })
+  }
 }
 
 export function readIfChanged(value: unknown): IfChanged | undefined {
@@ -304,10 +352,50 @@ export function readNexusNumber(value: unknown): number {
   if (!isNumber(value)) throw new InvalidInput('That is not on Nexus Mods.')
   return value
 }
+const NOT_VALID = 'That search is not valid.'
+function readWords(value: unknown): string {
+  if (typeof value !== 'string' || value.length > 100) throw new InvalidInput(NOT_VALID)
+  return value.replace(/[\s\x00-\x1f]+/g, ' ').trim()
+}
+function readPageNumber(value: unknown): number {
+  if (!Number.isInteger(value) || (value as number) < 0 || (value as number) > 400) throw new InvalidInput(NOT_VALID)
+  return value as number
+}
+const isKey = <T extends object>(of: T, value: unknown): value is keyof T => typeof value === 'string' && Object.hasOwn(of, value)
+function readChosen(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length > MOST_CHOSEN || !value.every((one) => typeof one === 'string' && one !== '' && one.length <= 100)) throw new InvalidInput(NOT_VALID)
+  return [...new Set(value as string[])]
+}
 export function readNexusQuery(value: unknown): NexusQuery {
-  const { list, search, page } = readFields(value, ['list', 'search', 'page'])
-  if (typeof list !== 'string' || !Object.hasOwn(NEXUS_LISTS, list) || typeof search !== 'string' || search.length > 100 || typeof page !== 'number' || !Number.isInteger(page) || page < 0 || page > 400) throw new InvalidInput('That search is not valid.')
-  return { list: list as NexusList, search: search.replace(/[\x00-\x1f]+|\s+/g, ' ').trim(), page }
+  const { from, search, author, categories, tags, noTags, languages, period, size, downloads, likes, direct, hideMine, sort, turned, seed, page } =
+    readFields(value, ['from', 'search', 'author', 'categories', 'tags', 'noTags', 'languages', 'period', 'size', 'downloads', 'likes', 'direct', 'hideMine', 'sort', 'turned', 'seed', 'page'])
+  const number = (one: unknown, most: number): number => {
+    if (!Number.isSafeInteger(one) || (one as number) < 1 || (one as number) > most) throw new InvalidInput(NOT_VALID)
+    return one as number
+  }
+  if ((from !== 'all' && from !== 'saved' && from !== 'recent') || !isKey(NEXUS_SORTS, sort)) throw new InvalidInput(NOT_VALID)
+  const { min, max } = readFields(size, ['min', 'max'])
+  let since: NexusQuery['period']
+  if (period !== undefined) {
+    const { of, days } = readFields(period, ['of', 'days'])
+    if (of !== 'updated' && of !== 'added') throw new InvalidInput(NOT_VALID)
+    since = { of, days: number(days, 10_000) }
+  }
+  return {
+    from, search: readWords(search), author: readWords(author), categories: readChosen(categories), tags: readChosen(tags), noTags: readChosen(noTags), languages: readChosen(languages), sort: sort as NexusSort, page: readPageNumber(page),
+    size: { ...(min !== undefined && { min: number(min, 1_000_000) }), ...(max !== undefined && { max: number(max, 1_000_000) }) }, ...(since && { period: since }),
+    ...(downloads !== undefined && { downloads: number(downloads, 1e9) }), ...(likes !== undefined && { likes: number(likes, 1e9) }), ...(seed !== undefined && { seed: number(seed, 2 ** 31 - 1) }),
+    ...(direct === true && { direct }), ...(hideMine === true && { hideMine }), ...(turned === true && { turned })
+  }
+}
+export function readCollectionQuery(value: unknown): CollectionQuery {
+  const { search, sort, page } = readFields(value, ['search', 'sort', 'page'])
+  if (!isKey(COLLECTION_SORTS, sort)) throw new InvalidInput(NOT_VALID)
+  return { search: readWords(search), sort: sort as CollectionSort, page: readPageNumber(page) }
+}
+export function readSlug(value: unknown): string {
+  if (!isSlug(value)) throw new InvalidInput('That collection is not known.')
+  return value
 }
 function readNexusGame(value: unknown): NexusGame {
   const { id, domain, name, mods } = readFields(value, ['id', 'domain', 'name', 'mods'])
@@ -315,8 +403,28 @@ function readNexusGame(value: unknown): NexusGame {
   return { id: readNexusNumber(id), domain, name, mods: mods as number }
 }
 export function readNexusChange(value: unknown): NexusChange {
-  const { do: what, on, gameId, game, id, mod, to } = readFields(value, ['do', 'on', 'gameId', 'game', 'id', 'mod', 'to'])
+  const { do: what, on, gameId, game, id, mod, to, every, modId: number, items } = readFields(value, ['do', 'on', 'gameId', 'game', 'id', 'mod', 'to', 'every', 'modId', 'items'])
   switch (what) {
+    case 'every':
+      if (!isKey(NEXUS_EVERY, every)) break
+      return { do: what, every: every as NexusEvery }
+    case 'save':
+      return { do: what, gameId: readGameId(gameId), modId: readNexusNumber(number), on: readBoolean(on) }
+    case 'forgetRecent':
+      return { do: what, gameId: readGameId(gameId) }
+    case 'queue':
+      if (!Array.isArray(items) || items.length === 0 || items.length > MOST_QUEUED) throw new InvalidInput('Select at least one mod.')
+      return {
+        do: what, gameId: readGameId(gameId),
+        items: items.map((one) => {
+          const { modId, fileId, name, updates } = readFields(one, ['modId', 'fileId', 'name', 'updates'])
+          return { modId: readNexusNumber(modId), name: typeof name === 'string' ? name.slice(0, 200) : '', ...(fileId !== undefined && { fileId: readNexusNumber(fileId) }), ...(updates !== undefined && { updates: readModId(updates) }) }
+        })
+      }
+    case 'unqueue':
+      return { do: what, gameId: readGameId(gameId), ...(id !== undefined && { id: readModId(id) }) }
+    case 'goOn':
+      return { do: what, ...(id !== undefined && { id: readModId(id) }) }
     case 'adult':
     case 'links':
       return { do: what, on: readBoolean(on) }
@@ -336,8 +444,10 @@ export function readNexusChange(value: unknown): NexusChange {
   throw new InvalidInput('That change is not valid.')
 }
 export function readNexusLink(value: unknown): NexusLink {
-  const { to, gameId, modId, fileId } = readFields(value, ['to', 'gameId', 'modId', 'fileId'])
+  const { to, gameId, modId, fileId, slug } = readFields(value, ['to', 'gameId', 'modId', 'fileId', 'slug'])
   switch (to) {
+    case 'collection':
+      return { to, gameId: readGameId(gameId), slug: readSlug(slug) }
     case 'keys':
     case 'account':
     case 'home':

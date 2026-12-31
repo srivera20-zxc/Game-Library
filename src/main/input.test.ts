@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_OVERLAY, layoutOf } from '../shared/overlay'
 import { describeError } from './errors'
-import { InvalidInput, readAction, readCollection, readCollectionName, readDealLink, readDealQuery, readGameAnswer, readGameNumbers, readIfChanged, readLeftoverId, readLeftoverIds, readModChange, readModId, readModLink, readModName, readModPlace, readWishChange, readGameId, readGameIds, readOverlayLook, readProgram, readSettingsPatch, readSteamApiKey, readStore, readUserDataChange } from './input'
+import { InvalidInput, readAction, readCollection, readCollectionName, readDealLink, readDealQuery, readGameAnswer, readGameNumbers, readIfChanged, readNexusChange, readNexusQuery, readPluginsChange, readSlug, readLeftoverId, readLeftoverIds, readModChange, readModId, readModLink, readModName, readModPlace, readWishChange, readGameId, readGameIds, readOverlayLook, readProgram, readSettingsPatch, readSteamApiKey, readStore, readUserDataChange } from './input'
+import { NO_FILTERS } from '../shared/nexus'
+
+const QUERY = { ...NO_FILTERS, from: 'all', sort: 'likes', page: 0 }
 
 describe('input from the interface', () => {
   it('accepts and tidies valid values', () => {
@@ -12,6 +15,8 @@ describe('input from the interface', () => {
     expect([readModPlace('other'), readModName(' Better   Map '), readIfChanged(undefined), readIfChanged('keep')]).toEqual(['other', 'Better Map', undefined, 'keep'])
     expect(readModChange({ do: 'order', ids: ['0123456789ab'] })).toEqual({ do: 'order', ids: ['0123456789ab'] })
     expect(readModChange({ do: 'saveSet', name: 'Mine' })).toEqual({ do: 'saveSet', name: 'Mine' })
+    expect(readNexusQuery({ ...QUERY, search: '  a\n b ', tags: ['x', 'x'], period: { of: 'added', days: 7 }, size: { max: 5 }, downloads: undefined })).toEqual({ ...QUERY, search: 'a b', tags: ['x'], period: { of: 'added', days: 7 }, size: { max: 5 } })
+    expect(readModChange({ do: 'notes', id: '0123456789ab', text: ' a\r\nb\u0007 ' })).toEqual({ do: 'notes', id: '0123456789ab', text: 'a\nb' })
     expect(readModLink({ to: 'item', item: '123' })).toEqual({ to: 'item', item: '123' })
     expect(readAction('openFolder')).toBe('openFolder')
     expect(readCollectionName('  Co-op ')).toBe('Co-op')
@@ -134,6 +139,17 @@ describe('input from the interface', () => {
     ['change of mods', () => readModChange({ do: 'format' })],
     ['change of mods without an id', () => readModChange({ do: 'remove' })],
     ['order of mods', () => readModChange({ do: 'order', ids: ['../x'] })],
+    ['several mods with a wrong one', () => readModChange({ do: 'switch', ids: ['0123456789ab', '..'], on: true })],
+    ['colour', () => readModChange({ do: 'editCategory', name: 'x', colour: 'url(x)' })],
+    ['long note', () => readModChange({ do: 'notes', id: '0123456789ab', text: 'x'.repeat(2001) })],
+    ['found mod', () => readModChange({ do: 'found', id: '0123456789ab', how: 'format' })],
+    ['plugin with a path', () => readPluginsChange({ do: 'save', at: 'none', plugins: [{ name: '..\\x.esp', on: true }] })],
+    ['list of plugins', () => readPluginsChange({ do: 'save', at: 'C:', plugins: [] })],
+    ['search', () => readNexusQuery({ ...QUERY, sort: 'constructor' })],
+    ['size', () => readNexusQuery({ ...QUERY, size: { min: -1 } })],
+    ['tags', () => readNexusQuery({ ...QUERY, tags: [{ value: 1 }] })],
+    ['queue', () => readNexusChange({ do: 'queue', gameId: 'steam:1', items: [{ modId: '1', name: 'x' }] })],
+    ['collection', () => readSlug('../x')],
     ['answer about changed files', () => readIfChanged('yes')],
     ['page about mods', () => readModLink({ to: 'https://example.com' })],
     ['item of the Workshop', () => readModLink({ to: 'item', item: '1/../2' })],

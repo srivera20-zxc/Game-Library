@@ -1,7 +1,10 @@
-import type { NexusCategory, NexusDetails, NexusFile, NexusGame, NexusMod, NexusNeed, NexusPage, NexusUpdate } from '../../shared/nexus'
+import type { CollectionDetails, NexusCategory, NexusCollection, NexusDetails, NexusFacets, NexusFile, NexusGame, NexusMod, NexusNeed, NexusPage, NexusUpdate } from '../../shared/nexus'
+import { versionsIn } from '../mods/game-version'
+import type { Learned } from '../mods/record'
+import { isSlug } from '../../shared/nexus'
 import { isDomain, isNumber } from '../mods/record'
 import { asArray, asCount, asObject } from '../providers/system'
-import { line, toBlocks } from './text'
+import { isPicture, line, toBlocks } from './text'
 
 /** What Nexus Mods answers, as the app uses it. Anything that does not fit is left out. */
 
@@ -13,9 +16,7 @@ const dateOf = (value: unknown): string | undefined => {
   const time = typeof value === 'number' ? value * 1000 : Date.parse(typeof value === 'string' ? value : '')
   return Number.isFinite(time) && Math.abs(time) < 8e15 ? new Date(time).toISOString() : undefined
 }
-/** Pictures come only from the site's own places. */
-const PICTURES = /^https:\/\/(?:staticdelivery|images)\.nexusmods\.com\//
-const pictureOf = (...values: unknown[]): string | undefined => values.find((value): value is string => typeof value === 'string' && value.length < 1000 && PICTURES.test(value) && URL.canParse(value))
+const pictureOf = (...values: unknown[]): string | undefined => values.find(isPicture)
 
 export function readGame(raw: unknown): NexusGame | undefined {
   const { id, name, domainName, modCount } = asObject(raw)
@@ -23,32 +24,97 @@ export function readGame(raw: unknown): NexusGame | undefined {
   return number && isDomain(domainName) && line(name) ? { id: number, domain: domainName, name: line(name, 200), mods: asCount(modCount) ?? 0 } : undefined
 }
 
-export const MOD_FIELDS = 'modId name summary version author adultContent downloads endorsements updatedAt createdAt pictureUrl thumbnailUrl thumbnailLargeUrl status category'
+export const MOD_FIELDS = 'modId name summary version author adultContent downloads endorsements updatedAt createdAt pictureUrl thumbnailUrl thumbnailLargeUrl status category fileSize tags { name } modCategory { name } uploader { name }'
+const tagsOf = (raw: unknown): string[] => [...new Set(asArray(raw).map((one) => line(asObject(one).name, 100)).filter(Boolean))].slice(0, 60)
 export function readMod(raw: unknown): NexusMod | undefined {
   const mod = asObject(raw)
   const modId = numberOf(mod.modId)
   const name = line(mod.name, 200)
   if (!modId || !name) return undefined
   const pictureUrl = pictureOf(mod.thumbnailUrl, mod.thumbnailLargeUrl, mod.pictureUrl)
-  const category = line(mod.category, 80)
+  const category = line(asObject(mod.modCategory).name, 80) || line(mod.category, 80)
+  const author = line(mod.author, 100)
+  const uploader = line(asObject(mod.uploader).name, 100)
+  const tags = tagsOf(mod.tags)
+  const size = asCount(mod.fileSize)
+  const createdAt = dateOf(mod.createdAt)
   return {
-    modId, name, author: line(mod.author, 100), summary: line(mod.summary, 400), version: line(mod.version, 50), downloads: asCount(mod.downloads) ?? 0, endorsements: asCount(mod.endorsements) ?? 0,
-    updatedAt: dateOf(mod.updatedAt) ?? dateOf(mod.createdAt) ?? new Date(0).toISOString(), ...(category && { category }), ...(pictureUrl && { pictureUrl }), ...(mod.adultContent === true && { adult: true as const })
+    modId, name, author, summary: line(mod.summary, 400), version: line(mod.version, 50), downloads: asCount(mod.downloads) ?? 0, endorsements: asCount(mod.endorsements) ?? 0,
+    updatedAt: dateOf(mod.updatedAt) ?? dateOf(mod.createdAt) ?? new Date(0).toISOString(), ...(category && { category }), ...(pictureUrl && { pictureUrl }), ...(mod.adultContent === true && { adult: true as const }),
+    ...(tags.length > 0 && { tags }), ...(size && { bytes: size * 1024 }), ...(uploader && uploader !== author && { uploader }), ...(createdAt && { createdAt })
   }
 }
 
-/** Trending mods come from version 1, with other names for the same things. */
-export function readOldMod(raw: unknown): NexusMod | undefined {
-  const mod = asObject(raw)
-  if (mod.available === false || (mod.status !== undefined && mod.status !== 'published')) return undefined
-  return readMod({ modId: mod.mod_id, name: mod.name, summary: mod.summary, version: mod.version, author: mod.author, adultContent: mod.contains_adult_content, downloads: mod.mod_downloads, endorsements: mod.endorsement_count, updatedAt: mod.updated_timestamp, createdAt: mod.created_timestamp, pictureUrl: mod.picture_url })
+/** Trending mods in version 1, only by their number. */
+export const readTrending = (raw: unknown): number[] => asArray(raw).flatMap((one) => { const { mod_id: id, available } = asObject(one); return available !== false && isNumber(id) ? [id] : [] })
+
+export function readFacets(raw: unknown): NexusFacets | undefined {
+  const { categoryName, tag, languageName } = asObject(raw)
+  const list = (value: unknown): NexusFacets['tags'] => Object.entries(asObject(value)).flatMap(([name, count]) => (line(name, 100) && line(name, 100) === name && (asCount(count) ?? 0) > 0 ? [{ name, count: count as number }] : [])).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 500)
+  const facets = { categories: list(categoryName).sort((a, b) => a.name.localeCompare(b.name, 'en')), tags: list(tag), languages: list(languageName) }
+  return Object.values(facets).some((one) => one.length > 0) ? facets : undefined
 }
 
-export function readPage(raw: unknown, page: number, size: number): NexusPage {
+const nextOf = (raw: unknown, page: number, size: number): { total?: number; next?: number } => {
   const { nodes, totalCount } = asObject(raw)
   const total = asCount(totalCount)
-  const all = asArray(nodes)
-  return { mods: all.flatMap((one) => readMod(one) ?? []), ...(total !== undefined && { total }), ...(all.length === size && (total === undefined || (page + 1) * size < total) && { next: page + 1 }) }
+  return { ...(total !== undefined && { total }), ...(asArray(nodes).length === size && (total === undefined || (page + 1) * size < total) && { next: page + 1 }) }
+}
+export function readPage(raw: unknown, page: number, size: number): NexusPage {
+  const { nodes, facetsData } = asObject(raw)
+  const facets = page === 0 ? readFacets(facetsData) : undefined
+  return { mods: asArray(nodes).flatMap((one) => readMod(one) ?? []), ...nextOf(raw, page, size), ...(facets && { facets }) }
+}
+
+/** What the app keeps with a mod: its category, what it needs, and the versions of the game that its tags name. */
+export function readLearned(raw: unknown, gameId: number): Learned {
+  const { modCategory, tags, modRequirements } = asObject(raw)
+  const category = line(asObject(modCategory).name, 80)
+  const needs = readNeeds(modRequirements, gameId).needs.flatMap(({ modId, name }) => (modId ? [{ modId, name }] : []))
+  return { ...(category && { category }), ...(needs.length > 0 && { needs }), ...versionsIn(tagsOf(tags)) }
+}
+
+export const COLLECTION_FIELDS = 'slug name summary endorsements totalDownloads overallRating overallRatingCount updatedAt category { name } user { name } tileImage { url thumbnailUrl(size: med) } latestPublishedRevision { modCount totalSize adultContent }'
+export function readCollections(raw: unknown, page: number, size: number): { collections: NexusCollection[]; total?: number; next?: number } {
+  const collections = asArray(asObject(raw).nodes).flatMap((one): NexusCollection[] => {
+    const { slug, name, summary, endorsements, totalDownloads, overallRating, overallRatingCount, updatedAt, category, user, tileImage, latestPublishedRevision } = asObject(one)
+    const last = asObject(latestPublishedRevision)
+    const title = line(name, 200)
+    if (!isSlug(slug) || !title) return []
+    const [value, count] = [Number(overallRating), asCount(overallRatingCount) ?? 0]
+    const kind = line(asObject(category).name, 80)
+    const pictureUrl = pictureOf(asObject(tileImage).thumbnailUrl, asObject(tileImage).url)
+    const bytes = numberOf(last.totalSize)
+    return [{
+      slug, name: title, author: line(asObject(user).name, 100), summary: line(summary, 400), endorsements: asCount(endorsements) ?? 0, downloads: asCount(totalDownloads) ?? 0, mods: asCount(last.modCount) ?? 0, updatedAt: dateOf(updatedAt) ?? new Date(0).toISOString(),
+      ...(count > 0 && value > 0 && value <= 100 && { rating: { value: Math.round(value), count } }), ...(kind && { category: kind }), ...(pictureUrl && { pictureUrl }), ...(bytes && { bytes }), ...(last.adultContent === true && { adult: true as const })
+    }]
+  })
+  return { collections, ...nextOf(raw, page, size) }
+}
+/** What is in one. Only mods of this game count, because a collection can name others. */
+export function readCollection(raw: unknown, gameId: number): CollectionDetails | undefined {
+  const { revisionNumber, totalSize, installationInfo, gameVersions, externalResources, modFiles } = asObject(raw)
+  const revision = numberOf(revisionNumber)
+  if (!revision) return undefined
+  const bytes = numberOf(totalSize)
+  return {
+    revision, words: toBlocks(installationInfo).map(({ text }) => text).join('\n').slice(0, 2000), gameVersions: asArray(gameVersions).map((one) => line(asObject(one).reference, 50)).filter(Boolean).slice(0, 20), ...(bytes && { bytes }),
+    mods: asArray(modFiles).flatMap((one) => {
+      const { optional, version, file: rawFile, fileId: id } = asObject(one)
+      const file = asObject(rawFile)
+      const mod = asObject(file.mod)
+      const [modId, fileId] = [numberOf(mod.modId) ?? numberOf(file.modId), numberOf(file.fileId) ?? numberOf(id)]
+      const name = line(mod.name, 200) || line(file.name, 200)
+      if (!modId || !fileId || !name || numberOf(asObject(file.game).id) !== gameId) return []
+      const [size, category, pictureUrl] = [numberOf(file.sizeInBytes), line(asObject(mod.modCategory).name, 80), pictureOf(mod.thumbnailUrl)]
+      return [{
+        modId, fileId, name, file: line(file.name, 200), version: line(version, 50) || line(file.version, 50), author: line(mod.author, 100), ...(size && { bytes: size }), ...(category && { category }), ...(pictureUrl && { pictureUrl }),
+        ...(optional === true && { optional: true as const }), ...(((mod.status !== undefined && mod.status !== 'published') || file.category === 'REMOVED') && { gone: true as const })
+      }]
+    }).slice(0, 5000),
+    elsewhere: asArray(externalResources).flatMap((one) => { const { name, optional } = asObject(one); const title = line(name, 200); return title ? [{ name: title, ...(optional === true && { optional: true as const }) }] : [] }).slice(0, 500)
+  }
 }
 
 const CATEGORIES: Record<string, NexusCategory> = { MAIN: 'main', UPDATE: 'update', OPTIONAL: 'optional', OLD_VERSION: 'old', MISCELLANEOUS: 'other', ARCHIVED: 'archived' }

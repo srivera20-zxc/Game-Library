@@ -4,8 +4,9 @@ import { win32 } from 'node:path'
 import type { FoundMod, ModPlace } from '../../shared/mods'
 import { keyOf, nameOf } from './names'
 
-/** Folders of a game that mods usually go to, and what counts as one mod in each. `files`: which files do. Folders always count, unless `only`. */
-const FOLDERS: { path: string; files: RegExp; only?: true }[] = [
+const SHARED_FOLDER = 'Several mods can have files in this folder, so the app cannot tell which belong together.'
+/** Folders of a game that mods usually go to, and what counts as one mod in each. `files`: which files do. Folders always count, unless `only`. `why`: what is there cannot be told apart for sure, so the app only shows it. */
+const FOLDERS: { path: string; files: RegExp; only?: true; why?: string }[] = [
   { path: 'BepInEx\\plugins', files: /\.dll$/i },
   { path: 'BepInEx\\patchers', files: /\.dll$/i },
   { path: 'Mods', files: /\.(?:dll|pak|zip|jar|vpk|package)$/i },
@@ -16,9 +17,9 @@ const FOLDERS: { path: string; files: RegExp; only?: true }[] = [
   { path: 'red4ext\\plugins', files: /\.dll$/i },
   { path: 'archive\\pc\\mod', files: /\.archive$/i, only: true },
   { path: 'bin\\x64\\plugins\\cyber_engine_tweaks\\mods', files: /^$/ },
-  { path: 'nativePC', files: /^$/ },
+  { path: 'nativePC', files: /^$/, why: SHARED_FOLDER },
   // Creations that Bethesda sells start with cc.
-  { path: 'Data', files: /^(?!cc).*\.(?:esp|esl)$/i, only: true }
+  { path: 'Data', files: /^(?!cc).*\.(?:esp|esl)$/i, only: true, why: 'Its other files can be anywhere in the Data folder, so the app cannot tell which belong to it. Turn the plugin itself on and off under Plugin order.' }
 ]
 /** Under `Content\Paks` in games made with Unreal Engine. */
 const PAKS = ['~mods', 'LogicMods', 'Mods']
@@ -52,14 +53,25 @@ export async function readFolders(root: string): Promise<Folders> {
   return { top: new Map(top.map((name) => [name.toLowerCase(), name])), mods, ...(paks && { paks }) }
 }
 
-/** Mods that something else put there. `ours`: whether this app put everything there that has this path or is in it. */
-export async function findMods(root: string, folders: Folders, ours: (path: string) => boolean): Promise<FoundMod[]> {
-  const places = [
+/** A mod that something else put there, and what on the disk it is. */
+export interface FoundEntry {
+  mod: FoundMod
+  /** The files or the one folder, from the folder of the game. */
+  paths: string[]
+  isFolder: boolean
+}
+
+/** The folders that hold mods and nothing else of the game. */
+export const modFolders = (folders: Folders): string[] => [...FOLDERS.filter(({ path, why }) => !why && folders.mods.includes(path)).map(({ path }) => path), ...(folders.paks ? PAKS.map((name) => win32.join(folders.paks!, name)) : [])]
+
+/** Mods that something else put there. `ours`: whether this app put everything there that has this path or is in it. `manager`: another program that looks after mods here. */
+export async function findMods(root: string, folders: Folders, ours: (path: string) => boolean, manager?: string): Promise<FoundEntry[]> {
+  const places: typeof FOLDERS = [
     ...FOLDERS.filter(({ path }) => folders.mods.includes(path)),
-    ...(folders.paks ? PAKS.map((name) => ({ path: win32.join(folders.paks!, name), files: PAK, only: undefined })) : [])
+    ...(folders.paks ? PAKS.map((name) => ({ path: win32.join(folders.paks!, name), files: PAK })) : [])
   ]
-  const found: FoundMod[] = []
-  for (const { path, files, only } of places) {
+  const found: FoundEntry[] = []
+  for (const { path, files, only, why } of places) {
     const entries = await readdir(win32.join(root, path), { withFileTypes: true }).catch(() => [])
     for (const entry of entries) {
       const off = /\.disabled$/i.test(entry.name)
@@ -67,11 +79,15 @@ export async function findMods(root: string, folders: Folders, ours: (path: stri
       const counts = entry.isDirectory() ? !only : entry.isFile() && files.test(name)
       const full = win32.join(path, entry.name)
       if (!counts || ours(full)) continue
-      const bytes = entry.isFile() ? await lstat(win32.join(root, full)).then(({ size }) => size, () => undefined) : undefined
-      found.push({ id: idOf(full), name: entry.isFile() ? name.replace(/\.\w+$/, '') : name, from: path, ...(bytes !== undefined && { bytes }), ...(off && { off }) })
+      const plain = entry.isFile() ? name.replace(/\.\w+$/, '') : name
+      // Newer games of the Unreal Engine have three files for one mod.
+      const parts = entry.isFile() && files === PAK ? entries.filter((one) => one.isFile() && /\.(?:pak|ucas|utoc|sig)$/i.test(one.name) && keyOf(one.name.replace(/\.\w+$/, '')) === keyOf(plain)).map((one) => win32.join(path, one.name)) : [full]
+      const sizes = entry.isFile() ? await Promise.all(parts.map((one) => lstat(win32.join(root, one)).then(({ size }) => size, () => 0))) : undefined
+      const reason = why ?? (off ? 'Something else turned it off by changing its name. Turn it on in the same way.' : manager && `${manager} looks after the mods in this game. Change this one there.`)
+      found.push({ mod: { id: idOf(full), name: plain, from: path, ...(sizes && { bytes: sizes.reduce((a, b) => a + b, 0) }), ...(off && { off }), ...(reason && { why: reason }) }, paths: parts, isFolder: entry.isDirectory() })
     }
   }
-  return found.sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }))
+  return found.sort((a, b) => a.mod.name.localeCompare(b.mod.name, 'en', { sensitivity: 'base' }))
 }
 
 /** Folders that say where the rest of an archive goes, because they are the same in every game that uses them. */

@@ -15,7 +15,7 @@ import {
   readGameIds,
   readGameNumbers,
   readLeftoverId,
-  readLeftoverIds, readModPicks, readNexusChange, readNexusKey, readNexusLink, readNexusNumber, readNexusQuery, readPicturePath, readIfChanged, readModChange, readModId, readModLink, readModName, readModPlace,
+  readLeftoverIds, readModPicks, readNexusChange, readNexusKey, readNexusLink, readNexusNumber, readNexusQuery, readCollectionQuery, readSlug, readPluginsChange, readPicturePath, readIfChanged, readModChange, readModId, readModLink, readModName, readModPlace,
   readBoolean,
   readSettingsPatch,
   readSteamApiKey,
@@ -135,6 +135,15 @@ export function registerIpc(library: LibraryApi, contents: WebContents, isAppUrl
   handle('addMod', async (token, place, strip, name, on) => library.addMod(readModId(token), readModId(place), readBoolean(strip), readModName(name), readBoolean(on)))
   handle('dropMod', async () => library.dropMod())
   handle('changeMods', async (gameId, change, ifChanged) => library.changeMods(readGameId(gameId), readModChange(change), readIfChanged(ifChanged)))
+  handle('readOwnMod', async (gameId, id) => library.readOwnMod(readGameId(gameId), readModId(id)))
+  handle('readModConflicts', async (gameId) => library.readModConflicts(readGameId(gameId)))
+  handle('checkModHealth', async (gameId) => library.checkModHealth(readGameId(gameId)))
+  handle('readPlugins', async (gameId) => library.readPlugins(readGameId(gameId)))
+  handle('changePlugins', async (gameId, change) => library.changePlugins(readGameId(gameId), readPluginsChange(change)))
+  handle('exportModSet', async (gameId, set) => library.exportModSet(readGameId(gameId), set === undefined ? undefined : readModId(set)))
+  handle('importModSet', async (gameId) => library.importModSet(readGameId(gameId)))
+  handle('findNexusCollections', async (gameId, query) => library.findNexusCollections(readGameId(gameId), readCollectionQuery(query)))
+  handle('readNexusCollection', async (gameId, slug) => library.readNexusCollection(readGameId(gameId), readSlug(slug)))
   handle('openModLink', async (gameId, link) => library.openModLink(readGameId(gameId), readModLink(link)))
   handle('answerMod', async (token, picks) => library.answerMod(readModId(token), readModPicks(picks)))
   ipcMain.handle(callChannel('findModPicture'), async (event, token: unknown, path: unknown) => {

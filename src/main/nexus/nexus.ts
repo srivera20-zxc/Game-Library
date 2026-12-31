@@ -3,13 +3,13 @@ import { rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Found } from '../../shared/deals'
 import type { ModAnswer, ModPickResult } from '../../shared/mods'
-import type { NexusChange, NexusDetails, NexusDownload, NexusFile, NexusGame, NexusLink, NexusMatch, NexusMod, NexusOffer, NexusOrigin, NexusPage, NexusQuery, NexusState } from '../../shared/nexus'
+import { NO_FILTERS, type CollectionDetails, type CollectionQuery, type NexusChange, type NexusCollections, type NexusDetails, type NexusDownload, type NexusFile, type NexusGame, type NexusLink, type NexusMatch, type NexusMod, type NexusOffer, type NexusOrigin, type NexusPage, type NexusQuery, type NexusQueued, type NexusState } from '../../shared/nexus'
 import { titleKey } from '../../shared/titles'
 import type { Game, Result } from '../../shared/types'
 import type { SecretFile } from '../auth/secret-file'
 import { describeError } from '../errors'
 import type { Mods, Origin } from '../mods/mods'
-import { isNumber } from '../mods/record'
+import { isNumber, type Learned } from '../mods/record'
 import { asArray, asObject } from '../providers/system'
 import { NexusApi, NexusError, type ApiOptions } from './api'
 import { addressesIn, download } from './download'
@@ -17,8 +17,10 @@ import type { NexusKey } from './key'
 import type { NxmLinks } from './links'
 import { guesses, matchGame } from './match'
 import { parseNxm, type NxmLink } from './nxm'
-import { FILE_FIELDS, MOD_FIELDS, newerFile, plainFile, readChanges, readDetails, readFiles, readGame, readMod, readOldMod, readPage, type ReadFile } from './read'
-import type { SavedNexus } from './saved'
+import { Later, NeedsChoice, NexusQueue } from './queue'
+import { COLLECTION_FIELDS, FILE_FIELDS, MOD_FIELDS, newerFile, plainFile, readChanges, readCollection, readCollections, readDetails, readFiles, readGame, readLearned, readPage, readTrending, type ReadFile } from './read'
+import { MOST_LATER, MOST_RECENT, type SavedNexus } from './saved'
+import { askFor, askForCollections, sift, type Around } from './search'
 
 export interface NexusOptions extends Omit<ApiOptions, 'onLimits'> {
   file: Pick<SecretFile<NexusKey>, 'version' | 'read' | 'save' | 'assertCanEncrypt' | 'delete' | 'flush'>
@@ -26,7 +28,7 @@ export interface NexusOptions extends Omit<ApiOptions, 'onLimits'> {
   /** The app's own folder for files that are on their way. */
   folder: string
   games(): Game[]
-  mods: Pick<Mods, 'pickFile' | 'modsOf' | 'link' | 'refusal'>
+  mods: Pick<Mods, 'pickFile' | 'modsOf' | 'link' | 'refusal' | 'learn'>
   /** Missing where Windows cannot start this copy of the app. */
   links?: NxmLinks
   chooseArchive(): Promise<string | undefined>
@@ -40,6 +42,8 @@ const PAGE_SIZE = 24
 const DAY_MS = 24 * 60 * 60_000
 const TELL_EVERY_MS = 400
 const MOST_DOWNLOADS = 20
+/** So many mods in one question. */
+const MOST_AT_ONCE = 50
 const NO_KEY = 'Add your key for Nexus Mods first, under Settings in the Mods tab.'
 const REJECTED = 'Nexus Mods does not accept your key any more. Add a new one under Settings in the Mods tab.'
 
@@ -56,10 +60,15 @@ interface Running {
 const fail = (error: string): { ok: false; error: string } => ({ ok: false, error })
 const newId = (): string => randomBytes(6).toString('hex')
 
-const MODS = `query($filter: ModsFilter, $sort: [ModsSort!], $offset: Int, $count: Int) { mods(filter: $filter, sort: $sort, offset: $offset, count: $count) { totalCount nodes { ${MOD_FIELDS} } } }`
+const MODS = `query($filter: ModsFilter, $postFilter: ModsFilter, $facets: ModsFacet, $sort: [ModsSort!], $offset: Int, $count: Int) { mods(filter: $filter, postFilter: $postFilter, facets: $facets, sort: $sort, offset: $offset, count: $count) { totalCount facetsData nodes { ${MOD_FIELDS} } } }`
+const FACETS = { categoryName: [], tag: [], languageName: [] }
+const NEEDS = 'modRequirements { nexusRequirements(count: 50) { nodes { modId modName notes externalRequirement gameId } } dlcRequirements { gameExpansion { name } } }'
 const GAMES = 'query($filter: GamesSearchFilter) { games(filter: $filter, count: 40) { nodes { id name domainName modCount } } }'
 const GAME = 'query($domain: String) { game(domainName: $domain) { id name domainName modCount } }'
-const MOD = `query($mod: ID!, $game: ID!) { mod(modId: $mod, gameId: $game) { ${MOD_FIELDS} description directDownloadEnabled modRequirements { nexusRequirements(count: 50) { nodes { modId modName notes externalRequirement gameId } } dlcRequirements { gameExpansion { name } } } } }`
+const MOD = `query($mod: ID!, $game: ID!) { mod(modId: $mod, gameId: $game) { ${MOD_FIELDS} description directDownloadEnabled ${NEEDS} } }`
+const LEARN = `query($ids: [CompositeDomainWithIdInput!]!) { legacyModsByDomain(ids: $ids, count: ${MOST_AT_ONCE}) { nodes { modId tags { name } modCategory { name } ${NEEDS} } } }`
+const COLLECTIONS = `query($filter: CollectionsSearchFilter, $sort: [CollectionsSearchSort!], $offset: Int, $count: Int) { collectionsV2(filter: $filter, sort: $sort, offset: $offset, count: $count) { totalCount nodes { ${COLLECTION_FIELDS} } } }`
+const COLLECTION = 'query($slug: String, $domain: String, $adult: Boolean) { collectionRevision(slug: $slug, domainName: $domain, viewAdultContent: $adult) { revisionNumber totalSize installationInfo gameVersions { reference } externalResources { name optional } modFiles { fileId optional version file { fileId name version sizeInBytes modId category game { id } mod { modId name author status thumbnailUrl modCategory { name } } } } } }'
 const FILES = `query($mod: ID!, $game: ID!) { modFiles(modId: $mod, gameId: $game) { ${FILE_FIELDS} } }`
 const HASH = 'query($md5: String!) { fileHash(md5: $md5) { modFileId gameId modFile { modId } } }'
 
@@ -68,16 +77,25 @@ export class Nexus {
   private readonly api: NexusApi
   private account: NexusState['account'] = 'none'
   private readonly downloads = new Map<string, Running>()
-  private offer?: NexusOffer & { link: NxmLink; game_: NexusGame; mod_: NexusMod; file_: ReadFile }
+  private offer?: NexusOffer & { link: NxmLink; game_: NexusGame; mod_: NexusMod & { learned: Learned }; file_: ReadFile }
   private note?: string
   /** One file after another. */
   private line: Promise<void> = Promise.resolve()
+  private readonly queue: NexusQueue
+  /** Mods that a list or a page has shown, by game and number, so that one can be saved for later as it was. */
+  private readonly shown = new Map<string, NexusMod>()
   private isKnown = false
   private closed = false
   private toldAt = 0
 
   private constructor(private readonly options: NexusOptions, private saved: SavedNexus) {
     this.api = new NexusApi({ ...options, onLimits: () => options.onChange() })
+    this.queue = new NexusQueue({
+      isBusy: (gameId) => this.closed || [...this.downloads.values()].some(({ shown }) => shown.gameId === gameId && (shown.step === 'site' || shown.step === 'link' || shown.step === 'loading' || shown.step === 'checking')),
+      isHere: (item) => this.isHere(item),
+      start: (item) => this.startQueued(item),
+      onChange: () => options.onChange()
+    })
   }
 
   static async open(options: NexusOptions): Promise<Nexus> {
@@ -100,19 +118,22 @@ export class Nexus {
     const { limits } = this.api
     const updates: NexusState['updates'] = {}
     const checked: NexusState['checked'] = {}
+    const behind: NexusState['behind'] = {}
     for (const [gameId, { at, found }] of Object.entries(this.saved.checked)) {
       checked[gameId] = at
-      for (const { id, nexus } of this.options.mods.modsOf(gameId)) {
+      for (const { id, nexus, quiet, skip } of this.options.mods.modsOf(gameId)) {
         const update = found[id]
-        if (!update || update.from !== nexus?.fileId) continue
+        if (!update || update.from !== nexus?.fileId || quiet || skip === update.fileId) continue
         const { from: _, ...rest } = update
         updates[id] = rest
+        behind[gameId] = (behind[gameId] ?? 0) + 1
       }
     }
     const { offer, note } = this
     const { links } = this.options
     return {
-      account: this.account, adult: this.saved.adult, downloads: [...this.downloads.values()].map(({ shown }) => shown), updates, checked,
+      account: this.account, adult: this.saved.adult, every: this.saved.every, downloads: [...this.downloads.values()].map(({ shown }) => shown), updates, behind, checked,
+      queue: this.queue.items, ...(this.queue.paused && { paused: this.queue.paused }), saved: Object.fromEntries(Object.entries(this.saved.later).map(([gameId, mods]) => [gameId, mods.map(({ modId }) => modId)])),
       ...(Object.keys(limits).length > 0 && { limits }), ...(links?.state && { links: links.state }),
       ...(offer && { offer: { id: offer.id, mod: offer.mod, file: offer.file, game: offer.game, gameIds: offer.gameIds } }), ...(note && { note })
     }
@@ -154,6 +175,7 @@ export class Nexus {
       return fail('The saved key could not be deleted. Close the app and try again.')
     }
     this.api.forget()
+    this.queue.items = []
     for (const [id, { shown }] of this.downloads) if (shown.step !== 'ready') await this.drop(id)
     await this.learn()
     this.options.onChange()
@@ -257,41 +279,76 @@ export class Nexus {
     return result.data.game
   }
 
-  findMods(gameId: string, { list, search, page }: NexusQuery): Promise<Found<NexusPage>> {
+  findMods(gameId: string, query: NexusQuery): Promise<Found<NexusPage>> {
     return this.found(async () => {
       const game = await this.gameOf(gameId)
-      if (list === 'trending' && !search) {
-        const mods = asArray(await this.withKey(`/v1/games/${game.domain}/mods/trending.json`, 30)).flatMap((one) => readOldMod(one) ?? [])
-        return { mods: mods.filter(({ adult }) => this.saved.adult || !adult) }
+      const { from, page, sort } = query
+      const mine = this.options.mods.modsOf(gameId).flatMap(({ nexus }) => (nexus?.domain === game.domain ? [nexus.modId] : []))
+      const around: Around = { gameId: game.id, adult: this.saved.adult, now: this.options.now(), mine }
+      if (from !== 'all') {
+        const mods = sift((from === 'saved' ? this.saved.later : this.saved.recent)[gameId] ?? [], query, around)
+        return { mods, total: mods.length }
       }
-      const only = <T>(value: T): { value: T; op: string }[] => [{ value, op: 'EQUALS' }]
-      const by: string = search || list === 'popular' ? 'endorsements' : list === 'new' ? 'createdAt' : 'updatedAt'
-      const filter = {
-        op: 'AND', gameDomainName: only(game.domain), status: only('published'), ...(!this.saved.adult && { adultContent: only(false) }),
-        ...(search ? { name: [{ value: search, op: 'WILDCARD' }] } : list === 'updated' && { hasUpdated: only(true) })
-      }
-      const { mods } = await this.api.query(MODS, { filter, sort: [{ [by]: { direction: 'DESC' } }], offset: page * PAGE_SIZE, count: PAGE_SIZE }, 5)
-      const result = readPage(mods, page, PAGE_SIZE)
-      return { ...result, mods: result.mods.filter(({ adult }) => this.saved.adult || !adult) }
+      const trending = sort === 'trending' ? readTrending(await this.withKey(`/v1/games/${game.domain}/mods/trending.json`, 30)) : undefined
+      if (trending?.length === 0) return { mods: [] }
+      const { mods } = await this.api.query(MODS, { ...askFor(query, { ...around, ...(trending && { only: trending }) }), facets: page === 0 ? FACETS : undefined, offset: page * PAGE_SIZE, count: PAGE_SIZE }, 5)
+      const { mods: all, ...result } = readPage(mods, page, PAGE_SIZE)
+      const list = all.filter(({ adult, modId }) => (this.saved.adult || !adult) && !(query.hideMine && mine.includes(modId)))
+      this.remember(gameId, list)
+      return { ...result, mods: trending ? list.toSorted((a, b) => trending.indexOf(a.modId) - trending.indexOf(b.modId)) : list }
+    })
+  }
+
+  private remember(gameId: string, mods: NexusMod[]): void {
+    for (const mod of mods) {
+      this.shown.delete(`${gameId} ${mod.modId}`)
+      this.shown.set(`${gameId} ${mod.modId}`, mod)
+    }
+    for (const id of this.shown.keys()) if (this.shown.size > 1000) this.shown.delete(id)
+      else break
+  }
+
+  findCollections(gameId: string, query: CollectionQuery): Promise<Found<NexusCollections>> {
+    return this.found(async () => {
+      const game = await this.gameOf(gameId)
+      const { collectionsV2 } = await this.api.query(COLLECTIONS, { ...askForCollections(query, game.domain, this.saved.adult), offset: query.page * PAGE_SIZE, count: PAGE_SIZE }, 10)
+      const result = readCollections(collectionsV2, query.page, PAGE_SIZE)
+      return { ...result, collections: result.collections.filter(({ adult }) => this.saved.adult || !adult) }
+    })
+  }
+
+  collection(gameId: string, slug: string): Promise<Found<CollectionDetails>> {
+    return this.found(async () => {
+      const game = await this.gameOf(gameId)
+      const { collectionRevision } = await this.api.query(COLLECTION, { slug, domain: game.domain, adult: this.saved.adult }, 30)
+      const details = readCollection(collectionRevision, game.id)
+      if (!details) throw new NexusError('This collection is not on Nexus Mods any more.')
+      const mine = this.options.mods.modsOf(gameId).flatMap(({ nexus }) => (nexus?.domain === game.domain ? [nexus] : []))
+      const files = new Set(mine.map(({ fileId }) => fileId))
+      const mods = new Set(mine.map(({ modId }) => modId))
+      return { ...details, mods: details.mods.map((mod) => (mods.has(mod.modId) ? { ...mod, have: files.has(mod.fileId) ? ('file' as const) : ('mod' as const) } : mod)) }
     })
   }
 
   private async filesOf(game: NexusGame, modId: number, minutes = 10): Promise<ReadFile[]> {
     return readFiles((await this.api.query(FILES, { mod: String(modId), game: String(game.id) }, minutes)).modFiles)
   }
-  private async pageOf(game: NexusGame, modId: number): Promise<Omit<NexusDetails, 'changes'> & { all: ReadFile[] }> {
+  private async pageOf(game: NexusGame, modId: number): Promise<Omit<NexusDetails, 'changes'> & { all: ReadFile[]; learned: Learned }> {
     const { mod } = await this.api.query(MOD, { mod: String(modId), game: String(game.id) }, 10)
     const all = await this.filesOf(game, modId)
     const details = readDetails(mod, all, game.id)
     if (!details) throw new NexusError('This mod is not on Nexus Mods any more.')
     if (details.adult && !this.saved.adult) throw new NexusError('This mod is for adults only. You can show those under Settings in the Mods tab.')
-    return { ...details, all }
+    return { ...details, all, learned: readLearned(mod, game.id) }
   }
 
   details(gameId: string, modId: number): Promise<Found<NexusDetails>> {
     return this.found(async () => {
       const game = await this.gameOf(gameId)
-      const { all, ...details } = await this.pageOf(game, modId)
+      const { all, learned: _, ...details } = await this.pageOf(game, modId)
+      const { description: _1, needs: _2, expansions: _3, files: _4, largeUrl: _5, direct: _6, closed: _7, ...card } = details
+      this.remember(gameId, [card])
+      await this.keep({ recent: { ...this.saved.recent, [gameId]: [card, ...(this.saved.recent[gameId] ?? []).filter((one) => one.modId !== modId)].slice(0, MOST_RECENT) } }).catch(() => undefined)
       const isSignedIn = this.account === 'free' || this.account === 'premium'
       // Only an extra, so the page shows without it.
       const listed = isSignedIn ? readChanges(await this.withKey(`/v1/games/${game.domain}/mods/${modId}/changelogs.json`, 30).catch(() => undefined)) : []
@@ -305,19 +362,38 @@ export class Nexus {
   /** Members with Premium get the file right away. For everybody else, and without a key, the page of the file opens in the browser. */
   async download(gameId: string, modId: number, fileId: number, updates?: string): Promise<Result> {
     try {
-      const key = await this.learn()
-      await this.mayAdd(gameId)
-      const game = await this.gameOf(gameId)
-      const page = await this.pageOf(game, modId)
-      const file = page.all.find((one) => one.fileId === fileId)
-      if (!file || page.closed) throw new NexusError('This file is not on Nexus Mods any more.')
-      const running = this.add(gameId, game, page, file, updates)
-      if (key && (key.premium || page.direct)) this.start(running)
-      else await this.toSite(running)
+      await this.get(gameId, modId, fileId, updates)
       return { ok: true }
     } catch (error) {
       return fail(error instanceof NexusError ? error.message : `That did not work. ${describeError(error)}`)
     }
+  }
+
+  private async get(gameId: string, modId: number, fileId: number | undefined, updates?: string): Promise<void> {
+    const key = await this.learn()
+    await this.mayAdd(gameId)
+    const game = await this.gameOf(gameId)
+    const page = await this.pageOf(game, modId)
+    const main = page.all.filter(({ category }) => category === 'main')
+    if (fileId === undefined && main.length !== 1) throw new NeedsChoice(main.length === 0 ? 'It has no main file. Choose one on its page.' : `It has ${main.length} main files. Choose one on its page.`)
+    const file = fileId === undefined ? main[0] : page.all.find((one) => one.fileId === fileId)
+    if (!file || page.closed) throw new NexusError('This file is not on Nexus Mods any more.')
+    const running = this.add(gameId, game, page, file, updates)
+    if (key && (key.premium || page.direct)) this.start(running)
+    else await this.toSite(running)
+  }
+
+  /** The app has it, or it is in the list of downloads. */
+  private isHere({ gameId, modId, fileId, updates }: NexusQueued): boolean {
+    const isSame = (one: { modId: number; fileId: number }): boolean => one.modId === modId && (fileId === undefined || one.fileId === fileId)
+    return this.options.mods.modsOf(gameId).some(({ nexus }) => nexus && nexus.domain === this.saved.games[gameId]?.domain && isSame(nexus)) || [...this.downloads.values()].some(({ shown }) => shown.gameId === gameId && shown.step !== 'failed' && isSame(shown) && shown.updates === updates)
+  }
+
+  private async startQueued({ gameId, modId, fileId, updates }: NexusQueued): Promise<void> {
+    if (this.downloads.size >= MOST_DOWNLOADS) throw new Later('There are many downloads in the list. Add or remove some first, and then go on.')
+    // What holds for every mod is no problem of this one.
+    await this.mayAdd(gameId).catch((error: unknown) => { throw new Later(error instanceof Error ? error.message : 'That did not work.') })
+    await this.get(gameId, modId, fileId, updates)
   }
 
   /** Nothing is loaded for a game that gets no mods, or while somebody plays. */
@@ -327,7 +403,7 @@ export class Nexus {
     if (refusal) throw new NexusError(refusal)
   }
 
-  private add(gameId: string, game: NexusGame, mod: NexusMod, file: ReadFile, updates?: string): Running {
+  private add(gameId: string, game: NexusGame, mod: NexusMod & { learned: Learned }, file: ReadFile, updates?: string): Running {
     if (file.unsupported) throw new NexusError('The app can only open .zip, .7z and .rar files. Get this one on its page.')
     if ([...this.downloads.values()].some(({ shown }) => shown.gameId === gameId && shown.fileId === file.fileId && shown.step !== 'failed')) throw new NexusError('This file is in the list of downloads already.')
     for (const [id, { shown }] of this.downloads) if (shown.fileId === file.fileId && shown.step === 'failed') this.downloads.delete(id)
@@ -339,7 +415,7 @@ export class Nexus {
     const plain = file.archive.replace(/\.\w+$/, '').replace(/[^\w ()-]+/g, '').slice(0, 80).trim() || 'mod'
     const running: Running = {
       game, file, path: join(this.options.folder, id, `${plain}${kind}`), stop: new AbortController(),
-      origin: { name: mod.name, nexus: { domain: game.domain, modId: mod.modId, fileId: file.fileId, version: file.version, at: Date.parse(file.at) } },
+      origin: { name: mod.name, nexus: { domain: game.domain, modId: mod.modId, fileId: file.fileId, version: file.version, at: Date.parse(file.at) }, learned: mod.learned },
       shown: { id, gameId, modId: mod.modId, fileId: file.fileId, mod: mod.name, file: file.name, version: file.version, step: 'link', done: 0, ...(file.bytes && { total: file.bytes }), ...(updates && { updates }) }
     }
     this.downloads.set(id, running)
@@ -351,6 +427,7 @@ export class Nexus {
     if (this.downloads.get(running.shown.id) !== running) return
     running.shown = { ...running.shown, ...patch }
     this.options.onChange()
+    if (patch.step === 'ready' || patch.step === 'failed') void this.queue.advance()
   }
 
   private async toSite(running: Running): Promise<void> {
@@ -453,6 +530,7 @@ export class Nexus {
     this.downloads.delete(id)
     running?.stop.abort()
     await rm(join(this.options.folder, id), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => undefined)
+    void this.queue.advance()
   }
 
   // Links from the browser
@@ -499,11 +577,12 @@ export class Nexus {
 
   // Newer versions
 
-  /** Asks for the files of each mod that has a page. Without `now`, only when the last time was a day ago. */
+  /** Asks for the files of each mod that has a page. Without `now`, only as often as the user wants. */
   async checkUpdates(gameId: string, now: boolean): Promise<ModAnswer> {
     const known = this.saved.checked[gameId]
     const age = this.options.now() - (known?.at ?? 0)
-    if (!now && known && age >= 0 && age < DAY_MS) return { ok: true }
+    const { every } = this.saved
+    if (!now && (every === 'never' || (known && age >= 0 && age < (every === 'week' ? 7 : 1) * DAY_MS))) return { ok: true }
     const mods = this.options.mods.modsOf(gameId).flatMap(({ id, nexus }) => (nexus ? [{ id, nexus }] : []))
     if (mods.length === 0 || (!now && (await this.options.gameOpen().catch(() => false)))) return { ok: true }
     const found: SavedNexus['checked'][string]['found'] = {}
@@ -513,13 +592,31 @@ export class Nexus {
         const newer = game && newerFile(await this.filesOf(game, nexus.modId, now ? 1 : 60), nexus.fileId)
         if (newer) found[id] = { ...newer, from: nexus.fileId }
       }
+      // Only an extra.
+      await this.learnAbout(gameId, mods).catch(() => undefined)
     } catch (error) {
       return now ? fail(error instanceof NexusError ? error.message : 'That did not work. Try again.') : { ok: true }
     }
     await this.keep({ checked: { ...this.saved.checked, [gameId]: { at: this.options.now(), found } } })
     this.options.onChange()
-    const count = Object.keys(found).length
+    const { updates } = this.state
+    const count = mods.filter(({ id }) => updates[id]).length
     return { ok: true, ...(now && { note: count === 0 ? 'Your mods from Nexus Mods are up to date.' : `${count === 1 ? '1 mod has' : `${count} mods have`} a newer version.` }) }
+  }
+
+  /** Categories, needed mods and versions of the game, for many mods with one question. */
+  private async learnAbout(gameId: string, mods: { id: string; nexus: { domain: string; modId: number } }[]): Promise<void> {
+    const known = new Map<string, Learned>()
+    for (let at = 0; at < mods.length; at += MOST_AT_ONCE) {
+      const some = mods.slice(at, at + MOST_AT_ONCE)
+      const { legacyModsByDomain } = await this.api.query(LEARN, { ids: some.map(({ nexus }) => ({ gameDomain: nexus.domain, modId: nexus.modId })) }, 60)
+      const pages = new Map(asArray(asObject(legacyModsByDomain).nodes).map((one) => [Number(asObject(one).modId), one]))
+      for (const { id, nexus } of some) {
+        const game = pages.has(nexus.modId) ? readGame((await this.api.query(GAME, { domain: nexus.domain }, 24 * 60)).game) : undefined
+        if (game) known.set(id, readLearned(pages.get(nexus.modId), game.id))
+      }
+    }
+    await this.options.mods.learn(gameId, known)
   }
 
   /** Looks for the page of a mod that came from somewhere else: by its checksum, by the number in the name of its file, or by its name. */
@@ -539,7 +636,7 @@ export class Nexus {
       const number = Number(/-(\d{1,8})-(?:[\w.]+-)*\d{9,10}(?:\D|$)/.exec(mod.file)?.[1])
       const byNumber = isNumber(number) ? await origin(number) : []
       if (byNumber.length > 0) return byNumber
-      const result = await this.findMods(gameId, { list: 'popular', search: mod.name.slice(0, 60), page: 0 })
+      const result = await this.findMods(gameId, { ...NO_FILTERS, from: 'all', sort: 'likes', search: mod.name.slice(0, 60), page: 0 })
       if (!result.ok) throw new NexusError(result.error)
       return result.data.mods.slice(0, 8).map(({ modId, name }) => ({ modId, mod: name, files: [] as NexusFile[], sure: false }))
     })
@@ -562,6 +659,35 @@ export class Nexus {
           await this.keep({ games: change.game ? { ...games, [change.gameId]: { ...change.game, chosen: true } } : games })
           break
         }
+        case 'every':
+          await this.keep({ every: change.every })
+          break
+        case 'save': {
+          const { gameId, modId, on } = change
+          const rest = (this.saved.later[gameId] ?? []).filter((one) => one.modId !== modId)
+          const mod = this.shown.get(`${gameId} ${modId}`) ?? this.saved.recent[gameId]?.find((one) => one.modId === modId)
+          if (on && !mod) return fail('Open the page of this mod first.')
+          if (on && rest.length >= MOST_LATER) return fail(`You can save up to ${MOST_LATER} mods for a game.`)
+          await this.keep({ later: { ...this.saved.later, [gameId]: on ? [mod!, ...rest] : rest } })
+          break
+        }
+        case 'forgetRecent':
+          await this.keep({ recent: { ...this.saved.recent, [change.gameId]: [] } })
+          break
+        case 'queue': {
+          await this.mayAdd(change.gameId)
+          await this.gameOf(change.gameId)
+          const count = this.queue.add(change.gameId, change.items)
+          void this.queue.advance()
+          return { ok: true, note: count === 0 ? 'These are here already.' : `${count === 1 ? '1 mod is' : `${count} mods are`} in the list. The app gets them one after another.` }
+        }
+        case 'unqueue':
+          this.queue.remove(change.gameId, change.id)
+          break
+        case 'goOn':
+          this.queue.retry(change.id)
+          void this.queue.advance()
+          break
         case 'cancel':
           await this.drop(change.id)
           break
@@ -608,6 +734,9 @@ export class Nexus {
           break
         case 'mod':
           await openUri(`${SITE}/${(await this.gameOf(link.gameId)).domain}/mods/${link.modId}`)
+          break
+        case 'collection':
+          await openUri(`${SITE}/games/${(await this.gameOf(link.gameId)).domain}/collections/${link.slug}`)
           break
         case 'file':
           await openUri(filePage(await this.gameOf(link.gameId), link.modId, link.fileId, false))
