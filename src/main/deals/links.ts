@@ -5,6 +5,8 @@ export function linkAddress(link: DealLink): string | undefined {
   switch (link.to) {
     case 'deal':
       return isDealId(link.id) ? `https://www.cheapshark.com/redirect?dealID=${encodeURIComponent(link.id)}` : undefined
+    case 'game':
+      return isDealId(link.id) ? `https://www.cheapshark.com/#deal:${encodeURIComponent(link.id)}` : undefined
     case 'giveaway':
       return isPageName(link.page) ? `https://www.gamerpower.com/open/${link.page}` : undefined
     case 'steam':

@@ -23,7 +23,7 @@ import type {
 } from '../shared/types'
 import type { Automations } from './automations/automations'
 import type { AddedGames } from './added/added-games'
-import { runAction, type ActionSystem } from './actions'
+import { openInStoreApp, runAction, type ActionSystem } from './actions'
 import { MARKETS, PRICE_REGIONS } from '../shared/markets'
 import type { AuthStatus, SteamKeyController, StoreAccountController } from './auth-contract'
 import { dealMarket } from '../shared/deals'
@@ -339,14 +339,14 @@ export class AppLibrary implements LibraryApi {
       beforePlay: (played) => this.beforePlay(played),
       epicPage: async (namespace) => this.options.providers.find(({ store }) => store === 'epic')?.pageName?.(namespace),
       launcherPath: async (store) => this.options.providers.find((candidate) => candidate.store === store)?.launcherPath?.(),
-      isLauncherInstalled: async (store) => {
-        const provider = this.options.providers.find((candidate) => candidate.store === store)
-        return provider ? provider.isLauncherInstalled() : false
-      }
+      isLauncherInstalled: this.isLauncherInstalled
     })
     if (action === 'play' && result.ok) this.options.automations?.opened(gameId)
     return result
   }
+
+  private readonly isLauncherInstalled: ActionSystem['isLauncherInstalled'] = async (store) =>
+    this.options.providers.find((provider) => provider.store === store)?.isLauncherInstalled() ?? false
 
   async closeGame(gameId: string, force: boolean): Promise<Result> {
     const game = this.games.find(({ id }) => id === gameId)
@@ -433,6 +433,10 @@ export class AppLibrary implements LibraryApi {
   }
 
   async openDealLink(link: DealLink): Promise<Result> {
+    if ((link.to === 'deal' || link.to === 'steam') && link.appId) {
+      const game: Game = { id: `steam:${link.appId}`, store: 'steam', storeGameId: link.appId, title: '', access: 'owned', installed: false }
+      if (await openInStoreApp(game, { openUri: this.options.system.openUri, isLauncherInstalled: this.isLauncherInstalled })) return OK
+    }
     return this.options.deals?.openLink(link) ?? NO_DEALS
   }
 

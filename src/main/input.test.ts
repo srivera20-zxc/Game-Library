@@ -57,6 +57,7 @@ describe('input from the interface', () => {
     expect(readDealQuery({ title: '', minDiscount: 0, topPrice: 0, sort: 'best', page: 0 })).toEqual({ title: '', minDiscount: 0, topPrice: 0, sort: 'best', page: 0 })
     expect(readGameNumbers({ steamAppId: '570' })).toEqual({ steamAppId: '570' })
     expect([{ to: 'deal', id: 'aB3+/'.repeat(8) + '=' }, { to: 'giveaway', page: 'a-game' }, { to: 'cheapshark' }].map(readDealLink)).toHaveLength(3)
+    expect(readDealLink({ to: 'deal', id: 'aB3+/'.repeat(8), appId: '570' })).toEqual({ to: 'deal', id: 'aB3+/'.repeat(8), appId: '570' })
     expect(readWishChange({ add: { gameId: '1', title: 'A', steamAppId: '570', pictureUrl: 'http://x.example/a.jpg', note: 'x' } })).toEqual({ add: { gameId: '1', title: 'A', steamAppId: '570' } })
     expect([{ remove: 'steam:570' }, { target: null, of: 'game:1' }, { target: { cents: 999, market: 'SE' }, of: 'game:1' }].map(readWishChange)).toEqual([{ remove: 'steam:570' }, { target: null, of: 'game:1' }, { target: { cents: 999, market: 'SE' }, of: 'game:1' }])
   })
@@ -72,6 +73,7 @@ describe('input from the interface', () => {
     ['deal order', () => readDealQuery({ title: '', minDiscount: 0, topPrice: 0, sort: 'constructor', page: 0 })],
     ['deal page', () => readDealQuery({ title: '', minDiscount: 0, topPrice: 0, sort: 'best', page: 50 })],
     ['deal address', () => readDealLink({ to: 'deal', id: 'https://evil.example/' })],
+    ['Steam number of a deal', () => readDealLink({ to: 'deal', id: 'aB3+/'.repeat(8), appId: '570//-dev' })],
     ['address instead of a place', () => readDealLink({ to: 'https://evil.example/' })],
     ['game without a number', () => readGameNumbers({})],
     ['path in place of a leftover', () => readLeftoverId('D:\\Games')],

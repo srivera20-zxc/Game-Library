@@ -38,6 +38,7 @@ export function useCardActions(api: Pick<LibraryApi, 'openDealLink' | 'changeWis
   const money = useMemo(() => moneyOf(currency, rates), [currency, rates?.on])
   return {
     money,
+    steamApp: snapshot.statuses.find(({ store }) => store === 'steam')?.launcherInstalled === true,
     have,
     wishes,
     onOpen: (link: DealLink) => void run('openDeal', () => api.openDealLink(link)),

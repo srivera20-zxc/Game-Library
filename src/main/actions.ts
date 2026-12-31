@@ -261,6 +261,14 @@ export async function runAction(game: Game, action: GameAction, system: ActionSy
   }
 }
 
+/** Opens a store page in the store's own app. false: there is no app on this PC, no page for it, or it did not open. */
+export async function openInStoreApp(game: Game, system: Pick<ActionSystem, 'openUri' | 'isLauncherInstalled'>): Promise<boolean> {
+  const built = buildTarget(game, 'openStorePage')
+  if (!built.ok || built.target.kind !== 'uri' || !built.target.needsLauncher) return false
+  const { uri } = built.target
+  return system.isLauncherInstalled(game.store).then(async (installed) => installed && (await system.openUri(uri), true)).catch(() => false)
+}
+
 const isFile = (path: string): Promise<boolean> => stat(path).then((info) => info.isFile(), () => false)
 
 async function isDirectory(path: string): Promise<boolean> {

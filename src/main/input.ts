@@ -203,7 +203,8 @@ export function readGameNumbers(value: unknown): GameNumbers {
 /** The address is built from this later, and checked once more there. */
 export function readDealLink(value: unknown): DealLink {
   const { to, id, page, appId, title } = readFields(value, ['to', 'id', 'page', 'appId', 'title'])
-  if (to === 'deal' && isDealId(id)) return { to, id }
+  if (to === 'deal' && isDealId(id) && (appId === undefined || isGameNumber(appId))) return { to, id, ...(appId && { appId }) }
+  if (to === 'game' && isDealId(id)) return { to, id }
   if (to === 'giveaway' && isPageName(page)) return { to, page }
   if (to === 'steam' && isGameNumber(appId)) return { to, appId }
   // Names in stores can be longer than the ones that the user types.

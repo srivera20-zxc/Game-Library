@@ -1,4 +1,4 @@
-import { DEAL_SORTS, DISCOUNTS, FIRST_QUERY, HIGHEST_TARGET, TOP_PRICES, wishState, type Deal, type DealQuery, type Offer, type PricedGame, type Rates, type SteamPrice, type Wish, type Wishlist, type WishPrice } from '../../shared/deals'
+import { DEAL_SORTS, DISCOUNTS, FIRST_QUERY, HIGHEST_TARGET, TOP_PRICES, wishState, type Deal, type DealLink, type DealQuery, type Offer, type PricedGame, type Rates, type SteamPrice, type Wish, type Wishlist, type WishPrice } from '../../shared/deals'
 import { CURRENCIES } from '../../shared/markets'
 import { isExtra } from '../../shared/extras'
 import { searchTitles } from '../../shared/find'
@@ -86,6 +86,12 @@ export interface ShownPrice {
 
 const STEAM_SHOP = '1'
 export const isSteam = ({ shop }: Pick<Offer, 'shop'>): boolean => shop.id === STEAM_SHOP
+
+/** Where the button for an offer leads. Only Steam has a page that its app can open: for other stores, their number of the game is not known. */
+export function opens(offer: Pick<Offer, 'shop' | 'dealId'>, steamAppId: string | undefined, steamApp: boolean): { link: DealLink; where: string } {
+  const appId = isSteam(offer) ? steamAppId : undefined
+  return { link: { to: 'deal', id: offer.dealId, ...(appId && { appId }) }, where: appId && steamApp ? 'Open in Steam' : `Open ${offer.shop.name} in your browser` }
+}
 
 const steamPrice = ({ text, wasText, discount }: SteamPrice): ShownPrice => ({ now: text, discount, ...(wasText && { was: wasText }) })
 /** Steam's own price for the user's region counts more than the one in US dollars. */

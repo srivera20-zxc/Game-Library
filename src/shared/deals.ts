@@ -5,9 +5,12 @@ import type { Game } from './types'
 
 /** Where a deal, a giveaway or a mention leads. The main process builds the address itself. */
 export type DealLink =
-  /** CheapShark sends the user on to the store. Its rules ask for that. */
-  | { to: 'deal'; id: string }
+  /** CheapShark sends the user on to the store. Its rules ask for that. `appId`: Steam's number, for a deal on Steam. With Steam on this PC, the game opens there instead. */
+  | { to: 'deal'; id: string; appId?: string }
+  /** What CheapShark knows about the game of this deal. */
+  | { to: 'game'; id: string }
   | { to: 'giveaway'; page: string }
+  /** In the Steam app when it is on this PC. */
   | { to: 'steam'; appId: string }
   /** The page of a game on IsThereAnyDeal, or a search for its title. */
   | { to: 'history'; title: string; appId?: string }
@@ -108,6 +111,8 @@ export type Candidate = Deal & Pick<Game, 'genres' | 'modes' | 'vr' | 'indie' | 
 export interface FoundGame extends PricedGame {
   /** Lowest price now, in US cents. */
   cents: number
+  /** The deal with that price. The search does not say at which store. */
+  dealId?: string
 }
 
 export interface FoundGames {

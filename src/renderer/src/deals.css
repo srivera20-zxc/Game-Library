@@ -37,13 +37,18 @@
 .art > .have.owned { color: var(--accent); }
 
 .deal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: var(--space-4); }
-.deal { display: flex; flex-direction: column; min-width: 0; padding: var(--space-2); border-radius: 10px; background: var(--surface); content-visibility: auto; contain-intrinsic-size: auto 210px; }
+.deal { display: flex; flex-direction: column; min-width: 0; padding: var(--space-2); border-radius: 10px; background: var(--surface); content-visibility: auto; contain-intrinsic-size: auto 232px; }
 .deal:hover { background: var(--raised); }
 .deal-game { display: flex; flex: 1; flex-direction: column; min-width: 0; border-radius: var(--radius); }
 .deal-title { margin-top: var(--space-2); padding: 0 var(--space-1); overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .deal-meta { padding: 0 var(--space-1); overflow: hidden; color: var(--muted); font-size: var(--small); text-overflow: ellipsis; white-space: nowrap; }
 .deal-game:hover .deal-title { color: var(--accent); }
 .deal-buy { display: flex; align-items: center; gap: var(--space-1); min-height: 42px; margin-top: var(--space-1); padding-left: var(--space-1); }
+/* Under the price, and to the right in a row. */
+.link.quiet { justify-self: end; color: var(--muted); font-size: var(--small); font-weight: 400; }
+.link.quiet:hover { color: var(--text); }
+.deal > .link.quiet { align-self: start; margin-left: var(--space-1); }
+.deal-row > .link.quiet { flex: none; }
 .deal-buy .button { background: var(--hover); }
 .deal-buy .button.primary { gap: var(--space-1); padding: 0 var(--space-3); background: var(--accent); }
 .deal-buy .button.primary:hover { background: var(--accent-hover); }
@@ -67,6 +72,8 @@
   .deal.first .deal-title { margin-top: var(--space-3); padding: 0 var(--space-4); font-size: var(--title); line-height: 1.25; }
   .deal.first .deal-meta { padding: 0 var(--space-4); font-size: var(--body); }
   .deal.first .deal-buy { gap: var(--space-2); padding: 0 var(--space-3) var(--space-3) var(--space-4); }
+  .deal.first > .link.quiet { margin: 0 0 var(--space-3) var(--space-4); }
+  .deal.first .deal-buy { padding-bottom: 0; }
   .deal.first .price strong { font-size: var(--title); }
   .deal.first .price s { font-size: var(--body); }
 }
@@ -131,7 +138,7 @@
 .passed-list { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
 .passed-list li { display: flex; justify-content: space-between; gap: var(--space-3); }
 
-.prices-more { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); }
+.prices-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .prices-more .button { background: var(--hover); }
 .prices-more .button:hover { background: var(--pressed); }
 

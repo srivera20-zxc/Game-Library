@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { type Comparison, type Deal, type GameNumbers, type Offer } from '../../../shared/deals'
+import { type Comparison, type Deal, type DealLink, type GameNumbers, type Offer } from '../../../shared/deals'
 import { titleKey } from '../../../shared/titles'
 import type { Game, LibraryApi } from '../../../shared/types'
-import { isSteam, priceOf, usd, type ShownPrice } from '../deals'
+import { isSteam, opens, priceOf, usd, type ShownPrice } from '../deals'
 import { formatDate, formatReleased } from '../format'
 import { useFound } from '../useFound'
 import { Art, Discount, FoundRow, HaveMark, Price, WishButton, type CardActions } from './DealCards'
@@ -80,15 +80,15 @@ function Offers({ game, old, waiting = false, actions, gamePass }: { game: Compa
   const [said, setSaid] = useState(false)
   const have = actions.have(game)
   const isLowest = best && lowest && best.cents <= lowest.cents
-  const row = (key: string, name: string, price: ShownPrice, open: () => void, note?: string) => (
+  const row = (key: string, name: string, price: ShownPrice, { link, where }: { link: DealLink; where: string }, note?: string) => (
     <li key={key}>
       <span className="offer-shop">{name}{note && <small>{note}</small>}</span>
       <Discount percent={price.discount} />
       <Price price={price} />
-      <button type="button" className={`button ${key === best?.dealId && !(pass && gamePass.has) ? 'primary' : ''}`} aria-label={`Open ${name}`} onClick={open}>Open<Icon name="open" /></button>
+      <button type="button" className={`button ${key === best?.dealId && !(pass && gamePass.has) ? 'primary' : ''}`} aria-label={`${where}: ${game.title}`} title={where} onClick={() => actions.onOpen(link)}>Open<Icon name="open" /></button>
     </li>
   )
-  const offerRow = (offer: Offer) => row(offer.dealId, offer.shop.name, priceOf(offer, steam, money), () => actions.onOpen({ to: 'deal', id: offer.dealId }), steam && isSteam(offer) ? `In your region. ${usd(offer.cents)} in the US.` : money.asked(offer.cents) && `${money.asked(offer.cents)} in the US`)
+  const offerRow = (offer: Offer) => row(offer.dealId, offer.shop.name, priceOf(offer, steam, money), opens(offer, steamAppId, actions.steamApp), steam && isSteam(offer) ? `In your region. ${usd(offer.cents)} in the US.` : money.asked(offer.cents) && `${money.asked(offer.cents)} in the US`)
   return (
     <>
       <Art game={game} big={game.heroUrl} whole={!steamAppId}>{have === 'owned' && <HaveMark have={have} />}</Art>
@@ -114,11 +114,12 @@ function Offers({ game, old, waiting = false, actions, gamePass }: { game: Compa
           </li>
         )}
         {offers.map(offerRow)}
-        {steam && steamAppId && !offers.some(isSteam) && row('steam', 'Steam', { now: steam.text, discount: steam.discount, ...(steam.wasText && { was: steam.wasText }) }, () => actions.onOpen({ to: 'steam', appId: steamAppId }), 'In your region')}
+        {steam && steamAppId && !offers.some(isSteam) && row('steam', 'Steam', { now: steam.text, discount: steam.discount, ...(steam.wasText && { was: steam.wasText }) }, { link: { to: 'steam', appId: steamAppId }, where: actions.steamApp ? 'Open in Steam' : 'Open Steam in your browser' }, 'In your region')}
         {waiting && Array.from({ length: 3 }, (_, i) => <li key={`waiting${i}`} className="waiting" aria-hidden="true" />)}
       </ul>
       <div className="prices-more">
         <button type="button" className="button" title="Opens in your browser, with the prices of every store over the years" onClick={() => actions.onOpen({ to: 'history', title: game.title, ...(steamAppId && { appId: steamAppId }) })}>Price history on IsThereAnyDeal<Icon name="open" /></button>
+        {best && <button type="button" className="link quiet" title="The page of this game on CheapShark, in your browser" onClick={() => actions.onOpen({ to: 'game', id: best.dealId })}>This game on CheapShark</button>}
       </div>
       <p className="source">{money.on ? <>≈ is worked out from US dollars with the rate of {formatReleased(money.on)} from the <button type="button" className="link" onClick={() => actions.onOpen({ to: 'rates' })}>European Central Bank</button>. </> : 'In US dollars, except the price on Steam. '}Your store can ask another price in your country. <button type="button" className="link" onClick={() => actions.onOpen({ to: 'cheapshark' })}>Prices from CheapShark</button></p>
     </>

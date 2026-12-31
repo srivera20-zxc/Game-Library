@@ -3,7 +3,7 @@ import { wishState, type Deal, type Offer, type SteamPrice, type Wish } from '..
 import { MARKETS, PRICE_REGIONS } from '../../shared/markets'
 import type { Game } from '../../shared/types'
 import { DEFAULT_PREFS, parsePrefs } from './prefs'
-import { amountText, moneyOf, dealsShown, endOf, FIRST_FILTERS, haveGames, parseAmount, priceOf, regions, usd, wishesShown } from './deals'
+import { amountText, moneyOf, dealsShown, endOf, FIRST_FILTERS, haveGames, opens, parseAmount, priceOf, regions, usd, wishesShown } from './deals'
 
 const game = (title: string, patch: Partial<Game> = {}): Game => ({ id: `epic:${title}`, store: 'epic', storeGameId: title, title, access: 'owned', installed: false, ...patch })
 const have = (games: Game[], settings = {}) => haveGames({ games, userData: {}, settings: { market: 'SE', language: 'sv-se', hdrOffAfter: true, gameLengths: true, ...settings } })
@@ -29,6 +29,14 @@ it('says prices in the money that they are in', () => {
   expect([0, 749, 123456].map(usd)).toEqual(['Free', '$7.49', '$1,234.56'])
   expect(priceOf(offer, steam, moneyOf(undefined, undefined))).toEqual({ now: '$7.49', was: '$14.99', discount: 50 })
   expect(priceOf({ ...offer, shop: { id: '1', name: 'Steam' } }, steam, moneyOf('EUR', RATES))).toEqual({ now: '7,39€', was: '14,79€', discount: 50 })
+})
+
+it('says where a deal opens, and sends the number on Steam only for a deal there', () => {
+  const onSteam = { shop: { id: '1', name: 'Steam' }, dealId: 'x' }
+  expect(opens(onSteam, '20', true)).toEqual({ link: { to: 'deal', id: 'x', appId: '20' }, where: 'Open in Steam' })
+  expect(opens(onSteam, '20', false).where).toBe('Open Steam in your browser')
+  expect(opens(onSteam, undefined, true)).toEqual({ link: { to: 'deal', id: 'x' }, where: 'Open Steam in your browser' })
+  expect(opens(offer, '20', true)).toEqual({ link: { to: 'deal', id: 'x' }, where: 'Open GOG in your browser' })
 })
 
 it('reads the amounts that people type', () => {

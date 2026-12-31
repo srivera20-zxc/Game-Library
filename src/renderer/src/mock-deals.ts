@@ -100,7 +100,7 @@ export function mockDeals(kind: string | null) {
     findPrices(typed: string): Promise<Found<FoundGames>> {
       const found = rankTitles(typed, DEALS)
       const instead = found[0] && !found[0].fit.exact ? correct(typed, DEALS.map(({ title }) => title)) : undefined
-      return answer({ games: found.map(({ item: { gameId, title, steamAppId, pictureUrl, offer } }) => ({ gameId, title, steamAppId, pictureUrl, cents: offer.cents })), ...(instead && { instead }) })
+      return answer({ games: found.map(({ item: { gameId, title, steamAppId, pictureUrl, offer } }) => ({ gameId, title, steamAppId, pictureUrl, cents: offer.cents, dealId: offer.dealId })), ...(instead && { instead }) })
     },
     comparePrices({ gameId, steamAppId }: { gameId?: string; steamAppId?: string }): Promise<Found<Comparison>> {
       const { offer: best, others, rating: _, ...deal } = DEALS.find((one) => one.gameId === gameId || one.steamAppId === steamAppId) ?? DEALS[5]!

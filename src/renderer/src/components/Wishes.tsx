@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { Target, Wish, Wishlist, WishPrice } from '../../../shared/deals'
 import type { LibraryApi } from '../../../shared/types'
-import { amountText, parseAmount, priceOf, steamBeside, usd, wishesShown, type Money, type ShownWish } from '../deals'
+import { amountText, opens, parseAmount, priceOf, steamBeside, usd, wishesShown, type Money, type ShownWish } from '../deals'
 import { formatSince, gameCount } from '../format'
 import type { Run } from '../useLibrary'
-import { Art, Discount, HaveMark, Price, type CardActions } from './DealCards'
+import { Art, Discount, HaveMark, OnCheapShark, OpenButton, Price, type CardActions } from './DealCards'
 import { Dialog } from './Dialog'
 import { Icon } from './Icon'
 import type { PriceSubject } from './Prices'
@@ -70,6 +70,7 @@ function WishRow({ shown: { wish, price, onSale, reached }, market, refreshing, 
   const { best, steam, lowest } = price ?? {}
   const beside = steamBeside(best, steam)
   const now = best ? priceOf(best, steam, actions.money) : steam && { now: steam.text, discount: steam.discount, ...(steam.wasText && { was: steam.wasText }) }
+  const open = best ? opens(best, wish.steamAppId, actions.steamApp) : steam && wish.steamAppId ? { link: { to: 'steam', appId: wish.steamAppId } as const, where: actions.steamApp ? 'Open in Steam' : 'Open Steam in your browser' } : undefined
   return (
     <li className={`wish-row ${reached ? 'reached' : ''}`}>
       <button type="button" className="deal-game" title={`Compare prices for ${wish.title}`} onClick={onPrices}>
@@ -84,10 +85,11 @@ function WishRow({ shown: { wish, price, onSale, reached }, market, refreshing, 
         </span>
       </button>
       <span className="deal-price">
-        {now ? <><span><Discount percent={now.discount} /><Price price={now} /></span><small>{best ? best.shop.name : 'Steam'}{beside && best && ` · Steam ${beside}`}</small></>
+        {now ? <><span><Discount percent={now.discount} /><Price price={now} /></span><small>{best ? best.shop.name : 'Steam'}{beside && best && ` · Steam ${beside}`}</small>{best && <OnCheapShark title={wish.title} dealId={best.dealId} onOpen={actions.onOpen} />}</>
           : <small>{price && !refreshing ? 'No price found' : 'Looking for prices'}</small>}
       </span>
       <button type="button" className="button wish-target" aria-label={`Price you would pay for ${wish.title}`} title="Marks the game once it costs this or less" onClick={onTarget}>{wish.target ? `Up to ${targetText(wish.target, market)}` : 'Set my price'}</button>
+      {open && <OpenButton title={wish.title} {...open} onOpen={actions.onOpen} />}
       <button type="button" className="icon-button" aria-label={`Remove ${wish.title} from your wishlist`} title="Remove" onClick={onRemove}><Icon name="close" /></button>
     </li>
   )
